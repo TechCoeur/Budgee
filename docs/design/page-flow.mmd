@@ -1,0 +1,40 @@
+flowchart TD
+  Welcome["00 · Onboarding"] -->|Let's get started|Income["02 · Income"]
+  Welcome -->|Explore the demo|Home["01 · Home"]
+  Income -->|Continue to my plan|Home
+  Income -->|Add or edit|AddIncome["10 · Add income"]
+  AddIncome -->|Save or cancel|Income
+
+  Home -->|Home tab|Home
+  Home -->|Plan tab|Cash["05 · Cash flow & payment schedule"]
+  Home -->|Goals tab|Goals["06 · Savings motivation"]
+  Home -->|More tab|Settings["09 · Settings"]
+  Home -->|View weekly report|Report["07 · Weekly report"]
+  Home -->|Upcoming rent|Cash
+  Home -->|Savings contribution|Goals
+
+  Settings -->|Income sources|Income
+  Settings -->|Debts & loans|Debts["03 · Debts & loans"]
+  Settings -->|Recurring expenses|Expenses["04 · Recurring expenses"]
+  Settings -->|Notifications|Reminders["08 · Reminders"]
+
+  Debts -->|Add or edit|AddDebt["11 · Add debt"]
+  AddDebt -->|Save or cancel|Debts
+  Expenses -->|Add or edit|AddExpense["12 · Add expense"]
+  AddExpense -->|Save or cancel|Expenses
+  Goals -->|Create or edit|AddGoal["13 · Add savings goal"]
+  AddGoal -->|Save or cancel|Goals
+
+  Cash -->|Select expected income|Income
+  Cash -->|Select debt payment|Debts
+  Cash -->|Select recurring bill|Expenses
+  Cash -->|Select savings contribution|Goals
+  Cash -->|Manage reminders|Reminders
+  Reminders -->|Rent reminder|Cash
+  Reminders -->|Savings reminder|Goals
+  Reminders -->|Weekly review reminder|Report
+  Reminders -->|Notification preferences|Settings
+  Report -->|Plan next week|Cash
+
+  %% Home, Plan, Goals, More tabs remain available on every non-form financial screen.
+  %% Forms are static design states; save/cancel return to their parent page.

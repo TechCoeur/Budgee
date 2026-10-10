@@ -1,0 +1,122 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/providers.dart';
+
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key});
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginState();
+}
+
+class _LoginState extends ConsumerState<LoginScreen> {
+  final _form = GlobalKey<FormState>();
+  final _email = TextEditingController(), _password = TextEditingController();
+  bool _busy = false;
+  String? _notice;
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit(bool register) async {
+    if (!_form.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
+    try {
+      final auth = ref.read(supabaseProvider).auth;
+      if (register) {
+        await auth.signUp(email: _email.text.trim(), password: _password.text);
+        if (mounted) {
+          setState(
+            () => _notice =
+                'Check your email to confirm your account, then sign in.',
+          );
+        }
+      } else {
+        await auth.signInWithPassword(
+          email: _email.text.trim(),
+          password: _password.text,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _notice = 'Could not sign in or create your account. Check your details and connection.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Form(
+              key: _form,
+              child: Column(
+                children: [
+                  Image.asset('assets/brand/budgee-full.png', width: 300),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Make room for what matters.',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+                  TextFormField(
+                    controller: _email,
+                    enabled: !_busy,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(labelText: 'Email'),
+                    validator: (v) => v != null && v.contains('@')
+                        ? null
+                        : 'Enter your email.',
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _password,
+                    enabled: !_busy,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    autofillHints: const [AutofillHints.password],
+                    decoration: const InputDecoration(labelText: 'Password'),
+                    validator: (v) => (v?.length ?? 0) >= 12
+                        ? null
+                        : 'Use at least 12 characters.',
+                  ),
+                  if (_notice != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text(_notice!),
+                    ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _busy ? null : () => _submit(false),
+                    child: Text(_busy ? 'Please wait…' : 'Sign in'),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : () => _submit(true),
+                    child: const Text('Create an account'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

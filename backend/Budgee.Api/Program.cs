@@ -1,0 +1,101 @@
+using System.Threading.RateLimiting;
+using Budgee.Api.Endpoints;
+using Budgee.Api.Security;
+using Budgee.Application.Planning;
+using Budgee.Application.Shared;
+using Budgee.Domain.Shared;
+using Budgee.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16 * 1024);
+builder.Services.AddOptions<SupabaseSettings>().BindConfiguration("Supabase")
+    .Validate(s => Uri.TryCreate(s.Url, UriKind.Absolute, out var url) && url.Scheme == "https" && url.AbsolutePath == "/" && string.IsNullOrEmpty(url.Query), "Set Supabase__Url to your HTTPS project origin.")
+    .ValidateOnStart();
+builder.Services.AddOptions<DatabaseSettings>().BindConfiguration("ConnectionStrings")
+    .Validate(s => !string.IsNullOrWhiteSpace(s.Budgee), "Set ConnectionStrings__Budgee.").ValidateOnStart();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<IConfiguration>((o, config) =>
+{
+    var issuer = new Uri(config["Supabase:Url"]!).GetLeftPart(UriPartial.Authority) + "/auth/v1";
+    o.MapInboundClaims = false; o.IncludeErrorDetails = false; o.SaveToken = false;
+    o.ConfigurationManager = new ConfigurationManager<OpenIdConnectConfiguration>(issuer + "/.well-known/jwks.json",
+        new SupabaseJwksRetriever(issuer), new HttpDocumentRetriever { RequireHttps = true });
+    o.TokenValidationParameters = new()
+    {
+        ValidateIssuer = true,
+        ValidIssuer = issuer,
+        ValidateAudience = true,
+        ValidAudience = "authenticated",
+        ValidateLifetime = true,
+        RequireExpirationTime = true,
+        RequireSignedTokens = true,
+        ValidateIssuerSigningKey = true,
+        ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.RsaSha256],
+        ClockSkew = TimeSpan.FromSeconds(30)
+    };
+    o.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = ctx =>
+    {
+        if (!Guid.TryParse(ctx.Principal?.FindFirst("sub")?.Value, out var id) || id == Guid.Empty ||
+            ctx.Principal?.FindFirst("role")?.Value != "authenticated" || ctx.Principal?.FindFirst("is_anonymous")?.Value == "true")
+            ctx.Fail("A registered user session is required.");
+        return Task.CompletedTask;
+    }
+    };
+});
+var policy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+builder.Services.AddAuthorization(o => { o.DefaultPolicy = policy; o.FallbackPolicy = policy; });
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Budgee")));
+builder.Services.AddScoped<IBudgetStore, BudgetStore>();
+builder.Services.AddScoped<BudgetService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = 429;
+    o.AddPolicy("user", context => RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirst("sub")?.Value ?? "unauthenticated",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
+var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Request-Id"] = context.TraceIdentifier;
+    context.Response.Headers.CacheControl = "no-store";
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    try { await next(context); }
+    catch (RuleViolation e)
+    {
+        context.Response.StatusCode = e.Status;
+        await context.Response.WriteAsJsonAsync(new { error = new { code = e.Code, message = e.Message, requestId = context.TraceIdentifier } });
+    }
+    catch (Exception e) when (e is not OperationCanceledException)
+    {
+        // Never include exception text, connection strings, SQL, request bodies, or financial amounts in logs.
+        app.Logger.LogError("Request failed: {ExceptionType}, request {RequestId}", e.GetType().Name, context.TraceIdentifier);
+        context.Response.StatusCode = 500;
+        await context.Response.WriteAsJsonAsync(new { error = new { code = "SERVER_ERROR", message = "Something went wrong. Try again.", requestId = context.TraceIdentifier } });
+    }
+});
+app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();
+app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapGet("/health/ready", async (BudgeeDbContext db, CancellationToken ct) =>
+{
+    try { await db.Set<Budgee.Domain.Identity.Wallet>().AnyAsync(ct); return Results.Ok(new { status = "ready" }); }
+    catch { return Results.StatusCode(503); }
+}).AllowAnonymous();
+app.MapBudget();
+app.Run();
+public partial class Program { }
+
+public sealed class SupabaseSettings { public string Url { get; set; } = ""; }
+public sealed class DatabaseSettings { public string Budgee { get; set; } = ""; }

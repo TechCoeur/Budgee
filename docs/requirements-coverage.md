@@ -1,0 +1,38 @@
+# Requirements and design review
+
+Reviewed supplied BRD v1.0, technical specification v1.0, Figma export, generator v2.2 and page-flow reference on October 10, 2026. Original references are copied unchanged under `docs/reference` and `docs/design`. Original files outside this repository remain intact.
+
+## Reconciliation
+
+The technical specification proposed NestJS/Fastify; the approved Flutter + C#/.NET 10 + Supabase + Render stack supersedes it. Its integer-minor-unit rules, immutable confirmations, idempotency, deterministic forecasts and tenant isolation remain applicable. Online-first writes are explicitly allowed by the specification and adopted for the foundation.
+
+Figma provides 14 designed states, Home / Plan / Goals / More navigation, Budgee logos, Nunito, teal #28584F, sage #83B9A0, mint #B8DDC1, coral #F49A82, ivory #FFFCF6, charcoal #263B38 and restrained red #D64545. This implementation follows those tokens and hierarchy, with responsive Flutter layout rather than fixed 390×844 coordinates.
+
+The prototype uses sample USD amounts and a monthly residual balance, whereas the BRD requires confirmed-cash safe-to-spend with date-aware shortages. PHP fixtures and separate confirmed/projected amounts resolve this discrepancy. Prototype forms navigate without persistence; implemented forms call the API. Authentication, opening cash, shortage, confirmation and reservation states are necessary additions. Reports, reminders, achievements and full savings goals in Figma are deferred by the BRD's release sequencing.
+
+## Coverage of the first slice
+
+| Requirements | Current implementation | Remaining work |
+|---|---|---|
+| BR-001–005 | Multiple income schedules, recurrence expansion, explicit confirmations, expected/confirmed distinction | Series editing/cancellation, automatic horizon extension, irregular history |
+| BR-006–009 | Debt balance, APR basis points, minimum, next due event and payment record | Recurring debt schedules, principal/interest allocation, balance corrections, additional repayments |
+| BR-010–011 | Due-date timeline and deterministic category order | Payday funding allocation recommendations, editable priorities/plan overrides |
+| BR-014–018 | Essential/discretionary expenses, one-off/recurring dates and partial confirmations | Fixed/variable metadata and adjustable estimates, series editing |
+| BR-019 | Payments cannot exceed a scheduled amount | Record actual overspending and show variance/recovery |
+| BR-020,023,025–028 | Date-aware forecast, shortage warnings, reservations/release, safe-to-spend, refresh after changes, unpaid/paid/reserved values | Accepted/versioned plans, snapshot hash, richer scheduled/status UI |
+| BR-021–024 | Due-date forecast and basic shortage explanation | Funding context for each obligation and interactive adjustments |
+| BR-029–033 | Protected savings and conservative additional savings guidance (BR-031) | Goal CRUD, contributions, progress, suspension and allocation editing |
+| BR-034–043 | Deferred extension points | FCM reminders, weekly reports, safe motivational achievements |
+| Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | Real provider/device verification, password recovery, export/deletion, retention, backups and security review |
+
+## Next implementation sequence
+
+1. Configure a development Supabase project with asymmetric signing keys; provision the restricted database role and run reviewed migrations. Validate real sign-in/refresh and tenant isolation in that environment.
+2. Run on Android/iOS with secure-storage configuration. Finish password reset/account recovery, opening-balance corrections and edit/cancel/reversal flows.
+3. Add debt schedules, interest/principal handling, variable expense adjustments, payday funding allocations and user priority overrides, with shortage explanations.
+4. Add versioned accepted plans and reproducible snapshots, savings goals and progress. Finish export, deletion and retention before a public beta.
+5. Deploy to Render staging, test TLS/health/rollback/backups, and only then add recurring workers, FCM and reports.
+
+## Preview limits
+
+API lists are bounded to 5,000 records and fail visibly above that threshold rather than silently truncating calculations. Pagination, long-lived recurrence materialization and receipt retention need a later maintenance design. Forecast horizon is 30 days by default, maximum 90. A 30-day conservative reserve is an explicit assumption, not a guarantee that every future obligation is funded.

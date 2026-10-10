@@ -1,0 +1,80 @@
+using Budgee.Domain.Income;
+using Budgee.Domain.Obligations;
+using Budgee.Domain.Shared;
+namespace Budgee.Domain.Planning;
+
+public sealed record ForecastInput(long AvailableMinor, long BufferMinor, long PlannedSavingsMinor,
+    DateOnly Today, DateOnly HorizonEnd, IReadOnlyList<IncomeEvent> Income, IReadOnlyList<Obligation> Obligations);
+public sealed record ForecastLine(Guid Id, string Name, DateOnly On, string Kind, long AmountMinor,
+    long ProjectedBalanceMinor, long ConfirmedOnlyBalanceMinor, long ReservedMinor);
+public sealed record Shortage(Guid ObligationId, DateOnly On, long AmountMinor);
+public sealed record ForecastBreakdown(long ReservedMinor, long EssentialsMinor, long DebtMinimumsMinor,
+    long OtherExpensesMinor, long BufferMinor, long PlannedSavingsMinor);
+public sealed record ForecastResult(string Currency, DateOnly AsOf, DateOnly HorizonEnd,
+    long ConfirmedAvailableMinor, long SafeToSpendMinor, long LowestProjectedBalanceMinor,
+    long SuggestedSavingsMinor, ForecastBreakdown Breakdown, IReadOnlyList<ForecastLine> Timeline,
+    IReadOnlyList<Shortage> Shortages, IReadOnlyList<string> Assumptions);
+
+public static class Forecast
+{
+    public static ForecastResult Calculate(ForecastInput input)
+    {
+        Rules.Money(input.AvailableMinor); Rules.Money(input.BufferMinor); Rules.Money(input.PlannedSavingsMinor);
+        Rules.Require(input.HorizonEnd >= input.Today && input.HorizonEnd <= input.Today.AddDays(90), "INVALID_HORIZON", "Choose a forecast horizon of up to 90 days.");
+        var outstanding = input.Obligations.Where(o => o.RemainingMinor > 0).ToList();
+        var obligations = outstanding.Where(o => o.DueOn <= input.HorizonEnd).ToList();
+        Rules.Require(outstanding.Select(o => o.Id).Distinct().Count() == outstanding.Count, "DUPLICATE_OBLIGATION", "An obligation can appear only once.");
+        foreach (var o in outstanding)
+        {
+            Rules.Money(o.AmountMinor, true);
+            Rules.Require(o.PaidMinor >= 0 && o.PaidMinor <= o.AmountMinor && o.ReservedMinor >= 0 && o.ReservedMinor <= o.RemainingMinor,
+                "INVALID_OBLIGATION", "Payments and reservations must fit the obligation.");
+        }
+        var income = input.Income.Where(i => i.ConfirmedAt == null && i.ExpectedOn >= input.Today && i.ExpectedOn <= input.HorizonEnd).ToList();
+        foreach (var i in income) Rules.Money(i.AmountMinor, true);
+        Rules.Require(income.Select(i => i.Id).Distinct().Count() == income.Count, "DUPLICATE_INCOME", "Income can appear only once.");
+        var reserved = outstanding.Sum(o => o.ReservedMinor);
+        long Unreserved(ObligationKind kind) => obligations.Where(o => o.Kind == kind).Sum(o => o.RemainingMinor - o.ReservedMinor);
+        var essentials = Unreserved(ObligationKind.EssentialExpense);
+        var debt = Unreserved(ObligationKind.DebtMinimum);
+        var other = Unreserved(ObligationKind.OtherExpense);
+        var protectedTotal = checked(reserved + essentials + debt + other + input.BufferMinor + input.PlannedSavingsMinor);
+        // Conservative: protect every planned obligation in this horizon. Expected money is never spendable today.
+        var safe = Math.Max(0, checked(input.AvailableMinor - protectedTotal));
+        var projected = input.AvailableMinor;
+        var confirmed = projected;
+        var lowest = projected;
+        var timeline = new List<ForecastLine>();
+        var shortages = new List<Shortage>();
+        var events = obligations.Select(o => new
+        {
+            o.Id,
+            o.Name,
+            On = o.DueOn < input.Today ? input.Today : o.DueOn,
+            Rank = (int)o.Kind,
+            Amount = -o.RemainingMinor,
+            Reserved = o.ReservedMinor,
+            Kind = o.Kind.ToString()
+        })
+            .Concat(income.Select(i => new { i.Id, i.Name, On = i.ExpectedOn, Rank = 3, Amount = i.AmountMinor, Reserved = 0L, Kind = "ExpectedIncome" }))
+            .OrderBy(e => e.On).ThenBy(e => e.Rank).ThenBy(e => e.Id);
+        foreach (var e in events)
+        {
+            projected = checked(projected + e.Amount);
+            if (e.Amount < 0)
+            {
+                confirmed = checked(confirmed + e.Amount);
+                if (projected < 0) shortages.Add(new(e.Id, e.On, -projected));
+            }
+            lowest = Math.Min(lowest, projected);
+            timeline.Add(new(e.Id, e.Name, e.On, e.Kind, e.Amount, projected, confirmed, e.Reserved));
+        }
+        // Do not recommend extra savings if any due-date shortage occurs or protected funds are needed.
+        var savings = shortages.Count > 0 ? 0 : Math.Min(safe, Math.Max(0, lowest - input.BufferMinor - input.PlannedSavingsMinor));
+        return new("PHP", input.Today, input.HorizonEnd, input.AvailableMinor, safe, lowest, savings,
+            new(reserved, essentials, debt, other, input.BufferMinor, input.PlannedSavingsMinor), timeline, shortages,
+            ["Expected income is projected, never confirmed cash.", "Same-day obligations precede expected income.",
+             "Reservations earmark an obligation and are not a second cash outflow.", "Overdue unpaid obligations are considered due today.",
+             "Safe-to-spend protects all obligations in this horizon; projections are estimates."]);
+    }
+}

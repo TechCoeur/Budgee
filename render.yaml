@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: budgee-api
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    autoDeployTrigger: off
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "8080"
+      - key: Supabase__Url
+        sync: false
+      - key: ConnectionStrings__Budgee
+        sync: false
+      - key: AllowedHosts
+        sync: false

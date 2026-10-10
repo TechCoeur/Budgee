@@ -1,0 +1,5 @@
+{
+  "API_BASE_URL": "https://YOUR_SERVICE.onrender.com",
+  "SUPABASE_URL": "https://YOUR_PROJECT.supabase.co",
+  "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_REPLACE_WITH_PROJECT_PUBLISHABLE_KEY"
+}
