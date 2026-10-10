@@ -8,6 +8,15 @@ Install .NET from the [official download](https://dotnet.microsoft.com/download/
 
 ## Reproduce the automated checks
 
+For this validation change, clone the source branch and enter the repository:
+
+```sh
+git clone --branch feat/validate-foundation https://github.com/TechCoeur/Budgee.git
+cd Budgee
+```
+
+GitHub authentication must permit access to this repository; use its SSH clone URL if that is your configured credential method. The validation branch extends foundation baseline `af1ecc5` on `feat/mvp-foundation`. Update the branch name after this change is integrated. See [validation](validation.md#repository-and-contract-baseline) for the inspected branch baseline.
+
 From the repository root:
 
 ```sh

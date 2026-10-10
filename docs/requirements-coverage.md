@@ -27,7 +27,7 @@ The prototype uses sample USD amounts and a monthly residual balance, whereas th
 
 ## Foundation validation ticket
 
-This ticket validates and documents the existing monorepo; it does not implement the remaining product flows in the table above. No ticket-specific Requirements or Gherkin sections were included in the request or found in the checked-in references. The following evidence maps the stated foundation scope to checks; it is not a replacement acceptance contract. Confirmation against any additional ticket scenarios remains pending.
+This release 1 ticket validates and documents the existing monorepo against technical specification §§3, 11 and 13; it does not implement the remaining product flows in the table above. The supplied Gherkin requires a reproducible checkout of the foundation branch and preservation of the original references, with superseded stack choices explained separately. The exact scenarios, clean-checkout evidence and unchanged reference hashes are recorded in [validation](validation.md#gherkin-acceptance-criteria). No child-ticket prerequisite applies.
 
 | Foundation scope | Evidence | Limit |
 |---|---|---|

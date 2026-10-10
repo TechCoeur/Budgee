@@ -8,7 +8,39 @@ The working foundation inspected was `feat/mvp-foundation` at `af1ecc5`; validat
 
 Inspected README, architecture, requirements coverage, setup/deployment/API notes, BRD/spec v1.0, design palette, Figma thumbnail/page flow, project manifests, authentication/persistence/financial modules, mobile startup/session/API code and tests before editing. SDKs were available locally but not on the default PATH; validation explicitly selected .NET SDK 10.0.401/runtime 10.0.12 and Flutter 3.47.7/Dart 3.13.5. Generated application build files were absent at the start of the isolated checkout. Docker Desktop reported 28.4.0; test databases use `postgres:17-alpine`.
 
-The request did not supply ticket-specific Requirements/Gherkin sections, and no such scenarios were found in the checked-in references. The stated scope, “Validate and document the existing monorepo foundation,” was used to bound this work. Additional scenario acceptance remains pending; these checks do not establish that the entire BRD/MVP is complete.
+The supplied release 1 ticket contract is “Validate and document the existing monorepo foundation,” covering technical specification §§3 (architecture), 11 (testing) and 13 (delivery foundation), plus this report. It requires review before changes, reproduction of locked restores/builds/tests/Docker checks, and documentation of boundaries, setup, online-first/PHP/Asia/Manila assumptions and outstanding coverage. There is no child-ticket prerequisite. Its clean-checkout scenario explicitly starts from the foundation branch; integration into `main` is separate from this ticket's acceptance. These checks do not establish that the entire BRD/MVP is complete.
+
+## Gherkin acceptance criteria
+
+```gherkin
+Feature: Validate and document the existing monorepo foundation
+  Scenario: Reproduce a clean checkout
+    Given a checkout of the foundation branch and documented prerequisites
+    When the developer runs the documented verification commands
+    Then the solution builds, the financial/API tests pass, Flutter analysis is clean and Docker smoke evidence is recorded
+
+  Scenario: Preserve source requirements
+    Given the unchanged supplied BRD, technical specification and Figma export
+    When documentation is updated for the approved C# stack
+    Then the original references remain intact and superseded choices are explained separately
+```
+
+The first scenario is checked from a fresh detached checkout of validation commit `0f2da02`, which extends foundation baseline `af1ecc5`. The documented validation, Docker build and container smoke commands run with the documented SDK prerequisites on PATH; no generated app build files or local app configuration are copied into this checkout. Actual results are recorded below.
+
+The second scenario is checked by byte-for-byte comparison against the supplied references at `af1ecc5`. Approved C# stack reconciliation remains in [architecture](architecture.md) and [requirements coverage](requirements-coverage.md), separate from the unchanged source files. SHA-256 identities:
+
+| Reference | Unchanged SHA-256 |
+|---|---|
+| `docs/reference/Budgee_Business_Requirements_Document.md` | `0b8e2b236808b24a0cb1edce16d62ca1f612b5c475edf8383a9bfd058b572853` |
+| `docs/reference/Budgee_Technical_Specifications.md` | `3fb4078c4bedede4c18632c2593fa37a52051cb68593d7e8fae7d73872a95603` |
+| `docs/design/Budgee.fig` | `9720c0756e20c973927dd5823d8ff502b6934384c46947b1906008be7ef58610` |
+
+| Acceptance scenario | Actual result |
+|---|---|
+| Reproduce a clean checkout | Passed: locked restores, Release build (0 warnings/errors), 35 financial/API/backend tests, clean Flutter formatting/analysis, 10 Flutter tests, Docker build and restricted-role smoke checks |
+| Preserve source requirements | Passed: all three references match `af1ecc5` byte-for-byte; approved C# stack and superseded source choices are documented separately |
+
+The fresh-checkout Docker rerun used image tag `budgee-api:foundation-acceptance` and `bash scripts/smoke-container.sh budgee-api:foundation-acceptance`. It again returned live=200, ready=503 before migrations, protected API=401, UID=1654 and ready=200 after both SQL applications. Logs are retained locally in ignored `artifacts/clean-checkout-validation.log`, `artifacts/clean-checkout-docker-build.log` and `artifacts/clean-checkout-container-smoke.log`; the clean-checkout backend result is `artifacts/test-results/clean-checkout.trx`. Both supplied scenarios are satisfied for this scoped release 1 foundation ticket; the full MVP remains incomplete.
 
 ## Changes
 
@@ -49,7 +81,7 @@ Backend results are saved to ignored `artifacts/test-results/foundation.trx`; ge
 
 Android/iOS binaries and platform secure-storage behavior are not validated. Resolve the Android SDK and Xcode simulator/CocoaPods environment before rerunning native builds; a widget pass is not a device pass. Real Supabase email confirmation, sign-in, refresh/JWKS rotation, session-pooler/TLS configuration and Render staging still need verification. Release signing, backups/restore, rollback and broader product flows remain as recorded in [requirements coverage](requirements-coverage.md).
 
-GitHub SSH repository access was verified. The optional GitHub app connection requires the user's authentication; no connector connection or remote CI success is claimed here. Updated CI has been prepared, but local results do not establish a remote run, store build or deployment. Missing ticket-specific scenarios and the `main` integration gap prevent treating this report as full ticket/MVP acceptance.
+GitHub SSH repository access was verified. Updated CI has been prepared, but local results do not establish a remote run, store build or deployment. Native/provider/deployment checks and `main` integration remain separate limitations; they are not required by the two supplied foundation-validation scenarios. Completion of this scoped ticket does not imply completion of the MVP or readiness for production.
 
 To regenerate a sample dashboard image with the real bundled font:
 
