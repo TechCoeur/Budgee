@@ -1,0 +1,12 @@
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/bin/Debug/net10.0/Budgee.Domain.deps.json
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/bin/Debug/net10.0/Budgee.Domain.dll
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/bin/Debug/net10.0/Budgee.Domain.pdb
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/Budgee.Domain.GeneratedMSBuildEditorConfig.editorconfig
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/Budgee.Domain.AssemblyInfoInputs.cache
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/Budgee.Domain.AssemblyInfo.cs
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/Budgee.Domain.csproj.CoreCompileInputs.cache
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/Budgee.Domain.sourcelink.json
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/Budgee.Domain.dll
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/refint/Budgee.Domain.dll
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/Budgee.Domain.pdb
+/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/Debug/net10.0/ref/Budgee.Domain.dll
