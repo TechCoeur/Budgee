@@ -15,7 +15,8 @@ Generate a reviewable script or apply in the named development environment:
 
 ```sh
 dotnet tool restore
-dotnet ef migrations script --idempotent --project backend/Budgee.Infrastructure --output migration-review.sql
+mkdir -p artifacts
+dotnet ef migrations script --idempotent --project backend/Budgee.Infrastructure --output artifacts/migration-review.sql
 # Set BUDGEE_MIGRATION_CONNECTION securely in the current shell, then:
 dotnet ef database update --project backend/Budgee.Infrastructure
 ```
@@ -49,6 +50,8 @@ docker run --rm --env-file .env -p 8080:8080 budgee-api:local
 ```
 
 Before beta: confirm live/ready health, real signup/token refresh, cross-user denial, duplicate confirmation retries, sanitized logging, backups/restore, export/deletion, rate limits, rollback and native secure-storage behavior. Container/automated tests do not prove live Supabase, Render or device configuration.
+
+For a repeatable local image check without live credentials, run `bash scripts/smoke-container.sh IMAGE_NAME` after the Release backend build. It checks the actual role bootstrap, migration SQL application/reapplication, readiness before/after migrations, authentication boundary and non-root UID against a disposable database. See [development](development.md#container-and-migration-smoke-check).
 
 ## Future background work
 

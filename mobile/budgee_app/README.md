@@ -6,6 +6,7 @@ Follow the monorepo [development guide](../../docs/development.md) for prerequis
 
 ```sh
 flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 flutter run --dart-define-from-file=config/local.json

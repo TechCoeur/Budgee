@@ -19,6 +19,8 @@ This is a development foundation, not a completed or production-certified MVP. E
 
 ## Start here
 
+Install the SDKs listed in [development](docs/development.md), put `dotnet`, `flutter`, and `dart` on `PATH`, and start Docker. From the repository root, run `bash scripts/validate-foundation.sh` for locked restores, Release build/tests, migration drift/script checks, Flutter formatting, analysis and widget tests. Run the optional [container smoke check](docs/development.md#container-and-migration-smoke-check) to verify the deployable image against disposable PostgreSQL.
+
 1. [Local setup and tests](docs/development.md)
 2. [Architecture and financial decisions](docs/architecture.md)
 3. [API contract and examples](docs/api.md)
@@ -41,4 +43,5 @@ database/                    Role bootstrap (no credentials)
 docs/                        Architecture, setup, contracts, source references
 render.yaml                  Deployment blueprint (manual secret configuration)
 .github/workflows/ci.yml     Build, lint, and automated tests
+scripts/                    Reproducible foundation and container validation
 ```

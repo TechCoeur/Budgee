@@ -30,6 +30,29 @@ final plan = <String, dynamic>{
   'assumptions': ['Expected income is projected, never confirmed cash.'],
 };
 void main() {
+  testWidgets(
+    'configured signed-out startup requires login before wallet access',
+    (tester) async {
+      var walletRequested = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sessionProvider.overrideWith((_) => Stream.value(null)),
+            walletProvider.overrideWith((_) async {
+              walletRequested = true;
+              return null;
+            }),
+          ],
+          child: const BudgeeApp(configured: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text('Create an account'), findsOneWidget);
+      expect(walletRequested, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('unconfigured startup provides a safe branded state', (
     tester,
   ) async {

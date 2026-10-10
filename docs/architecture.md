@@ -38,6 +38,10 @@ Only the authenticated `sub` determines ownership. EF queries are filtered by th
 
 Mobile sessions and retry keys use platform secure storage. Android backups and release cleartext HTTP are disabled. Debug HTTP is limited in app configuration to loopback and emulator hosts. Tokens, financial request/response bodies, SQL and exception messages are not logged. Responses use no-store and request IDs. Rate limits are per user per instance; distributed quotas and authentication abuse controls belong in later hosting/Supabase configuration.
 
+## Foundation verification boundary
+
+The existing layer/module projects and financial behavior are preserved. `scripts/validate-foundation.sh` checks locked dependencies, Release builds, domain/API/PostgreSQL tests, migration model drift and Flutter formatting/analysis/widget tests. `scripts/smoke-container.sh` verifies the deployable image and reapplies generated migration SQL against disposable PostgreSQL. These are development checks, with no runtime migrations or changes to existing user databases. [Validation](validation.md) records the baseline, actual results and unverified device/provider/deployment steps; [coverage](requirements-coverage.md) keeps unfinished product requirements separate.
+
 ## References
 
 - [Supabase JWT/JWKS validation](https://supabase.com/docs/guides/auth/jwts)

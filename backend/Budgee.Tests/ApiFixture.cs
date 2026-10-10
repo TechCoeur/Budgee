@@ -80,5 +80,11 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         await using var db = new BudgeeDbContext(options, new TestUser(owner));
         return await db.Set<Budgee.Domain.Audit.AuditEvent>().CountAsync(e => e.Action == "PaymentConfirmed");
     }
+    public async Task ReapplyMigrations()
+    {
+        var options = new DbContextOptionsBuilder<BudgeeDbContext>().UseNpgsql(postgres.GetConnectionString()).Options;
+        await using var db = new BudgeeDbContext(options, new TestUser(Guid.Empty));
+        await db.Database.MigrateAsync();
+    }
     private sealed class TestUser(Guid id) : ICurrentUser { public Guid Id => id; }
 }

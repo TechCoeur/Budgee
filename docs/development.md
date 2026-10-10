@@ -4,17 +4,52 @@
 
 .NET SDK 10.0.401 (see `global.json`), Flutter 3.47.7 / Dart 3.13.5, Docker for PostgreSQL tests, Git, and platform tools for native builds. Android needs a compatible JDK 17–25 and SDK; iOS needs Xcode/CocoaPods and signing for device builds. This repository does not include SDK downloads or generated build artifacts.
 
+Install .NET from the [official download](https://dotnet.microsoft.com/download/dotnet/10.0) and Flutter from the [SDK archive](https://docs.flutter.dev/install/archive). Add their executable directories to `PATH`; `dotnet --version`, `flutter --version`, and `dart --version` should report the versions above. `docker info` must succeed. Flutter's bundled Dart belongs on the same path; do not substitute an unrelated Dart install. SDK caches and local machine settings are ignored and are not setup prerequisites committed to Git.
+
+## Reproduce the automated checks
+
+From the repository root:
+
+```sh
+bash scripts/validate-foundation.sh
+# Or run one part:
+bash scripts/validate-foundation.sh backend
+bash scripts/validate-foundation.sh mobile
+```
+
+The script stops on the first failure. It needs no Supabase account, live database, runtime secret, or mobile configuration. Backend tests use disposable PostgreSQL; mobile tests mock provider/HTTP state. Backend test results and the reviewable migration script are written under ignored `artifacts/`. Mobile-only validation does not require Docker or .NET. Bash is required (use Git Bash/WSL on Windows with a reachable Docker daemon).
+
+Equivalent individual commands:
+
 ```sh
 dotnet restore Budgee.slnx --locked-mode
-dotnet build Budgee.slnx --no-restore
-dotnet test Budgee.slnx --no-restore
+dotnet build Budgee.slnx --no-restore --configuration Release
+dotnet test Budgee.slnx --no-build --configuration Release
+dotnet tool restore
+dotnet ef migrations has-pending-model-changes --project backend/Budgee.Infrastructure --configuration Release --no-build
+mkdir -p artifacts
+dotnet ef migrations script --idempotent --project backend/Budgee.Infrastructure --configuration Release --no-build --output artifacts/migration-review.sql
 cd mobile/budgee_app
 flutter pub get --enforce-lockfile
-flutter analyze
-flutter test
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --no-pub
+flutter test --no-pub
 ```
 
 Backend tests start disposable PostgreSQL containers and apply actual EF migrations. They require Docker. JWT tests use temporary test RSA keys and the real bearer handler, not a fake identity header. API tests connect as the restricted runtime role. No live Supabase credentials are used. Flutter tests use sample records and mocked HTTP.
+
+## Container and migration smoke check
+
+After backend validation, from the repository root:
+
+```sh
+docker build -f deploy/Dockerfile -t budgee-api:foundation-validation .
+bash scripts/smoke-container.sh
+```
+
+An optional first argument selects an already built image. The smoke script uses Docker, .NET/EF tooling, Bash and curl. It creates an isolated network and PostgreSQL 17 container, runs the actual role bootstrap SQL, and starts the image with a restricted test-only role on a random loopback port. It checks live=200, ready=503 before migrations, protected API=401, and non-root runtime UID; applies the generated SQL twice and checks ready=200 after each application. It removes only its own containers/network on exit. It never reads `.env`, uses live credentials, or connects to an existing database. This checks container/migration behavior without contacting Supabase Auth.
+
+GitHub CI also runs migration drift detection and this smoke check. These automated checks do not replace device/provider testing or Render staging verification.
 
 ## API configuration
 
@@ -50,7 +85,19 @@ Android release disables backups and cleartext traffic and requires API 23+. iOS
 ```sh
 dotnet tool restore
 dotnet ef migrations add DESCRIPTIVE_NAME --project backend/Budgee.Infrastructure --output-dir Persistence/Migrations
-dotnet ef migrations script --idempotent --project backend/Budgee.Infrastructure --output migration-review.sql
+mkdir -p artifacts
+dotnet ef migrations script --idempotent --project backend/Budgee.Infrastructure --output artifacts/migration-review.sql
 ```
 
 Runtime does not migrate on startup. Never use runtime credentials as schema-owner migration credentials. Do not drop or recreate an existing Supabase/public schema.
+
+## Native build verification
+
+Run `flutter doctor -v`, resolve platform toolchain errors, and then run from `mobile/budgee_app`:
+
+```sh
+flutter build apk --debug
+flutter build ios --simulator --debug
+```
+
+The iOS command requires macOS with a compatible installed simulator runtime. A missing simulator destination or CocoaPods/Ruby problem is a toolchain blocker; it is not proof of an app build pass. These builds do not validate release signing or secure-storage behavior. Run the configured app on a device/simulator to verify signup/email confirmation, session persistence/refresh, tenant changes and retry keys. See [validation](validation.md) for actual results.

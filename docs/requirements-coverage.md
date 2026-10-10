@@ -25,6 +25,21 @@ The prototype uses sample USD amounts and a monthly residual balance, whereas th
 | BR-034–043 | Deferred extension points | FCM reminders, weekly reports, safe motivational achievements |
 | Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | Real provider/device verification, password recovery, export/deletion, retention, backups and security review |
 
+## Foundation validation ticket
+
+This ticket validates and documents the existing monorepo; it does not implement the remaining product flows in the table above. No ticket-specific Requirements or Gherkin sections were included in the request or found in the checked-in references. The following evidence maps the stated foundation scope to checks; it is not a replacement acceptance contract. Confirmation against any additional ticket scenarios remains pending.
+
+| Foundation scope | Evidence | Limit |
+|---|---|---|
+| Preserve and validate existing Flutter/.NET modules | Locked restores, Release build, existing financial domain/API tests, Flutter format/analyze/tests | Native builds remain blocked by local tooling |
+| Reproduce setup from source | `scripts/validate-foundation.sh`, SDK/PATH prerequisites, commands aligned with CI | Working source is on the foundation branch; see the branch baseline in [validation](validation.md) |
+| Verify database setup without changing user data | Actual PostgreSQL 17 migrations, model drift check, generated SQL applied twice, financial records/receipts preserved on migration reapplication | No live Supabase migration/backup/restore has been performed |
+| Verify API foundation | Configuration rejects missing/insecure origins, anonymous live/ready checks, no-store/request-ID headers, session-derived owner/PHP/Asia/Manila | Real Supabase JWKS/session refresh remains unverified |
+| Verify mobile startup foundation | Unconfigured branded state and configured signed-out login gate without wallet access | Widget/provider tests do not verify platform Keychain/Keystore |
+| Verify deployable image | Build plus restricted-role container smoke, ready 503 before migrations then 200, unauthenticated API 401, non-root UID | No Render staging deployment or remote CI result is claimed |
+
+No schema, financial API payload, calculation, session ownership rule or release scope changed. Actual commands, results and remaining blockers are recorded in [validation](validation.md).
+
 ## Next implementation sequence
 
 1. Configure a development Supabase project with asymmetric signing keys; provision the restricted database role and run reviewed migrations. Validate real sign-in/refresh and tenant isolation in that environment.
