@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:budgee_app/app.dart';
+import 'package:budgee_app/core/api_client.dart';
 import 'package:budgee_app/core/providers.dart';
 import 'package:budgee_app/core/theme.dart';
 import 'package:budgee_app/features/dashboard/money_home.dart';
@@ -30,6 +31,40 @@ final plan = <String, dynamic>{
   'assumptions': ['Expected income is projected, never confirmed cash.'],
 };
 void main() {
+  testWidgets(
+    'failed forecast shows retry and recovers authoritative amounts',
+    (tester) async {
+      var attempts = 0;
+      var connected = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            forecastProvider.overrideWith((_) async {
+              attempts++;
+              if (!connected) {
+                throw const ApiFailure('Could not connect. Retry your plan.');
+              }
+              return plan;
+            }),
+          ],
+          child: MaterialApp(theme: budgeeTheme(), home: const MoneyHome()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Could not connect. Retry your plan.'), findsOneWidget);
+      expect(find.text('₱7,000.00'), findsNothing);
+      final failedAttempts = attempts;
+      expect(failedAttempts, greaterThan(1));
+      connected = true;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(attempts, failedAttempts + 1);
+      expect(find.text('Could not connect. Retry your plan.'), findsNothing);
+      expect(find.text('₱7,000.00'), findsOneWidget);
+      expect(find.text('₱30,000.00'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets(
     'configured signed-out startup requires login before wallet access',
     (tester) async {

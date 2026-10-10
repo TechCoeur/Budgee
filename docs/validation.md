@@ -1,5 +1,7 @@
 # Foundation validation
 
+An [independent validation report](foundation-independent-validation.md) records a new clean-checkout audit of `bdd5d47`, a pass/fail/blocked matrix, scenario-to-assertion mapping, actual native/tooling failures and additional transaction/UI edge coverage. Its final local suite passes 37 backend and 11 Flutter tests. The results below retain the earlier validation run's 35/10 counts.
+
 Revalidated locally on October 10, 2026 (Asia/Manila), from an isolated source checkout. No production database, Supabase project or Render service was configured, migrated or deployed.
 
 ## Repository and contract baseline

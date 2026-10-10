@@ -84,4 +84,64 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         await Setup(client);
         Assert.Equal(HttpStatusCode.BadRequest, (await Write(client, "/income-sources", new { name = "Salary", amountMinor = 100, firstOn = Future, frequency = 99 })).StatusCode);
     }
+    [Fact]
+    public async Task RejectedDebtPaymentPreservesCashDebtObligationAuditAndRetryKey()
+    {
+        var owner = Guid.NewGuid();
+        using var client = fixture.Client(owner);
+        await Setup(client, 1000);
+        (await Write(client, "/debts", new { name = "Rollback loan", balanceMinor = 5000, minimumMinor = 2000, annualRateBps = 0, dueOn = Future })).EnsureSuccessStatusCode();
+        var obligation = (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations"))[0].GetProperty("id").GetGuid();
+        var cashBefore = await client.GetStringAsync("/api/v1/me");
+        var debtBefore = await client.GetStringAsync("/api/v1/debts");
+        var obligationBefore = await client.GetStringAsync("/api/v1/obligations");
+        var countsBefore = await fixture.ChangeRecordCounts(owner);
+        var key = Guid.NewGuid();
+        using var rejected = await Write(client, $"/obligations/{obligation}/pay", new { amountMinor = 2000 }, key);
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        Assert.Equal("INSUFFICIENT_CASH", (await Json(rejected)).GetProperty("error").GetProperty("code").GetString());
+        Assert.Equal(cashBefore, await client.GetStringAsync("/api/v1/me"));
+        Assert.Equal(debtBefore, await client.GetStringAsync("/api/v1/debts"));
+        Assert.Equal(obligationBefore, await client.GetStringAsync("/api/v1/obligations"));
+        Assert.Equal(countsBefore, await fixture.ChangeRecordCounts(owner));
+        Assert.Empty((await client.GetFromJsonAsync<JsonElement>("/api/v1/payments")).EnumerateArray());
+
+        (await Write(client, "/income-sources", new { name = "Fixture income", amountMinor = 5000, firstOn = Future, frequency = "Once" })).EnsureSuccessStatusCode();
+        Assert.Equal(1000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        var income = (await client.GetFromJsonAsync<JsonElement>("/api/v1/income-events"))[0].GetProperty("id").GetGuid();
+        (await Write(client, $"/income-events/{income}/confirm", new { })).EnsureSuccessStatusCode();
+        using var successful = await Write(client, $"/obligations/{obligation}/pay", new { amountMinor = 2000 }, key);
+        Assert.Equal(HttpStatusCode.OK, successful.StatusCode);
+        (await Write(client, $"/obligations/{obligation}/pay", new { amountMinor = 2000 }, key)).EnsureSuccessStatusCode();
+        Assert.Equal(4000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        Assert.Equal(3000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/debts"))[0].GetProperty("balanceMinor").GetInt64());
+        Assert.Equal(2000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations"))[0].GetProperty("paidMinor").GetInt64());
+        Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>("/api/v1/payments")).GetArrayLength());
+        Assert.Equal(1, await fixture.PaymentAuditCount(owner));
+    }
+    [Fact]
+    public async Task DatabaseFailureRollsBackCashPaymentAuditAndReceiptTogether()
+    {
+        var owner = Guid.NewGuid();
+        using var client = fixture.Client(owner);
+        await Setup(client, 1000);
+        (await Write(client, "/expenses", new { name = "Rollback fixture", amountMinor = 300, firstOn = Future, frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+        var obligation = (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations"))[0].GetProperty("id").GetGuid();
+        var walletBefore = await client.GetStringAsync("/api/v1/me");
+        var obligationBefore = await client.GetStringAsync("/api/v1/obligations");
+        var countsBefore = await fixture.ChangeRecordCounts(owner);
+        var key = Guid.NewGuid();
+        await fixture.FailMutationDuringSave(owner, obligation, key);
+        Assert.Equal(walletBefore, await client.GetStringAsync("/api/v1/me"));
+        Assert.Equal(obligationBefore, await client.GetStringAsync("/api/v1/obligations"));
+        Assert.Equal(countsBefore, await fixture.ChangeRecordCounts(owner));
+        Assert.Empty((await client.GetFromJsonAsync<JsonElement>("/api/v1/payments")).EnumerateArray());
+        (await Write(client, $"/obligations/{obligation}/pay", new { amountMinor = 100 }, key)).EnsureSuccessStatusCode();
+        Assert.Equal(900, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        var payment = (await client.GetFromJsonAsync<JsonElement>("/api/v1/payments"))[0];
+        Assert.Equal(owner, payment.GetProperty("userId").GetGuid());
+        Assert.Equal(100, payment.GetProperty("amountMinor").GetInt64());
+        Assert.Equal(TimeSpan.Zero, payment.GetProperty("confirmedAt").GetDateTimeOffset().Offset);
+        Assert.Equal(1, await fixture.PaymentAuditCount(owner));
+    }
 }

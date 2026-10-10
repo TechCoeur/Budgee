@@ -86,5 +86,40 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         await using var db = new BudgeeDbContext(options, new TestUser(Guid.Empty));
         await db.Database.MigrateAsync();
     }
+    public async Task<(int Audits, int Receipts)> ChangeRecordCounts(Guid owner)
+    {
+        var options = new DbContextOptionsBuilder<BudgeeDbContext>().UseNpgsql(RuntimeConnection()).Options;
+        await using var db = new BudgeeDbContext(options, new TestUser(owner));
+        return (await db.Set<Budgee.Domain.Audit.AuditEvent>().CountAsync(),
+            await db.Set<Budgee.Domain.Audit.MutationReceipt>().CountAsync());
+    }
+    public async Task FailMutationDuringSave(Guid owner, Guid obligationId, Guid key)
+    {
+        var user = new TestUser(owner);
+        var options = new DbContextOptionsBuilder<BudgeeDbContext>().UseNpgsql(RuntimeConnection()).Options;
+        await using var db = new BudgeeDbContext(options, user);
+        var store = new BudgetStore(db, user);
+        var failure = await Assert.ThrowsAsync<DbUpdateException>(() => store.Mutate(key, new string('f', 64), async () =>
+        {
+            var wallet = await db.Set<Budgee.Domain.Identity.Wallet>().SingleAsync();
+            wallet.AvailableMinor -= 100;
+            // Persist the cash update inside Mutate's transaction before triggering the later failure.
+            Assert.Equal(1, await db.SaveChangesAsync());
+            // Inject a database CHECK failure after changing tracked cash to exercise transaction rollback.
+            var payment = new Budgee.Domain.Obligations.Payment
+            {
+                UserId = owner, ObligationId = obligationId, AmountMinor = -1, ConfirmedAt = DateTimeOffset.UtcNow
+            };
+            store.Add(payment);
+            store.Add(new Budgee.Domain.Audit.AuditEvent
+            {
+                UserId = owner, Action = "RollbackFixture", EntityId = payment.Id, CreatedAt = DateTimeOffset.UtcNow
+            });
+            return new Budgee.Application.Planning.MutationResult(payment.Id);
+        }));
+        var postgresError = Assert.IsType<PostgresException>(failure.InnerException);
+        Assert.Equal("23514", postgresError.SqlState);
+        Assert.Equal("payment_amount", postgresError.ConstraintName);
+    }
     private sealed class TestUser(Guid id) : ICurrentUser { public Guid Id => id; }
 }
