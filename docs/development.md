@@ -102,11 +102,63 @@ Runtime does not migrate on startup. Never use runtime credentials as schema-own
 
 ## Native build verification
 
-Run `flutter doctor -v`, resolve platform toolchain errors, and then run from `mobile/budgee_app`:
+### macOS toolchains
+
+Keep SDK installs outside the checkout so a clean clone can use them. For example, extract .NET SDK **10.0.401** into `~/.dotnet` and Flutter **3.47.7** into `~/Library/Developer/Budgee/flutter`. On Apple Silicon, Homebrew can provide a compatible JDK and CocoaPods without using the obsolete system Ruby installation:
 
 ```sh
-flutter build apk --debug
-flutter build ios --simulator --debug
+brew update
+brew install openjdk@21 cocoapods
+export DOTNET_ROOT="$HOME/.dotnet"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+export PATH="$DOTNET_ROOT:$HOME/Library/Developer/Budgee/flutter/bin:/opt/homebrew/bin:$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+dotnet --version
+flutter --version
+java -version
+pod --version
+```
+
+Adjust SDK locations and the Homebrew prefix for your machine. Save these exports in a user-owned shell configuration and source it before running non-interactive verification. `global.json` selects a version within the invoked .NET install; it does not make a separate installation discoverable. A successful `command -v dotnet` alone does not establish SDK compatibility. An old `/usr/local/bin/pod` using Intel Ruby extensions can fail on Apple Silicon; put the working Homebrew `pod` first on `PATH` instead of altering system gems.
+
+Download the macOS package from [Android's official command-line tools](https://developer.android.com/studio#command-tools), verify its published SHA-256, and extract the `cmdline-tools` directory to `$ANDROID_HOME/cmdline-tools/latest`. With the JDK selected above:
+
+```sh
+sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+```
+
+The compile SDK and NDK versions come from the pinned Flutter SDK; use this project's Gradle wrapper rather than installing or upgrading Gradle separately. No Android Studio or emulator is needed to build a debug APK. Review and accept the SDK licenses for your own development environment.
+
+For iOS, select the full Xcode developer directory, complete its first-launch setup if required, and install its matching simulator runtime. Check the required version with `flutter doctor -v` and `xcodebuild -showsdks`. For Xcode 26.6 with the iOS 26.5 SDK used in this validation:
+
+```sh
+xcode-select -p
+xcodebuild -checkFirstLaunchStatus
+xcodebuild -downloadPlatform iOS -buildVersion 26.5 -architectureVariant arm64
+xcrun simctl list runtimes
+```
+
+Apple documents the download/import options in [additional Xcode components](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components). Download completion and an eligible simulator destination are prerequisites; an older installed runtime alone may not satisfy Xcode. Preserve existing simulator devices and their data.
+
+If the runtime is available but Xcode still reports a missing iOS platform, inspect `xcrun simctl runtime match list -v`. This host's SDK build 23F81a defaulted to a runtime that was absent, while the installed iOS 26.5 runtime was build 23F73. The supported host override repaired destination discovery:
+
+```sh
+# Apply only when these SDK/runtime build numbers match your environment.
+xcrun simctl runtime match set iphoneos26.5 23F73 --sdkBuild 23F81a
+xcodebuild -showdestinations -project mobile/budgee_app/ios/Runner.xcodeproj -scheme Runner -configuration Debug -sdk iphonesimulator
+```
+
+Inspect the available destinations, not just the command's exit code. Clear this SDK-specific override with `xcrun simctl runtime match set iphoneos26.5 --default --sdkBuild 23F81a`. See [native toolchain validation](native-toolchain-validation.md) for actual installation and destination results; these do not establish a full native app build.
+
+### Reproduce the builds
+
+Run `flutter doctor -v`, resolve platform toolchain errors, and then run from `mobile/budgee_app` with locked Dart dependencies:
+
+```sh
+flutter pub get --enforce-lockfile
+flutter build apk --debug --no-pub
+flutter build ios --simulator --debug --no-pub
 ```
 
 The iOS command requires macOS with a compatible installed simulator runtime. A missing simulator destination or CocoaPods/Ruby problem is a toolchain blocker; it is not proof of an app build pass. These builds do not validate release signing or secure-storage behavior. Run the configured app on a device/simulator to verify signup/email confirmation, session persistence/refresh, tenant changes and retry keys. See [validation](validation.md) for actual results.

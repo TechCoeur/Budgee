@@ -2,6 +2,8 @@
 
 Audit date: October 10, 2026 (Asia/Manila). Source baseline: `bdd5d47` on `feat/validate-foundation`, extending `af1ecc5` on `feat/mvp-foundation`. Audit changes are isolated on `feat/independent-foundation-audit`.
 
+See [native toolchain validation](native-toolchain-validation.md) for subsequent SDK repairs. The failures below describe the audit environment before those repairs.
+
 The supplied Requirements and Gherkin were read before implementation inspection. The contract is release 1 foundation validation against technical specification §§3, 11 and 13: preserve the approved stack/references, reproduce locked verification commands, document boundaries/setup/assumptions/outstanding coverage, and avoid claiming the entire MVP is complete. No child-ticket prerequisite applies.
 
 This audit used a new Git worktree with a clean tracked tree and no generated application build files or local mobile/backend configuration. SDKs and package/Docker caches were reused as documented prerequisites; this is not a cold-cache installation test. All database activity was against disposable PostgreSQL 17 containers. Tokens/identities and financial records were generated fixtures. No production records, real Supabase credentials or live Render service were used.
