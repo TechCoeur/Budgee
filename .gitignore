@@ -33,3 +33,5 @@ GoogleService-Info.plist
 coverage/
 artifacts/
 **/key.properties
+**/__pycache__/
+*.pyc

@@ -19,6 +19,7 @@ jobs:
       - run: dotnet restore Budgee.slnx --locked-mode
       - run: dotnet build Budgee.slnx --no-restore --configuration Release
       - run: dotnet test Budgee.slnx --no-build --configuration Release
+      - run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - run: dotnet tool restore
       - run: dotnet ef migrations has-pending-model-changes --project backend/Budgee.Infrastructure --configuration Release --no-build
       - run: docker build -f deploy/Dockerfile -t budgee-api:ci .

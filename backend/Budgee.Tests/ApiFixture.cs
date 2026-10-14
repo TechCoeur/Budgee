@@ -29,6 +29,14 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly RSA rsa = RSA.Create(2048);
     private readonly ECDsa ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     public RsaSecurityKey Key => new(rsa) { KeyId = "test-key" };
+    public string RuntimePsqlConnection
+    {
+        get
+        {
+            var settings = new NpgsqlConnectionStringBuilder(RuntimeConnection());
+            return $"host={settings.Host} port={settings.Port} dbname={settings.Database} user={settings.Username} sslmode=disable";
+        }
+    }
     public ConcurrentQueue<string> Logs { get; } = new();
     public async Task InitializeAsync()
     {

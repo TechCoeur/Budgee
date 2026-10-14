@@ -72,4 +72,12 @@ Executed October 14, 2026:
 - Full local backend validation: **98/98 passed**, no build warnings/errors, no pending EF model changes (`artifacts/test-results/foundation.trx`).
 - Full backend Release build and tests inside official `mcr.microsoft.com/dotnet/sdk:10.0` Linux ARM64 container with disposable PostgreSQL through Docker: **98/98 passed**, no build warnings/errors (`artifacts/ci-linux/ci-linux.trx`). This is local Linux evidence; it is not a GitHub-hosted Ubuntu/x64 result.
 
-The pushed `feat/**` follow-up branch triggers the existing CI workflow. A passing remote run and integration of this follow-up still need confirmation. The live-provider closeout checks above remain outstanding.
+The startup fix is merged into `main` in [PR #2](https://github.com/TechCoeur/Budgee/pull/2), commit `6eb627f`. [The merge CI run](https://github.com/TechCoeur/Budgee/actions/runs/38522664751) passed both backend and mobile jobs. The live-provider closeout checks above remain outstanding.
+
+## Live closeout workflow prepared October 14
+
+The merged-code runtime report confirms actual restricted-role/TLS authentication, incorrect-password rejection, live/ready=200 and unauthenticated API=401 at local port 5081. The subsequent BG-9 session helper refused an existing wallet before writing fixtures; no successful BG-11 session report was produced by that attempt.
+
+Use the [single live closeout runner](bg-11-live-closeout.md), `python3 scripts/validate-bg11.py`, for the remaining work. It accepts existing disposable test-user wallets, preserves their prior records, and performs financial/SQL/TLS/quota/logging checks before operator-assisted real signing-key rotation and genuine expiry. It saves one credential-free report and never changes signing credentials automatically or marks a partial run complete.
+
+Runner preparation checks passed: 11 Python helper unit tests; full backend suite 99/99 on macOS; full Release build and 99/99 backend tests plus 11 helper tests in a Linux ARM64 .NET SDK container. The new real-API/disposable-PostgreSQL integration case runs this exact helper's financial, restricted SQL and quota checks with two pre-existing wallets. No new schema or production API behavior changed. **These are automated preparation results, not a claim that the full live closeout has passed.**
