@@ -47,7 +47,17 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<T>().HasQueryFilter(x => x.UserId == UserId);
         b.Entity<T>().HasIndex(x => x.UserId);
     }
-    public override Task<int> SaveChangesAsync(CancellationToken ct = default)
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ValidateChanges();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        ValidateChanges();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+    }
+    private void ValidateChanges()
     {
         foreach (var entry in ChangeTracker.Entries<OwnedRecord>().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
@@ -57,6 +67,5 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
             if (entry.Entity is Payment or AuditEvent or MutationReceipt)
                 Rules.Require(entry.State == EntityState.Added, "IMMUTABLE_RECORD", "Financial confirmations and audit records are immutable.", 409);
         }
-        return base.SaveChangesAsync(ct);
     }
 }

@@ -14,6 +14,8 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Testcontainers.PostgreSql;
 using Npgsql;
+using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 namespace Budgee.Tests;
 
 public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
@@ -27,6 +29,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly RSA rsa = RSA.Create(2048);
     private readonly ECDsa ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     public RsaSecurityKey Key => new(rsa) { KeyId = "test-key" };
+    public ConcurrentQueue<string> Logs { get; } = new();
     public async Task InitializeAsync()
     {
         await postgres.StartAsync();
@@ -47,8 +50,14 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         {
             ["Supabase:Url"] = "https://test.supabase.co",
             ["ConnectionStrings:Budgee"] = RuntimeConnection(),
-            ["AllowedHosts"] = "*"
+            ["AllowedHosts"] = "*",
+            // Deliberately hostile diagnostic config must not expose financial SQL or provider errors.
+            ["Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command"] = "Trace",
+            ["Logging:LogLevel:Microsoft.EntityFrameworkCore.Update"] = "Trace",
+            ["Logging:LogLevel:Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler"] = "Trace",
+            ["Logging:LogLevel:Npgsql.Command"] = "Trace"
         }));
+        builder.ConfigureLogging(logging => logging.AddProvider(new CaptureLogs(Logs)));
         builder.ConfigureServices(s => s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
         {
             // Real JWT handler and claim/lifetime validation; only key discovery uses local test keys.
@@ -58,12 +67,13 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
             o.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
         }));
     }
-    public HttpClient Client(Guid? user = null, string audience = "authenticated", string? role = "authenticated", bool expired = false, bool wrongKey = false, bool anonymous = false, string issuer = "https://test.supabase.co/auth/v1", string signingAlgorithm = SecurityAlgorithms.RsaSha256)
+    public HttpClient Client(Guid? user = null, string audience = "authenticated", string? role = "authenticated", bool expired = false, bool wrongKey = false, bool anonymous = false, string issuer = "https://test.supabase.co/auth/v1", string signingAlgorithm = SecurityAlgorithms.RsaSha256, Action<List<Claim>>? editClaims = null, bool missingExpiry = false, bool future = false)
     {
         var client = CreateClient();
         if (user is null) return client;
-        var claims = new List<Claim> { new("sub", user.Value.ToString()), new("is_anonymous", anonymous ? "true" : "false") };
+        var claims = new List<Claim> { new("sub", user.Value.ToString()), new("is_anonymous", anonymous ? "true" : "false", ClaimValueTypes.Boolean), new("session_id", Guid.NewGuid().ToString()) };
         if (role is not null) claims.Add(new("role", role));
+        editClaims?.Invoke(claims);
         using var other = RSA.Create(2048);
         SecurityKey signingKey = signingAlgorithm switch
         {
@@ -73,7 +83,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         };
         var credentials = new SigningCredentials(signingKey, signingAlgorithm);
         var now = DateTime.UtcNow;
-        var token = new JwtSecurityToken(issuer, audience, claims, now.AddHours(-2), expired ? now.AddHours(-1) : now.AddMinutes(10), credentials);
+        var token = new JwtSecurityToken(issuer, audience, claims, future ? now.AddMinutes(5) : now.AddHours(-2), missingExpiry ? null : expired ? now.AddHours(-1) : now.AddMinutes(10), credentials);
         client.DefaultRequestHeaders.Authorization = new("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
         return client;
     }
@@ -133,4 +143,29 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         Assert.Equal("payment_amount", postgresError.ConstraintName);
     }
     private sealed class TestUser(Guid id) : ICurrentUser { public Guid Id => id; }
+    public BudgeeDbContext RuntimeContext(Guid owner, int poolSize = 10)
+    {
+        var connection = new NpgsqlConnectionStringBuilder(RuntimeConnection()) { MaxPoolSize = poolSize };
+        return new BudgeeDbContext(new DbContextOptionsBuilder<BudgeeDbContext>().UseNpgsql(connection.ConnectionString)
+            .AddInterceptors(new RuntimeSecurityInterceptor()).Options, new TestUser(owner));
+    }
+    public async Task OwnerSql(string sql)
+    {
+        await using var connection = new NpgsqlConnection(postgres.GetConnectionString());
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+    private sealed class CaptureLogs(ConcurrentQueue<string> logs) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new CaptureLogger(categoryName, logs);
+        public void Dispose() { }
+    }
+    private sealed class CaptureLogger(string category, ConcurrentQueue<string> logs) : ILogger
+    {
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            logs.Enqueue(category + ": " + formatter(state, exception) + (exception is null ? "" : " " + exception));
+    }
 }

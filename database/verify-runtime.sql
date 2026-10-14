@@ -24,9 +24,16 @@ BEGIN
     IF NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                    WHERE n.nspname = 'budgee' AND c.relname = table_name AND c.relrowsecurity AND c.relforcerowsecurity)
        OR NOT EXISTS (SELECT FROM pg_policies WHERE schemaname = 'budgee' AND tablename = table_name AND policyname = 'tenant_isolation')
+       OR (SELECT count(*) FROM pg_policies WHERE schemaname = 'budgee' AND tablename = table_name) <> 1
+       OR NOT EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = to_regclass('budgee.' || table_name)
+                      AND p.polname = 'tenant_isolation' AND p.polcmd = '*' AND p.polpermissive AND p.polroles = ARRAY[0::oid]
+                      AND pg_get_expr(p.polqual, p.polrelid) = '(("UserId")::text = current_setting(''budgee.user_id''::text, true))'
+                      AND pg_get_expr(p.polwithcheck, p.polrelid) = '(("UserId")::text = current_setting(''budgee.user_id''::text, true))')
        OR NOT has_table_privilege('budgee_api', 'budgee.' || table_name, 'SELECT')
        OR NOT has_table_privilege('budgee_api', 'budgee.' || table_name, 'INSERT')
        OR has_table_privilege('budgee_api', 'budgee.' || table_name, 'UPDATE') <> mutable
+       OR has_any_column_privilege('budgee_api', 'budgee.' || table_name, 'UPDATE') <> mutable
+       OR has_any_column_privilege('budgee_api', 'budgee.' || table_name, 'REFERENCES')
        OR has_table_privilege('budgee_api', 'budgee.' || table_name, 'DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
       RAISE EXCEPTION 'Runtime grants or FORCE RLS are incorrect for %.', table_name;
     END IF;

@@ -2,6 +2,8 @@
 
 All financial endpoints are under `/api/v1`. Send a registered user's Supabase access JWT in `Authorization: Bearer ...`. No user ID is accepted from request bodies. Dates are `YYYY-MM-DD` in Asia/Manila, money is integer PHP centavos. Successful writes return `{ "id": "UUID" }` with 200. Lists contain only this user's records. This first contract uses focused debt/expense routes rather than the specification's generic creation route.
 
+The API accepts only ES256/RS256 signatures from the configured project's JWKS, the exact project issuer, audience `authenticated`, and an unexpired token (30-second clock tolerance). `sub` and `session_id` must each be a single nonempty UUID, `role` must be a single `authenticated` claim, and `is_anonymous` must be a single JSON boolean `false`. Missing, duplicate, malformed or anonymous claims return 401. Legacy HS256, unsigned, tampered, future and expired tokens are rejected; there is no development authentication bypass. This is local JWT validation, not a per-request provider session/revocation lookup.
+
 All writes require a nonempty UUID `Idempotency-Key`. Keep it when retrying identical input after a lost response. Reusing it for a different method, path, or normalized payload returns 409. Change the key when intentionally creating a new operation. The mobile app persists pending keys securely. Concurrent writes and cash updates are serialized for each user in PostgreSQL.
 
 | Method | Route | Behavior |
@@ -20,7 +22,7 @@ All writes require a nonempty UUID `Idempotency-Key`. Keep it when retrying iden
 | GET | `/payments` | Recorded payment confirmations |
 | GET | `/plans/current?horizonEnd=YYYY-MM-DD` | Consistent forecast snapshot, defaults to today + 30 days; max 90 days |
 
-`GET /health/live` and `/health/ready` are anonymous, expose no financial data, and return minimal status. Readiness checks the migrated wallet table with the runtime role.
+`GET /health/live` and `/health/ready` are anonymous, expose no financial data, and return minimal status. Readiness checks the migrated wallet table and actual restricted-role/FORCE RLS/policy/grant configuration. Unsafe database permissions or policies return 503 on readiness and a sanitized 500 on financial requests; the API does not change privileges to repair them.
 
 ## Write payloads
 
@@ -65,5 +67,7 @@ Business errors return:
 ```
 
 400 is invalid input or missing idempotency; 401 is invalid/missing token; 404 includes another user's inaccessible record; 409 is a business conflict; 429 is a rate limit; 500 contains a sanitized message. Malformed JSON/binding errors may use ASP.NET Core's empty 400 response. Mobile displays a safe fallback. Responses include `X-Request-Id`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+Each authenticated user may make 120 financial requests per one-minute fixed window on each API instance, including reads and retries. A rejected request returns 429 with `RATE_LIMITED`, its request ID, and `Retry-After` seconds; it produces no financial mutation or receipt. Health endpoints remain available. PostgreSQL receipts and locks coordinate financial writes across instances; rate limits remain per instance and are not distributed abuse quotas.
 
 Forecast includes `confirmedAvailableMinor`, `safeToSpendMinor`, `lowestProjectedBalanceMinor`, `suggestedSavingsMinor`, dated `timeline`, `shortages`, `breakdown`, and `assumptions`. Timeline amounts are signed (expected inflow positive, obligation outflow negative). Shortage amounts are total deficits at each due item; do not sum overlapping shortages as independent debts. See [architecture](architecture.md) for the exact formula and ordering.

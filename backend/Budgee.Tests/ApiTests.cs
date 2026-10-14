@@ -54,8 +54,11 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var id = (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations"))[0].GetProperty("id").GetGuid();
         (await Write(client, $"/obligations/{id}/reservation", new { amountMinor = 10000 }, method: HttpMethod.Put)).EnsureSuccessStatusCode();
         var key = Guid.NewGuid();
+        var factsBefore = await fixture.ChangeRecordCounts(user);
         var results = await Task.WhenAll(Write(client, $"/obligations/{id}/pay", new { amountMinor = 5000 }, key), Write(client, $"/obligations/{id}/pay", new { amountMinor = 5000 }, key));
         Assert.All(results, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Equal((await Json(results[0])).GetProperty("id").GetGuid(), (await Json(results[1])).GetProperty("id").GetGuid());
+        Assert.Equal((factsBefore.Audits + 1, factsBefore.Receipts + 1), await fixture.ChangeRecordCounts(user));
         Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>("/api/v1/payments")).GetArrayLength());
         Assert.Equal(1, await fixture.PaymentAuditCount(user));
         var wallet = await client.GetFromJsonAsync<JsonElement>("/api/v1/me"); Assert.Equal(95000, wallet.GetProperty("availableMinor").GetInt64());

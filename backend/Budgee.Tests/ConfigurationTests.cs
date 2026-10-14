@@ -10,6 +10,8 @@ public sealed class ConfigurationTests
     [Theory]
     [InlineData("", "Host=localhost;Database=unused;Username=budgee_api", "Set Supabase__Url")]
     [InlineData("http://test.supabase.co", "Host=localhost;Database=unused;Username=budgee_api", "Set Supabase__Url")]
+    [InlineData("https://user:PRIVATE@test.supabase.co", "Host=localhost;Database=unused;Username=budgee_api", "Set Supabase__Url")]
+    [InlineData("https://test.supabase.co/#fragment", "Host=localhost;Database=unused;Username=budgee_api", "Set Supabase__Url")]
     [InlineData("https://test.supabase.co", "", "Set ConnectionStrings__Budgee")]
     public void MissingOrInsecureConfigurationFailsStartup(string url, string connection, string expected)
     {
