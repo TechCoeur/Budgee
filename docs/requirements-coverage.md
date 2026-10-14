@@ -31,7 +31,7 @@ This release 1 ticket validates and documents the existing monorepo against tech
 
 | Foundation scope | Evidence | Limit |
 |---|---|---|
-| Preserve and validate existing Flutter/.NET modules | Locked restores, Release build, existing financial domain/API tests, Flutter format/analyze/tests | Native builds remain blocked by local tooling |
+| Preserve and validate existing Flutter/.NET modules | Locked restores, Release build, existing financial domain/API tests, Flutter format/analyze/tests; [native debug builds](native-toolchain-validation.md) now pass locally | Native device/provider behavior, release signing and remote CI remain unverified |
 | Reproduce setup from source | `scripts/validate-foundation.sh`, SDK/PATH prerequisites, commands aligned with CI | Working source is on the foundation branch; see the branch baseline in [validation](validation.md) |
 | Verify database setup without changing user data | Actual PostgreSQL 17 migrations, model drift check, generated SQL applied twice, financial records/receipts preserved on migration reapplication | No live Supabase migration/backup/restore has been performed |
 | Verify API foundation | Configuration rejects missing/insecure origins, anonymous live/ready checks, no-store/request-ID headers, session-derived owner/PHP/Asia/Manila | Real Supabase JWKS/session refresh remains unverified |

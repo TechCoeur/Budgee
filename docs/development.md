@@ -11,11 +11,11 @@ Install .NET from the [official download](https://dotnet.microsoft.com/download/
 For this validation change, clone the source branch and enter the repository:
 
 ```sh
-git clone --branch feat/validate-foundation https://github.com/TechCoeur/Budgee.git
+git clone --branch feat/fix-native-builds https://github.com/TechCoeur/Budgee.git
 cd Budgee
 ```
 
-GitHub authentication must permit access to this repository; use its SSH clone URL if that is your configured credential method. The validation branch extends foundation baseline `af1ecc5` on `feat/mvp-foundation`. Update the branch name after this change is integrated. See [validation](validation.md#repository-and-contract-baseline) for the inspected branch baseline.
+GitHub authentication must permit access to this repository; use its SSH clone URL if that is your configured credential method. This native repair branch extends independent audit `4f21b4c`, ultimately based on foundation `af1ecc5` on `feat/mvp-foundation`. It includes the debug Android manifest fix needed for the builds below. Update the branch name after this change is integrated. See [validation](validation.md#repository-and-contract-baseline) for historical baselines and [native validation](native-toolchain-validation.md) for current build evidence.
 
 From the repository root:
 
@@ -87,7 +87,7 @@ Configure Supabase email/password authentication with confirmed email, a minimum
 
 ## Native secure storage
 
-Android release disables backups and cleartext traffic and requires API 23+. iOS Keychain entitlements are included for each build configuration. Verify Keychain behavior on simulator/device and set the final bundle ID/signing team before distribution. Review [plugin setup](https://pub.dev/packages/flutter_secure_storage) when changing platform settings.
+Android release disables backups and cleartext traffic. The pinned Flutter SDK makes the app's effective minimum API **24** (the APK manifest confirms it). iOS Keychain entitlements are included for each build configuration. Verify Keychain behavior on simulator/device and set the final bundle ID/signing team before distribution. Review [plugin setup](https://pub.dev/packages/flutter_secure_storage) when changing platform settings.
 
 ## Useful commands
 
@@ -125,10 +125,10 @@ Download the macOS package from [Android's official command-line tools](https://
 
 ```sh
 sdkmanager --sdk_root="$ANDROID_HOME" --licenses
-sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'platforms;android-35' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
 ```
 
-The compile SDK and NDK versions come from the pinned Flutter SDK; use this project's Gradle wrapper rather than installing or upgrading Gradle separately. No Android Studio or emulator is needed to build a debug APK. Review and accept the SDK licenses for your own development environment.
+The app's compile SDK and NDK versions come from the pinned Flutter SDK; the native dependency build also requires API 35 and CMake 3.22.1. The first builds installed them automatically; preinstalling them makes those prerequisites explicit. Use this project's Gradle wrapper rather than installing or upgrading Gradle separately. No Android Studio or emulator is needed to build a debug APK. Review and accept the SDK licenses for your own development environment.
 
 For iOS, select the full Xcode developer directory, complete its first-launch setup if required, and install its matching simulator runtime. Check the required version with `flutter doctor -v` and `xcodebuild -showsdks`. For Xcode 26.6 with the iOS 26.5 SDK used in this validation:
 
