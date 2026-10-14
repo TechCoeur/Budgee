@@ -14,9 +14,20 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+// Provider/framework diagnostics can contain SQL, token validation data or exception details.
+builder.Services.PostConfigure<LoggerFilterOptions>(options =>
+{
+    foreach (var category in new[] { "Microsoft.EntityFrameworkCore", "Npgsql", "Microsoft.AspNetCore.Authentication.JwtBearer" })
+    {
+        // A more specific deployment log setting must not re-enable sensitive diagnostics.
+        for (var i = options.Rules.Count - 1; i >= 0; i--)
+            if (options.Rules[i].CategoryName?.StartsWith(category, StringComparison.Ordinal) == true) options.Rules.RemoveAt(i);
+        options.Rules.Add(new LoggerFilterRule(null, category, LogLevel.None, null));
+    }
+});
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16 * 1024);
 builder.Services.AddOptions<SupabaseSettings>().BindConfiguration("Supabase")
-    .Validate(s => Uri.TryCreate(s.Url, UriKind.Absolute, out var url) && url.Scheme == "https" && url.AbsolutePath == "/" && string.IsNullOrEmpty(url.Query), "Set Supabase__Url to your HTTPS project origin.")
+    .Validate(s => Uri.TryCreate(s.Url, UriKind.Absolute, out var url) && url.Scheme == "https" && url.AbsolutePath == "/" && string.IsNullOrEmpty(url.Query) && string.IsNullOrEmpty(url.Fragment) && string.IsNullOrEmpty(url.UserInfo), "Set Supabase__Url to your HTTPS project origin.")
     .ValidateOnStart();
 builder.Services.AddOptions<DatabaseSettings>().BindConfiguration("ConnectionStrings")
     .Validate(s => !string.IsNullOrWhiteSpace(s.Budgee), "Set ConnectionStrings__Budgee.")
@@ -47,8 +58,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
     {
         OnTokenValidated = ctx =>
     {
-        if (!Guid.TryParse(ctx.Principal?.FindFirst("sub")?.Value, out var id) || id == Guid.Empty ||
-            ctx.Principal?.FindFirst("role")?.Value != "authenticated" || ctx.Principal?.FindFirst("is_anonymous")?.Value == "true")
+        if (!RegisteredSession.IsValid(ctx.Principal))
             ctx.Fail("A registered user session is required.");
         return Task.CompletedTask;
     }
@@ -59,13 +69,21 @@ builder.Services.AddAuthorization(o => { o.DefaultPolicy = policy; o.FallbackPol
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
-builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Budgee")));
+builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o
+    .UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Budgee"))
+    .AddInterceptors(new RuntimeSecurityInterceptor()));
 builder.Services.AddScoped<IBudgetStore, BudgetStore>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
+    o.OnRejected = async (context, ct) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
+            context.HttpContext.Response.Headers.RetryAfter = Math.Ceiling(retry.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await context.HttpContext.Response.WriteAsJsonAsync(new { error = new { code = "RATE_LIMITED", message = "Too many requests. Try again shortly.", requestId = context.HttpContext.TraceIdentifier } }, ct);
+    };
     o.AddPolicy("user", context => RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirst("sub")?.Value ?? "unauthenticated",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });

@@ -1,0 +1,57 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+
+namespace Budgee.Infrastructure.Persistence;
+
+// Check the effective server role on every pool checkout, before any tenant data is queried.
+// Migration contexts deliberately do not register this runtime-only interceptor.
+public sealed class RuntimeSecurityInterceptor : DbConnectionInterceptor
+{
+    private const string AuditSql = """
+        SELECT current_user = 'budgee_api' AND session_user = 'budgee_api'
+          AND EXISTS (SELECT FROM pg_roles WHERE rolname = current_user
+              AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolinherit OR rolreplication OR rolbypassrls))
+          AND NOT EXISTS (SELECT FROM pg_auth_members WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user))
+          AND NOT EXISTS (SELECT FROM pg_namespace WHERE nspowner = (SELECT oid FROM pg_roles WHERE rolname = current_user))
+          AND NOT EXISTS (SELECT FROM pg_class WHERE relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user))
+          AND NOT EXISTS (SELECT FROM pg_proc WHERE proowner = (SELECT oid FROM pg_roles WHERE rolname = current_user))
+          AND NOT EXISTS (SELECT FROM pg_database WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = current_user))
+          AND COALESCE(has_schema_privilege(current_user, to_regnamespace('budgee'), 'USAGE'), false)
+          AND NOT COALESCE(has_schema_privilege(current_user, to_regnamespace('budgee'), 'CREATE'), true)
+          AND (SELECT bool_and(COALESCE(c.relrowsecurity AND c.relforcerowsecurity
+              AND has_table_privilege(current_user, c.oid, 'SELECT')
+              AND has_table_privilege(current_user, c.oid, 'INSERT')
+              AND has_table_privilege(current_user, c.oid, 'UPDATE') = (t.name IN ('wallets','income_events','debts','obligations'))
+              AND has_any_column_privilege(current_user, c.oid, 'UPDATE') = (t.name IN ('wallets','income_events','debts','obligations'))
+              AND NOT has_any_column_privilege(current_user, c.oid, 'REFERENCES')
+              AND NOT has_table_privilege(current_user, c.oid, 'DELETE,TRUNCATE,REFERENCES,TRIGGER')
+              AND (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) = 1
+              AND EXISTS (SELECT FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'tenant_isolation'
+                  AND p.polcmd = '*' AND p.polpermissive AND p.polroles = ARRAY[0::oid]
+                  AND pg_get_expr(p.polqual, p.polrelid) = '(("UserId")::text = current_setting(''budgee.user_id''::text, true))'
+                  AND pg_get_expr(p.polwithcheck, p.polrelid) = '(("UserId")::text = current_setting(''budgee.user_id''::text, true))'), false))
+            FROM unnest(ARRAY['wallets','income_events','debts','obligations','payments','audit_events','mutation_receipts']) t(name)
+            LEFT JOIN pg_class c ON c.oid = to_regclass('budgee.' || t.name))
+          AND to_regclass('budgee."__EFMigrationsHistory"') IS NOT NULL
+          AND NOT COALESCE(has_table_privilege(current_user, to_regclass('budgee."__EFMigrationsHistory"'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'), true)
+        """;
+
+    public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = AuditSql;
+        EnsureSafe(command.ExecuteScalar());
+    }
+
+    public override async Task ConnectionOpenedAsync(DbConnection connection, ConnectionEndEventData eventData, CancellationToken ct = default)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = AuditSql;
+        EnsureSafe(await command.ExecuteScalarAsync(ct));
+    }
+
+    private static void EnsureSafe(object? result)
+    {
+        if (result is not true) throw new InvalidOperationException("Runtime database security checks failed. Review role, grants, migrations and tenant policies with the schema owner.");
+    }
+}

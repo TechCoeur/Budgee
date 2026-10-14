@@ -21,6 +21,7 @@ public sealed class BudgetStore(BudgeeDbContext db, ICurrentUser user) : IBudget
     public async Task<T> Mutate<T>(Guid key, string fingerprint, Func<Task<T>> action, CancellationToken ct = default)
     {
         Rules.Require(key != Guid.Empty, "IDEMPOTENCY_REQUIRED", "Provide a nonempty UUID Idempotency-Key header.");
+        Rules.Require(user.Id != Guid.Empty, "FORBIDDEN", "A registered user session is required.", 403);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Serialize this user's writes across every API instance, before reading the receipt or cash balance.
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({user.Id.ToString()}, 0))", ct);

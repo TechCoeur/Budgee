@@ -36,7 +36,11 @@ The API verifies signature, expiry, issuer, audience, registered-user `sub`, and
 
 Only the authenticated `sub` determines ownership. EF queries are filtered by that ID; saves validate ownership; composite foreign keys enforce tenant matching. PostgreSQL FORCE RLS independently filters by server-set `budgee.user_id`. The connection interceptor sets it on every opened connection, and default Npgsql pooling resets settings on return. Do not use `No Reset On Close=true`. Runtime uses the restricted `budgee_api` role, never a superuser/BYPASSRLS role. Immutable receipts, audit and payment tables receive only SELECT/INSERT grants.
 
+BG-11 validates explicit boolean `is_anonymous=false` and a nonempty `session_id`, rejecting missing/ambiguous registered-session claims. Every synchronous/asynchronous EF save validates ownership and append-only facts. A runtime-only connection interceptor audits the actual database role, memberships, ownership, table/column grants, owner-only history and each table's FORCE RLS and exact tenant read/write policy before data access. Schema-owner migration contexts do not use this interceptor. Policy shape is verified against the reviewed PostgreSQL 17 migration; an alternate policy requires explicit implementation review and tests. Runtime grants are never repaired automatically.
+
 Mobile sessions and retry keys use platform secure storage. Android backups and release cleartext HTTP are disabled. Debug HTTP is limited in app configuration to loopback and emulator hosts. Tokens, financial request/response bodies, SQL and exception messages are not logged. Responses use no-store and request IDs. Rate limits are per user per instance; distributed quotas and authentication abuse controls belong in later hosting/Supabase configuration.
+
+EF Core, Npgsql and bearer-handler diagnostics are disabled in code even if deployment configuration requests more verbose logging for their subcategories. Unexpected request failures log only the exception type and request ID. This restriction applies to the API's logger pipeline; do not separately enable database statement logging, HTTP body logging or external token capture. BG-11 automated evidence and remaining live-provider checks are recorded in [security validation](bg-11-validation.md).
 
 ## Foundation verification boundary
 

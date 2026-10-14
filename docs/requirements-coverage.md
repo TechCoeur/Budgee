@@ -42,6 +42,8 @@ No schema, financial API payload, calculation, session ownership rule or release
 
 ## Next implementation sequence
 
+BG-11 adds fail-closed runtime privilege/policy checks, strict registered-session claims, complete EF save guards, safe quota responses and expanded security integration coverage. The three ticket acceptance scenarios pass against disposable PostgreSQL. [BG-11 validation](bg-11-validation.md) records 95 passing backend cases, container/migration evidence and outstanding final-code real-provider rotation/expiry/TLS/session-pooler checks. Those unresolved live security criteria prevent ticket closure; export/deletion, recovery and other product features remain separate work.
+
 1. BG-9 development environment checks are complete in Staging-Budgee: approved private-schema migrations, restricted-role/FORCE RLS audit, verified session-pooler TLS, API readiness, configured Android secret separation and real ES256/JWKS sessions with cross-user read/write denial all pass. Test users had confirmed email status; email delivery and device/session-refresh behavior remain later-ticket checks. See [BG-9 evidence](bg-9-validation.md).
 2. Run on Android/iOS with secure-storage configuration. Finish password reset/account recovery, opening-balance corrections and edit/cancel/reversal flows.
 3. Add debt schedules, interest/principal handling, variable expense adjustments, payday funding allocations and user priority overrides, with shortage explanations.
