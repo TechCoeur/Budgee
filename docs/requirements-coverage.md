@@ -42,7 +42,7 @@ No schema, financial API payload, calculation, session ownership rule or release
 
 ## Next implementation sequence
 
-1. Finish BG-9 provider application/verification in Staging-Budgee. Email confirmation, 12-character passwords and public ES256 JWKS are verified; the private-history migration artifact and restricted-role audit now pass on the provider, and session-pooler TLS verifies with the supplied CA. Restricted credentials, API readiness and real-session isolation remain pending; see [BG-9 evidence](bg-9-validation.md).
+1. Finish BG-9 provider application/verification in Staging-Budgee. Email confirmation, 12-character passwords and public ES256 JWKS are verified; the private-history migration artifact and restricted-role audit now pass on the provider, and session-pooler TLS verifies with the supplied CA. Restricted-role credentials and API readiness now pass with verified TLS; real-session isolation remains pending; see [BG-9 evidence](bg-9-validation.md).
 2. Run on Android/iOS with secure-storage configuration. Finish password reset/account recovery, opening-balance corrections and edit/cancel/reversal flows.
 3. Add debt schedules, interest/principal handling, variable expense adjustments, payday funding allocations and user priority overrides, with shortage explanations.
 4. Add versioned accepted plans and reproducible snapshots, savings goals and progress. Finish export, deletion and retention before a public beta.
