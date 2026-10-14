@@ -55,3 +55,21 @@ All database tests use disposable PostgreSQL 17 and synthetic financial data. AP
 6. Human scope/environment review and any required deployment checks precede release. BG-11 stays In Progress while the live security criteria above lack passing evidence.
 
 Primary behavior references: [Supabase JWT claims](https://supabase.com/docs/guides/auth/jwt-fields), [ASP.NET Core bearer validation](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication?view=aspnetcore-10.0), [Npgsql TLS](https://www.npgsql.org/doc/security.html). Product contracts: [API](api.md), [architecture](architecture.md), [deployment](deployment.md).
+
+## CI startup-test follow-up after merge
+
+[PR #1](https://github.com/TechCoeur/Budgee/pull/1) merged BG-11 into `feat/bg-9-supabase-development` as `84c0b93`. A supplied GitHub Actions failure showed 94/95 tests passing: the Production unsafe-TLS startup case expected `OptionsValidationException` but received `ObjectDisposedException` for `IServiceProvider` from `DeferredHost.StartAsync`.
+
+Framework source explains the race: [Host.StartAsync](https://github.com/dotnet/runtime/blob/v10.0.12/src/libraries/Microsoft.Extensions.Hosting/src/Internal/Host.cs) logs and throws the original validation error; [RunAsync](https://github.com/dotnet/runtime/blob/v10.0.12/src/libraries/Microsoft.Extensions.Hosting.Abstractions/src/HostingAbstractionsHostExtensions.cs) then disposes the failed host; [DeferredHost.StartAsync](https://github.com/dotnet/aspnetcore/blob/v10.0.12/src/Mvc/Mvc.Testing/src/DeferredHostBuilder.cs) may attempt to resolve the host lifetime after that disposal. Natural targeted baseline runs passed locally, so no deterministic baseline failure is claimed.
+
+`feat/fix-bg-11-ci-startup-validation` adds a test-only factory that captures the actual host-logged `OptionsValidationException`. If the harness subsequently encounters disposal of `IServiceProvider`, it rethrows that original validation error with its stack preserved. Disposal without a captured validation failure is never accepted. Existing assertions still require the exact validation type, the correct configuration message and no secret marker. Production application code, TLS restrictions and financial/database behavior are unchanged.
+
+Two regression cases explicitly wait for invalid application startup and host disposal before attempting the deferred start, forcing the reported ordering for provider-origin and database-TLS validation. A positive case verifies that valid configuration still starts normally.
+
+Executed October 14, 2026:
+
+- Targeted startup/configuration suite: **10/10 passed** (`artifacts/test-results/ci-startup-fix.trx`).
+- Full local backend validation: **98/98 passed**, no build warnings/errors, no pending EF model changes (`artifacts/test-results/foundation.trx`).
+- Full backend Release build and tests inside official `mcr.microsoft.com/dotnet/sdk:10.0` Linux ARM64 container with disposable PostgreSQL through Docker: **98/98 passed**, no build warnings/errors (`artifacts/ci-linux/ci-linux.trx`). This is local Linux evidence; it is not a GitHub-hosted Ubuntu/x64 result.
+
+The pushed `feat/**` follow-up branch triggers the existing CI workflow. A passing remote run and integration of this follow-up still need confirmation. The live-provider closeout checks above remain outstanding.

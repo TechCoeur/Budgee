@@ -1,6 +1,5 @@
 using Budgee.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
@@ -29,7 +28,7 @@ public sealed class DatabaseConnectionPolicyTests
     [InlineData("Production")]
     public void RemoteDevelopmentAndProductionRejectUnverifiedTlsWithoutExposingSecrets(string environment)
     {
-        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        using var factory = new StartupValidationFactory().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environment);
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
