@@ -19,7 +19,10 @@ builder.Services.AddOptions<SupabaseSettings>().BindConfiguration("Supabase")
     .Validate(s => Uri.TryCreate(s.Url, UriKind.Absolute, out var url) && url.Scheme == "https" && url.AbsolutePath == "/" && string.IsNullOrEmpty(url.Query), "Set Supabase__Url to your HTTPS project origin.")
     .ValidateOnStart();
 builder.Services.AddOptions<DatabaseSettings>().BindConfiguration("ConnectionStrings")
-    .Validate(s => !string.IsNullOrWhiteSpace(s.Budgee), "Set ConnectionStrings__Budgee.").ValidateOnStart();
+    .Validate(s => !string.IsNullOrWhiteSpace(s.Budgee), "Set ConnectionStrings__Budgee.")
+    .Validate(s => DatabaseConnectionPolicy.IsRuntimeConnectionSafe(s.Budgee, builder.Environment.IsEnvironment("Testing")),
+        "Use budgee_api on a direct/session endpoint with SSL Mode=VerifyFull outside loopback; keep connection reset enabled and multiplexing disabled.")
+    .ValidateOnStart();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<IConfiguration>((o, config) =>
 {

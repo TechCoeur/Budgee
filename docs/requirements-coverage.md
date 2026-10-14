@@ -42,7 +42,7 @@ No schema, financial API payload, calculation, session ownership rule or release
 
 ## Next implementation sequence
 
-1. Configure a development Supabase project with asymmetric signing keys; provision the restricted database role and run reviewed migrations. Validate real sign-in/refresh and tenant isolation in that environment.
+1. Finish BG-9 provider application/verification in Staging-Budgee. Email confirmation, 12-character passwords and public ES256 JWKS are verified; the private-history migration artifact, restricted-role audit and remote TLS checks pass locally. Live owner application, restricted credentials and real-session isolation remain pending; see [BG-9 evidence](bg-9-validation.md).
 2. Run on Android/iOS with secure-storage configuration. Finish password reset/account recovery, opening-balance corrections and edit/cancel/reversal flows.
 3. Add debt schedules, interest/principal handling, variable expense adjustments, payday funding allocations and user priority overrides, with shortage explanations.
 4. Add versioned accepted plans and reproducible snapshots, savings goals and progress. Finish export, deletion and retention before a public beta.

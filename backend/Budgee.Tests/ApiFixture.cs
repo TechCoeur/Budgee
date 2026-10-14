@@ -25,17 +25,21 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         return connection.ConnectionString;
     }
     private readonly RSA rsa = RSA.Create(2048);
+    private readonly ECDsa ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     public RsaSecurityKey Key => new(rsa) { KeyId = "test-key" };
     public async Task InitializeAsync()
     {
         await postgres.StartAsync();
         await using var admin = new NpgsqlConnection(postgres.GetConnectionString()); await admin.OpenAsync();
-        await using var command = new NpgsqlCommand("CREATE ROLE budgee_api LOGIN PASSWORD 'test-only-password' NOSUPERUSER NOBYPASSRLS", admin); await command.ExecuteNonQueryAsync();
+        await using var command = new NpgsqlCommand(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "database", "bootstrap-role.sql")), admin);
+        await command.ExecuteNonQueryAsync();
+        command.CommandText = "ALTER ROLE budgee_api PASSWORD 'test-only-password'";
+        await command.ExecuteNonQueryAsync();
         var options = new DbContextOptionsBuilder<BudgeeDbContext>().UseNpgsql(postgres.GetConnectionString()).Options;
         await using var db = new BudgeeDbContext(options, new TestUser(Guid.Empty)); await db.Database.MigrateAsync();
     }
     Task IAsyncLifetime.DisposeAsync() => Cleanup();
-    private async Task Cleanup() { await base.DisposeAsync(); await postgres.DisposeAsync(); rsa.Dispose(); }
+    private async Task Cleanup() { await base.DisposeAsync(); await postgres.DisposeAsync(); rsa.Dispose(); ec.Dispose(); }
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -50,17 +54,24 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
             // Real JWT handler and claim/lifetime validation; only key discovery uses local test keys.
             var configuration = new OpenIdConnectConfiguration { Issuer = "https://test.supabase.co/auth/v1" };
             configuration.SigningKeys.Add(Key);
+            configuration.SigningKeys.Add(new ECDsaSecurityKey(ec) { KeyId = "test-es256-key" });
             o.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
         }));
     }
-    public HttpClient Client(Guid? user = null, string audience = "authenticated", string? role = "authenticated", bool expired = false, bool wrongKey = false, bool anonymous = false, string issuer = "https://test.supabase.co/auth/v1")
+    public HttpClient Client(Guid? user = null, string audience = "authenticated", string? role = "authenticated", bool expired = false, bool wrongKey = false, bool anonymous = false, string issuer = "https://test.supabase.co/auth/v1", string signingAlgorithm = SecurityAlgorithms.RsaSha256)
     {
         var client = CreateClient();
         if (user is null) return client;
         var claims = new List<Claim> { new("sub", user.Value.ToString()), new("is_anonymous", anonymous ? "true" : "false") };
         if (role is not null) claims.Add(new("role", role));
         using var other = RSA.Create(2048);
-        var credentials = new SigningCredentials(wrongKey ? new RsaSecurityKey(other) { KeyId = "test-key" } : Key, SecurityAlgorithms.RsaSha256);
+        SecurityKey signingKey = signingAlgorithm switch
+        {
+            SecurityAlgorithms.EcdsaSha256 => new ECDsaSecurityKey(ec) { KeyId = "test-es256-key" },
+            SecurityAlgorithms.HmacSha256 => new SymmetricSecurityKey(new byte[32]) { KeyId = "test-legacy-key" },
+            _ => wrongKey ? new RsaSecurityKey(other) { KeyId = "test-key" } : Key
+        };
+        var credentials = new SigningCredentials(signingKey, signingAlgorithm);
         var now = DateTime.UtcNow;
         var token = new JwtSecurityToken(issuer, audience, claims, now.AddHours(-2), expired ? now.AddHours(-1) : now.AddMinutes(10), credentials);
         client.DefaultRequestHeaders.Authorization = new("Bearer", new JwtSecurityTokenHandler().WriteToken(token));

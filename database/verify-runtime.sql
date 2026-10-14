@@ -1,0 +1,38 @@
+-- Read-only owner audit. Raises an error rather than reporting a misleading pass.
+DO $$
+DECLARE
+  runtime_oid oid;
+  table_name text;
+  mutable boolean;
+BEGIN
+  SELECT oid INTO runtime_oid FROM pg_roles WHERE rolname = 'budgee_api';
+  IF runtime_oid IS NULL OR EXISTS (SELECT FROM pg_roles WHERE oid = runtime_oid
+      AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolinherit OR rolreplication OR rolbypassrls OR NOT rolcanlogin))
+     OR EXISTS (SELECT FROM pg_auth_members WHERE member = runtime_oid)
+     OR EXISTS (SELECT FROM pg_namespace WHERE nspowner = runtime_oid)
+     OR EXISTS (SELECT FROM pg_class WHERE relowner = runtime_oid)
+     OR EXISTS (SELECT FROM pg_proc WHERE proowner = runtime_oid)
+     OR EXISTS (SELECT FROM pg_database WHERE datdba = runtime_oid) THEN
+    RAISE EXCEPTION 'Runtime role has unsafe attributes, membership or ownership.';
+  END IF;
+  IF NOT has_schema_privilege('budgee_api', 'budgee', 'USAGE')
+     OR has_schema_privilege('budgee_api', 'budgee', 'CREATE') THEN
+    RAISE EXCEPTION 'Runtime schema privileges are incorrect.';
+  END IF;
+  FOREACH table_name IN ARRAY ARRAY['wallets', 'income_events', 'debts', 'obligations', 'payments', 'audit_events', 'mutation_receipts'] LOOP
+    mutable := table_name IN ('wallets', 'income_events', 'debts', 'obligations');
+    IF NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                   WHERE n.nspname = 'budgee' AND c.relname = table_name AND c.relrowsecurity AND c.relforcerowsecurity)
+       OR NOT EXISTS (SELECT FROM pg_policies WHERE schemaname = 'budgee' AND tablename = table_name AND policyname = 'tenant_isolation')
+       OR NOT has_table_privilege('budgee_api', 'budgee.' || table_name, 'SELECT')
+       OR NOT has_table_privilege('budgee_api', 'budgee.' || table_name, 'INSERT')
+       OR has_table_privilege('budgee_api', 'budgee.' || table_name, 'UPDATE') <> mutable
+       OR has_table_privilege('budgee_api', 'budgee.' || table_name, 'DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Runtime grants or FORCE RLS are incorrect for %.', table_name;
+    END IF;
+  END LOOP;
+  IF to_regclass('budgee."__EFMigrationsHistory"') IS NULL
+     OR has_table_privilege('budgee_api', 'budgee."__EFMigrationsHistory"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN
+    RAISE EXCEPTION 'Private owner-only migration history is missing or exposed.';
+  END IF;
+END $$;

@@ -5,12 +5,11 @@ cd "$(dirname "$0")/.."
 # This check only creates and removes its own disposable containers/network.
 # It never accepts a live database connection or migration credential.
 image="${1:-budgee-api:foundation-validation}"
-for dependency in docker dotnet curl; do command -v "$dependency" >/dev/null; done
+for dependency in docker dotnet curl python3; do command -v "$dependency" >/dev/null; done
 docker info >/dev/null
 docker image inspect "$image" >/dev/null
 mkdir -p artifacts
-dotnet tool restore
-dotnet ef migrations script --idempotent --project backend/Budgee.Infrastructure --configuration Release --no-build --output artifacts/migration-review.sql
+bash scripts/prepare-development-migrations.sh
 
 network="budgee-validation-$$"
 database="$network-db"
@@ -38,6 +37,7 @@ docker exec -i "$database" psql -U postgres -v ON_ERROR_STOP=1 < database/bootst
 docker exec "$database" psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE budgee_api PASSWORD 'foundation-test-only';" >/dev/null
 docker run -d --name "$api" --network "$network" -p 127.0.0.1::8080 \
   -e Supabase__Url=https://foundation-test.supabase.co \
+  -e ASPNETCORE_ENVIRONMENT=Testing \
   -e "ConnectionStrings__Budgee=Host=$database;Database=postgres;Username=budgee_api;Password=foundation-test-only" \
   -e AllowedHosts=127.0.0.1 "$image" >/dev/null
 api_created=true
@@ -59,8 +59,8 @@ expect_status /api/v1/me 401
 uid="$(docker exec "$api" id -u)"
 [[ "$uid" != 0 ]] || { echo 'Runtime must use a non-root user.' >&2; exit 1; }
 echo "Runtime UID: $uid"
-docker exec -i "$database" psql -U postgres -v ON_ERROR_STOP=1 < artifacts/migration-review.sql > artifacts/migration-first-apply.log
+docker exec -i "$database" psql -U postgres -v ON_ERROR_STOP=1 < artifacts/development-migration-review.sql > artifacts/migration-first-apply.log
 expect_status /health/ready 200
-docker exec -i "$database" psql -U postgres -v ON_ERROR_STOP=1 < artifacts/migration-review.sql > artifacts/migration-repeat-apply.log
+docker exec -i "$database" psql -U postgres -v ON_ERROR_STOP=1 < artifacts/development-migration-review.sql > artifacts/migration-repeat-apply.log
 expect_status /health/ready 200
 echo 'Container and repeatable migration smoke checks passed.'

@@ -10,7 +10,11 @@ namespace Budgee.Infrastructure.Persistence;
 public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, ICurrentUser user) : DbContext(options)
 {
     public Guid UserId => user.Id;
-    protected override void OnConfiguring(DbContextOptionsBuilder options) => options.AddInterceptors(new UserConnectionInterceptor(user));
+    protected override void OnConfiguring(DbContextOptionsBuilder options)
+    {
+        options.UseNpgsql(npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "budgee"));
+        options.AddInterceptors(new UserConnectionInterceptor(user));
+    }
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasDefaultSchema("budgee");

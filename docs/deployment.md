@@ -1,6 +1,6 @@
 # Supabase and Render deployment
 
-This repository prepares deployment; no service, database, credential or paid plan is provisioned automatically. Begin with a separate development Supabase project and Render staging service.
+BG-9 targets the existing **Staging-Budgee** project (`fnnuwjviishndhkpuhyq`) in TechCoeur2, Sydney (`ap-southeast-2`). Treat it as the named development environment, independently of Supabase's default `main / PRODUCTION` label. No Render service or paid plan is provisioned by this ticket. See [BG-9 evidence](bg-9-validation.md) for actual results and pending actions.
 
 ## Supabase
 
@@ -11,19 +11,36 @@ This repository prepares deployment; no service, database, credential or paid pl
 5. Use a direct connection or **session pooler on port 5432** for the long-lived API. Transaction pooling on port 6543 is incompatible with this implementation's session tenant context. Runtime username is `budgee_api` on direct connections; use the project-specific username format shown by Supabase for custom-role session pooling.
 6. Keep `budgee` out of exposed Data API schemas. Mobile accesses Supabase Auth only. Never use `postgres`, `service_role`, a superuser, a schema-owner or a BYPASSRLS role as the runtime user.
 
-Generate a reviewable script or apply in the named development environment:
+Prepare an offline, reviewable script from the current checkout:
 
 ```sh
-dotnet tool restore
-mkdir -p artifacts
-dotnet ef migrations script --idempotent --project backend/Budgee.Infrastructure --output artifacts/migration-review.sql
-# Set BUDGEE_MIGRATION_CONNECTION securely in the current shell, then:
-dotnet ef database update --project backend/Budgee.Infrastructure
+bash scripts/prepare-development-migrations.sh
+# Review artifacts/development-migration-review.sql and its SHA-256 file.
 ```
 
-If migrations ran before the role existed, use the grants in `TenantIsolation` to grant the newly provisioned role access after review. Do not disable RLS to resolve access errors. The design-time connection defaults to a non-secret localhost placeholder; no runtime startup migration or EnsureCreated is used.
+The preparation script contacts no database. It packages the read-only preflight, restricted-role bootstrap, existing EF migrations, runtime grants and privilege audit in one transaction with bounded lock/statement waits and an advisory deployment lock. It contains no password. A failed check rolls back the complete transaction. Review the target project and migration hash before applying the artifact through the connected provider or an owner-only session. Never run `supabase db reset`, recreate `public`/`auth`, or use runtime credentials to migrate. EF history is now `budgee.__EFMigrationsHistory`, outside exposed Data API schemas.
 
-For production, `ConnectionStrings__Budgee` must use `SSL Mode=VerifyFull`. Provide the Supabase root certificate when required by the connection/provider, and verify hostname trust. Npgsql resets pooled sessions by default; do not set `No Reset On Close=true`. Opening each connection sets tenant context from the authenticated subject with a parameterized command.
+If an older foundation checkout already migrated the database, preflight stops on Budgee history in `public.__EFMigrationsHistory` or Budgee tables without private history. Reconcile that history under owner review before applying; do not delete history or replay initial migrations over existing tables. If public history is shared with another app, preserve its entries and relocate only verified Budgee records. This exceptional repair is deliberately not automated. Databases already using private history can reapply the artifact safely.
+
+If migrations ran before the runtime role existed, `database/grant-runtime.sql` restores only required grants. Bootstrap refuses an existing elevated/member/owner runtime role rather than silently changing it. `database/verify-runtime.sql` checks attributes, ownership, schema/table grants, immutable tables, FORCE RLS and owner-only history. Do not disable RLS to resolve access errors. No runtime startup migration or EnsureCreated is used.
+
+All remote development and production runtime/owner connections must use `SSL Mode=VerifyFull`. Provide the Supabase root certificate when required and verify hostname trust. `Require` encrypts traffic but does not verify server identity. Startup rejects transaction port 6543, reset-disabled pooling, multiplexing, and usernames other than `budgee_api` / `budgee_api.<project-ref>`. Catalog checks independently verify actual role privileges. Loopback connections may use disposable local PostgreSQL without TLS; `Testing` also permits isolated Docker endpoints without TLS for automated tests. Never deploy `Testing` to a provider or Render. Opening each connection sets tenant context from the authenticated subject; default Npgsql pooling resets it on return.
+
+## Development credentials and rotation
+
+Use `https://fnnuwjviishndhkpuhyq.supabase.co` as backend `Supabase__Url` and mobile `SUPABASE_URL`. Keep owner and runtime credentials in the approved password/secret manager and inject them only into the process or owner session that needs them. Local .NET user secrets are outside Git but not encrypted; use a managed secret store for shared/hosted environments. Do not paste credentials into chat, shell commands, SQL snippets, logs, generated artifacts or Flutter defines. Enter the runtime password through a protected administrative workflow; the migration artifact never generates it.
+
+Obtain exact endpoints from **Connect**. Direct: `db.fnnuwjviishndhkpuhyq.supabase.co:5432`, runtime username `budgee_api`; check IPv6 reachability. Session pooler: use the dashboard's exact host on port 5432, runtime username `budgee_api.fnnuwjviishndhkpuhyq`; do not infer the host from the region. Npgsql uses semicolon-separated fields; escape credential values with its connection-string builder instead of URI interpolation. Resolve certificate/network failures without weakening TLS validation.
+
+Rotate the runtime password through the approved owner workflow, update its secret-store version, restart the API to discard old pooled connections, and verify a fresh connection using a disposable confirmed session. Confirm the previous password is rejected on a fresh connection. Password changes do not terminate already-open PostgreSQL sessions; schedule a brief maintenance window for immediate revocation. Rotate the owner password separately in Supabase and update its secret-manager entry. Owner credentials never belong in Render runtime configuration.
+
+For signing-key rotation, prepare an asymmetric standby key, rotate using Supabase's documented overlap/cache process, verify new sessions through JWKS, and revoke the previous key after outstanding tokens/caches expire. Never export private signing keys into the API/app. Publishable-key rotation requires updating the ignored mobile config and rebuilding. Secret/service-role keys are unnecessary for Budgee's financial API.
+
+## Provider acceptance checks
+
+Before closure, record the actual migration hash/owner execution result, confirm `budgee` is absent from exposed Data API schemas, and run the role audit. Start the API with the restricted connection and verified TLS; require ready=200. Use two disposable email-confirmed sessions to verify own-wallet persistence, cross-user read/write denial and real ES256/RS256 tokens. Check expiry, wrong issuer/audience/signature, legacy HS256 rejection, wrong database passwords and invalid certificate/hostname rejection. Verify a fresh connection after credential rotation. Preserve existing financial records.
+
+Mobile receives only `API_BASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`). Inspect ignored build config and built APK/app assets as well as repository history before claiming configured-mobile secret separation. Confirmation requires working email delivery; default Supabase SMTP has provider restrictions, so use approved SMTP if the test mailbox cannot receive mail. Site/redirect URLs and recovery/deep-link flows belong with BG-10; do not disable confirmation to work around delivery.
 
 ## Render
 
@@ -57,4 +74,4 @@ For a repeatable local image check without live credentials, run `bash scripts/s
 
 No FCM credentials, reminder cron job or financial batch worker is included. Add a durable, idempotent scheduler after recurring horizon maintenance and notification preferences exist. Default push text must conceal amounts and debt names.
 
-Sources: [Supabase database connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase JWTs](https://supabase.com/docs/guides/auth/jwts), [Render blueprint specification](https://render.com/docs/blueprint-spec).
+Sources: [Supabase database connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase signing keys](https://supabase.com/docs/guides/auth/signing-keys), [Supabase SSL enforcement](https://supabase.com/docs/guides/platform/ssl-enforcement), [Npgsql TLS verification](https://www.npgsql.org/doc/security.html), [Render blueprint specification](https://render.com/docs/blueprint-spec).
