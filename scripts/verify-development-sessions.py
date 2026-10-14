@@ -30,16 +30,33 @@ def decode(segment):
     return json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
 
 
+def check_api_ready(origin):
+    try:
+        with HTTP.open(origin + "/health/ready", timeout=15) as response:
+            require(response.code == 200, "Local Budgee server is not ready; restart run-development-api.py and wait for PASS")
+    except urllib.error.HTTPError:
+        raise CheckFailed("Local Budgee server is not ready; restart run-development-api.py and wait for PASS") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise CheckFailed("Cannot reach the local Budgee server. Run run-development-api.py in the first terminal, wait for PASS and leave it running; run this check in a second terminal.") from None
+
+
 def sign_in(email, password, key, alias):
     # Password goes to curl over stdin, never command-line arguments or a file.
     request = json.dumps({"email": email, "password": password})
-    response = subprocess.run([
-        "curl", "--silent", "--show-error", "--max-time", "20",
-        "--header", "apikey: " + key, "--header", "Content-Type: application/json",
-        "--data-binary", "@-", AUTH + "/auth/v1/token?grant_type=password",
-    ], input=request, text=True, capture_output=True, timeout=25)
-    require(response.returncode == 0, "Supabase sign-in transport failed")
-    session = json.loads(response.stdout)
+    try:
+        response = subprocess.run([
+            "curl", "--silent", "--show-error", "--max-time", "20",
+            "--header", "apikey: " + key, "--header", "Content-Type: application/json",
+            "--data-binary", "@-", AUTH + "/auth/v1/token?grant_type=password",
+        ], input=request, text=True, capture_output=True, timeout=25)
+    except (OSError, subprocess.SubprocessError):
+        raise CheckFailed(f"Budgee test account {alias}: cannot contact Supabase; check your internet connection and that curl is installed") from None
+    require(response.returncode == 0, f"Budgee test account {alias}: Supabase sign-in connection failed; check your internet connection")
+    try:
+        session = json.loads(response.stdout)
+    except ValueError:
+        raise CheckFailed(f"Budgee test account {alias}: Supabase returned an unexpected sign-in response; retry later") from None
+    require(isinstance(session, dict), f"Budgee test account {alias}: unexpected Supabase sign-in response")
     if not session.get("access_token"):
         # Only our own messages are displayed; provider text may contain private data.
         guidance = {
@@ -70,9 +87,14 @@ def api(origin, token, path, method="GET", body=None):
         response = HTTP.open(request, timeout=15)
     except urllib.error.HTTPError as error:
         response = error
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise CheckFailed("Connection to the local Budgee server failed during verification; keep the first terminal running") from None
     with response:
         raw = response.read()
-        return response.code, json.loads(raw) if raw else None
+        try:
+            return response.code, json.loads(raw) if raw else None
+        except ValueError:
+            raise CheckFailed(f"Local Budgee server returned an unexpected response (HTTP {response.code})") from None
 
 
 def altered_token(token, kind):
@@ -99,6 +121,7 @@ def main():
     require(url.scheme == "http" and url.hostname in ("127.0.0.1", "localhost", "::1") and
             not url.username and not url.password and not url.path and not url.query and not url.fragment,
             "API origin must be the local development server")
+    check_api_ready(origin)
     config = json.loads((ROOT / "mobile/budgee_app/config/local.json").read_text())
     require(config["SUPABASE_URL"] == AUTH and config["SUPABASE_PUBLISHABLE_KEY"].startswith("sb_publishable_"),
             "Mobile publishable configuration does not match Staging-Budgee")
