@@ -1,9 +1,13 @@
 import base64
 import importlib.util
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
+import ssl
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -25,6 +29,67 @@ def session_payload(**changes):
 class LiveValidationTests(unittest.TestCase):
     def validation(self, folder, database=None):
         return bg11.Validation("http://127.0.0.1:5082", database, Path(folder)/"evidence.json", "source-revision")
+
+    def test_provider_https_uses_verified_system_transport_with_private_stdin(self):
+        private = {'password': 'PRIVATE "quote" \\ path\nnewline\t🙂 $()`', 'refresh_token': 'PRIVATE_REFRESH'}
+        received = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                received.append((self.path, self.headers['Authorization'], json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+                self.send_response(200); self.end_headers(); self.wfile.write(b'{"ok":true}')
+
+            def log_message(self, *args):
+                pass
+
+        with tempfile.TemporaryDirectory() as folder:
+            cert, key = Path(folder)/'cert.pem', Path(folder)/'key.pem'
+            subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+                            '-addext', 'subjectAltName=DNS:localhost', '-keyout', str(key), '-out', str(cert)], check=True, capture_output=True)
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain(cert, key)
+            server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+            worker = threading.Thread(target=server.serve_forever, daemon=True); worker.start()
+            origin = f'https://localhost:{server.server_port}'
+            try:
+                with patch.dict(os.environ, {'CURL_CA_BUNDLE': str(cert), 'SSL_CERT_FILE': str(Path(folder)/'missing-python-ca.pem')}), patch.object(bg11, 'AUTH', origin), \
+                     patch.object(bg11.HTTP, 'open', side_effect=AssertionError('Python TLS must not be used')), \
+                     patch.object(bg11.subprocess, 'run', wraps=subprocess.run) as run:
+                    self.assertEqual(bg11.request(origin + '/token', {'Authorization': 'Bearer PRIVATE_TOKEN'}, private, 'POST'), (200, {'ok': True}, {}))
+                    self.assertEqual(received, [('/token', 'Bearer PRIVATE_TOKEN', private)])
+                    args = run.call_args.args[0]
+                    self.assertFalse(any('PRIVATE' in arg for arg in args))
+                    self.assertEqual(args[1], '--disable')
+                    self.assertNotIn('--insecure', args); self.assertNotIn('-k', args); self.assertNotIn('--location', args)
+                    # The same trusted certificate must fail for a different hostname.
+                    with patch.object(bg11, 'AUTH', origin.replace('localhost', '127.0.0.1')):
+                        with self.assertRaisesRegex(bg11.CheckFailed, 'certificate verification failed'):
+                            bg11.request(bg11.AUTH + '/token')
+                # Without the temporary trust anchor, the self-signed server is rejected.
+                with patch.object(bg11, 'AUTH', origin), patch.dict(os.environ, {'CURL_CA_BUNDLE': str(key)}):
+                    with self.assertRaisesRegex(bg11.CheckFailed, 'certificate verification failed'):
+                        bg11.request(origin + '/token')
+            finally:
+                server.shutdown(); server.server_close(); worker.join(timeout=5)
+
+    def test_provider_failures_suppress_private_transport_output(self):
+        for code, output in ((7, 'PRIVATE_NETWORK_DIAGNOSTIC'), (60, 'PRIVATE_CERT_DIAGNOSTIC')):
+            with self.subTest(code=code), patch.object(bg11.subprocess, 'run', return_value=subprocess.CompletedProcess([], code, output, output)):
+                with self.assertRaises(bg11.CheckFailed) as error:
+                    bg11.request(bg11.AUTH + '/token', body={'password': 'PRIVATE_PASSWORD'}, method='POST')
+                self.assertNotIn('PRIVATE', str(error.exception))
+        with patch.object(bg11.subprocess, 'run') as run:
+            with self.assertRaises(bg11.CheckFailed):
+                bg11.request('https://unexpected.example/token', body={'password': 'PRIVATE_PASSWORD'})
+            run.assert_not_called()
+
+    def test_provider_preflight_requires_reachable_key_discovery(self):
+        for response in ((503, {}, {}), (200, {'keys': []}, {}), (200, None, {})):
+            with self.subTest(response=response), patch.object(bg11, 'request', return_value=response):
+                with self.assertRaises(bg11.CheckFailed):
+                    bg11.provider_preflight()
+        with patch.object(bg11, 'request', return_value=(200, {'keys': [{'kid': 'public-id'}]}, {})):
+            bg11.provider_preflight()
 
     def test_signed_provider_claim_shape_is_strict(self):
         valid = session_payload()

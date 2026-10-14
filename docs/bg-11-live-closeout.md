@@ -2,6 +2,8 @@
 
 Use `python3 scripts/validate-bg11.py` in your own terminal from a reviewed checkout. It is fixed to **Staging-Budgee** (`fnnuwjviishndhkpuhyq`), uses the existing certificate and publishable-only ignored configuration, and starts a separate local API on port 5082. An existing API on 5080/5081 is left running. Passwords are accepted only at hidden local prompts; never paste them into chat or command arguments.
 
+Python 3, .NET, psql, Git, curl and OpenSSL must be available. Supabase HTTPS uses curl's verified system trust store, including on Macs whose Python installation has no certificate bundle. Passwords, request bodies and private headers reach curl through stdin, never its process arguments or a temporary file. Public signing-key discovery is checked before any password prompt; no insecure TLS fallback is used. Local API requests continue through Python's loopback HTTP transport.
+
 The earlier BG-9 helper requires entirely empty accounts and stops after finding an existing wallet. This runner accepts existing **disposable test-user** wallets and snapshots prior records in memory before creating new synthetic fixtures. It does not delete accounts, reset wallets, migrate schemas or change existing obligations/payments. The completed financial phase adds 2,000 synthetic centavos of received income and pays exactly 2,000 synthetic centavos per test user, returning confirmed cash to its baseline. New immutable test facts remain for review. A failed/interrupted financial phase retains its partial fixtures and reports failure; do not infer a successful cash restoration from an interrupted run.
 
 ## One operator workflow

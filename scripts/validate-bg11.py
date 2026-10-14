@@ -49,17 +49,57 @@ def decode(segment):
     return json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
 
 
+def curl_quote(value):
+    # curl config strings have their own escaping rules. Keep all private fields
+    # on stdin, including headers, rather than exposing them in process arguments.
+    return '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('\r', '\\r').replace('\n', '\\n').replace('\t', '\\t') + '"'
+
+
+def provider_request(url, headers, payload, method):
+    require(url.startswith(AUTH + "/"), "Unexpected provider origin; no request was sent.")
+    config = ["url = " + curl_quote(url), "request = " + curl_quote(method)]
+    for name, value in headers.items():
+        require(not any(c in name + value for c in "\r\n"), "Invalid provider request header.")
+        config.append("header = " + curl_quote(name + ": " + value))
+    if payload is not None:
+        config.append("data-binary = " + curl_quote(payload.decode()))
+    try:
+        # Use the system curl trust store: Python.org macOS installations may
+        # have no CA bundle. Verification stays enabled; redirects stay disabled.
+        result = subprocess.run(["curl", "--disable", "--silent", "--show-error", "--noproxy", "*", "--proto", "=https",
+                                 "--connect-timeout", "10", "--max-time", "30", "--write-out", "\n%{http_code}", "--config", "-"],
+                                input="\n".join(config) + "\n", capture_output=True, text=True, timeout=35)
+    except (OSError, subprocess.SubprocessError):
+        raise CheckFailed("Supabase HTTPS could not complete; check network access and curl availability.") from None
+    if result.returncode in (51, 58, 60, 77, 83, 90, 91):
+        raise CheckFailed("Supabase HTTPS certificate verification failed; repair the system trust store before retrying.")
+    require(result.returncode == 0, "Supabase HTTPS could not connect; check network access to Staging-Budgee.")
+    try:
+        raw, code = result.stdout.rsplit("\n", 1)
+        return int(code), json.loads(raw) if raw else None, {}
+    except ValueError:
+        raise CheckFailed("Supabase returned an unexpected response; private response content was suppressed.") from None
+
+
+def provider_preflight():
+    code, body, _ = request(AUTH + "/auth/v1/.well-known/jwks.json")
+    require(code == 200 and isinstance(body, dict) and isinstance(body.get("keys"), list) and bool(body["keys"]),
+            "Supabase signing-key discovery is unavailable; check the project's asymmetric signing-key settings.")
+
+
 def request(url, headers=None, body=None, method="GET"):
     payload = json.dumps(body).encode() if body is not None else None
     sent = dict(headers or {})
     if payload is not None:
         sent["Content-Type"] = "application/json"
+    if urllib.parse.urlsplit(url).scheme == "https":
+        return provider_request(url, sent, payload, method)
     try:
         response = HTTP.open(urllib.request.Request(url, data=payload, headers=sent, method=method), timeout=30)
     except urllib.error.HTTPError as error:
         response = error
     except (OSError, TimeoutError, urllib.error.URLError):
-        raise CheckFailed("A connection failed; verify the local API and Staging-Budgee connectivity.") from None
+        raise CheckFailed("The local validation API could not connect; check that its process is still running.") from None
     with response:
         raw = response.read()
         try:
@@ -449,9 +489,11 @@ def main():
     args = parser.parse_args()
     require(sys.stdin.isatty(), "Run this in your own terminal; credentials are accepted only at hidden prompts.")
     require(1 <= args.port <= 65535, "Choose a valid local port.")
-    require(all(shutil.which(command) for command in ("dotnet", "psql", "openssl", "git")), "Install the documented local .NET, psql, openssl and Git prerequisites.")
+    require(all(shutil.which(command) for command in ("dotnet", "psql", "openssl", "git", "curl")), "Install the documented local .NET, psql, openssl, Git and curl prerequisites.")
     config = json.loads((ROOT/"mobile/budgee_app/config/local.json").read_text())
     require(config.get("SUPABASE_URL") == AUTH and config.get("SUPABASE_PUBLISHABLE_KEY", "").startswith("sb_publishable_"), "Publishable local settings must match Staging-Budgee.")
+    provider_preflight()
+    print("PASS: Supabase verified HTTPS and signing-key discovery (before password prompts)", flush=True)
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     dirty = subprocess.check_output(["git", "diff", "HEAD", "--name-only", "--", "backend"], cwd=ROOT, text=True).splitlines()
     require(not any('/obj/' not in p and '/bin/' not in p for p in dirty), "Review uncommitted backend source changes before live validation.")
@@ -467,6 +509,7 @@ def main():
     process = thread = None
     logs = Logs()
     try:
+        validation.passed("provider_verified_https_and_signing_key_discovery")
         transport_checks(database)
         validation.passed("verified_tls_wrong_password_hostname_and_ca_rejection")
         process, thread = start_api(database, args.port, logs)

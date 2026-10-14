@@ -4,7 +4,7 @@
 
 .NET SDK 10.0.401 (see `global.json`), Flutter 3.47.7 / Dart 3.13.5, Docker for PostgreSQL tests, Git, and platform tools for native builds. Android needs a compatible JDK 17–25 and SDK; iOS needs Xcode/CocoaPods and signing for device builds. This repository does not include SDK downloads or generated build artifacts.
 
-Backend tests also use Python 3 and the PostgreSQL `psql` client to exercise the operator validation runner against disposable PostgreSQL and a real local API. Optional live BG-11 validation additionally needs OpenSSL for a temporary untrusted-CA negative check. Neither the automated runner tests nor ordinary CI require Supabase credentials.
+Backend tests also use Python 3 and the PostgreSQL `psql` client to exercise the operator validation runner against disposable PostgreSQL and a real local API. Helper tests additionally use curl and OpenSSL for verified HTTPS, hostname and untrusted-CA checks. Live BG-11 validation uses these same tools. Neither the automated runner tests nor ordinary CI require Supabase credentials.
 
 Install .NET from the [official download](https://dotnet.microsoft.com/download/dotnet/10.0) and Flutter from the [SDK archive](https://docs.flutter.dev/install/archive). Add their executable directories to `PATH`; `dotnet --version`, `flutter --version`, and `dart --version` should report the versions above. `docker info` must succeed. Flutter's bundled Dart belongs on the same path; do not substitute an unrelated Dart install. SDK caches and local machine settings are ignored and are not setup prerequisites committed to Git.
 
