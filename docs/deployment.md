@@ -1,6 +1,6 @@
 # Supabase and Render deployment
 
-BG-9 targets the existing **Staging-Budgee** project (`fnnuwjviishndhkpuhyq`) in TechCoeur2, Sydney (`ap-southeast-2`). Treat it as the named development environment, independently of Supabase's default `main / PRODUCTION` label. No Render service or paid plan is provisioned by this ticket. See [BG-9 evidence](bg-9-validation.md) for actual results and pending actions.
+BG-9 targets the existing **Staging-Budgee** project (`fnnuwjviishndhkpuhyq`) in TechCoeur2, Sydney (`ap-southeast-2`). Treat it as the named development environment, independently of Supabase's default `main / PRODUCTION` label. No Render service or paid plan is provisioned by this ticket. See [BG-9 evidence](bg-9-validation.md) for actual results and operational boundaries.
 
 ## Supabase
 
@@ -40,9 +40,9 @@ For signing-key rotation, prepare an asymmetric standby key, rotate using Supaba
 
 ## Provider acceptance checks
 
-With the local API running, `python3 scripts/verify-development-sessions.py` performs the real-provider session checks using two initially empty disposable confirmed accounts and hidden password prompts. Test account addresses are optional ignored local input; credentials/tokens are never written to its report. The script deliberately leaves synthetic fixtures for review and will refuse accounts with existing financial records.
+With the local API running, `python3 scripts/verify-development-sessions.py` performs the real-provider session checks using two initially empty disposable confirmed accounts and hidden password prompts. Test account addresses are optional ignored local input; credentials/tokens are never written to its report. The script checks server readiness before asking for app-user passwords. Use the app-user passwords created under Authentication > Users, separately from dashboard and database credentials. The script deliberately leaves synthetic fixtures for review and will refuse accounts with existing financial records; use fresh disposable users for a full repeat run.
 
-Before closure, record the actual migration hash/owner execution result, confirm `budgee` is absent from exposed Data API schemas, and run the role audit. Start the API with the restricted connection and verified TLS; require ready=200. Use two disposable email-confirmed sessions to verify own-wallet persistence, cross-user read/write denial and real ES256/RS256 tokens. Check expiry, wrong issuer/audience/signature, legacy HS256 rejection, wrong database passwords and invalid certificate/hostname rejection. Verify a fresh connection after credential rotation. Preserve existing financial records.
+For provisioning verification, record the actual migration hash/owner execution result, confirm `budgee` is absent from exposed Data API schemas, and run the role audit. Start the API with the restricted connection and verified TLS; require ready=200. Use two disposable email-confirmed sessions to verify own-wallet persistence, cross-user read/write denial and real ES256/RS256 tokens. Check expiry, wrong issuer/audience/signature, legacy HS256 rejection, wrong database passwords and invalid certificate/hostname rejection. For a later live credential-rotation drill, verify a fresh connection and rejection of the previous password. BG-9 requires the rotation runbook; its initial password provisioning and fresh runtime connection are verified separately. Preserve existing financial records.
 
 Mobile receives only `API_BASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`). Inspect ignored build config and built APK/app assets as well as repository history before claiming configured-mobile secret separation. Confirmation requires working email delivery; default Supabase SMTP has provider restrictions, so use approved SMTP if the test mailbox cannot receive mail. Site/redirect URLs and recovery/deep-link flows belong with BG-10; do not disable confirmation to work around delivery.
 

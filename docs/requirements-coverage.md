@@ -23,7 +23,7 @@ The prototype uses sample USD amounts and a monthly residual balance, whereas th
 | BR-021–024 | Due-date forecast and basic shortage explanation | Funding context for each obligation and interactive adjustments |
 | BR-029–033 | Protected savings and conservative additional savings guidance (BR-031) | Goal CRUD, contributions, progress, suspension and allocation editing |
 | BR-034–043 | Deferred extension points | FCM reminders, weekly reports, safe motivational achievements |
-| Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | Real provider/device verification, password recovery, export/deletion, retention, backups and security review |
+| Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | Native session/device verification, password recovery, export/deletion, retention, backups and security review; scoped real provider checks passed in BG-9 |
 
 ## Foundation validation ticket
 
@@ -42,7 +42,7 @@ No schema, financial API payload, calculation, session ownership rule or release
 
 ## Next implementation sequence
 
-1. Finish BG-9 provider application/verification in Staging-Budgee. Email confirmation, 12-character passwords and public ES256 JWKS are verified; the private-history migration artifact and restricted-role audit now pass on the provider, and session-pooler TLS verifies with the supplied CA. Restricted-role credentials and API readiness now pass with verified TLS; real-session isolation remains pending; see [BG-9 evidence](bg-9-validation.md).
+1. BG-9 development environment checks are complete in Staging-Budgee: approved private-schema migrations, restricted-role/FORCE RLS audit, verified session-pooler TLS, API readiness, configured Android secret separation and real ES256/JWKS sessions with cross-user read/write denial all pass. Test users had confirmed email status; email delivery and device/session-refresh behavior remain later-ticket checks. See [BG-9 evidence](bg-9-validation.md).
 2. Run on Android/iOS with secure-storage configuration. Finish password reset/account recovery, opening-balance corrections and edit/cancel/reversal flows.
 3. Add debt schedules, interest/principal handling, variable expense adjustments, payday funding allocations and user priority overrides, with shortage explanations.
 4. Add versioned accepted plans and reproducible snapshots, savings goals and progress. Finish export, deletion and retention before a public beta.
