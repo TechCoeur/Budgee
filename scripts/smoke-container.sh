@@ -38,7 +38,8 @@ docker exec "$database" psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE budge
 docker run -d --name "$api" --network "$network" -p 127.0.0.1::8080 \
   -e Supabase__Url=https://foundation-test.supabase.co \
   -e ASPNETCORE_ENVIRONMENT=Testing \
-  -e "ConnectionStrings__Budgee=Host=$database;Database=postgres;Username=budgee_api;Password=foundation-test-only" \
+  -e PGPASSWORD=foundation-test-only \
+  -e "ConnectionStrings__Budgee=Host=$database;Database=postgres;Username=budgee_api" \
   -e AllowedHosts=127.0.0.1 "$image" >/dev/null
 api_created=true
 port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostPort}}' "$api")"
