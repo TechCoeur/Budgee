@@ -1,0 +1,41 @@
+name: Budgee CI
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: budgee-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet restore Budgee.slnx --locked-mode
+      - run: dotnet build Budgee.slnx --no-restore --configuration Release
+      - run: dotnet test Budgee.slnx --no-build --configuration Release
+      - run: dotnet tool restore
+      - run: dotnet ef migrations has-pending-model-changes --project backend/Budgee.Infrastructure --configuration Release --no-build
+      - run: docker build -f deploy/Dockerfile -t budgee-api:ci .
+      - run: bash scripts/smoke-container.sh budgee-api:ci
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/budgee_app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.7'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test

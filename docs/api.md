@@ -1,0 +1,73 @@
+# API contract — foundation v0.1
+
+All financial endpoints are under `/api/v1`. Send a registered user's Supabase access JWT in `Authorization: Bearer ...`. No user ID is accepted from request bodies. Dates are `YYYY-MM-DD` in Asia/Manila, money is integer PHP centavos. Successful writes return `{ "id": "UUID" }` with 200. Lists contain only this user's records. This first contract uses focused debt/expense routes rather than the specification's generic creation route.
+
+The API accepts only ES256/RS256 signatures from the configured project's JWKS, the exact project issuer, audience `authenticated`, and an unexpired token (30-second clock tolerance). `sub` and `session_id` must each be a single nonempty UUID, `role` must be a single `authenticated` claim, and `is_anonymous` must be a single JSON boolean `false`. Missing, duplicate, malformed or anonymous claims return 401. Legacy HS256, unsigned, tampered, future and expired tokens are rejected; there is no development authentication bypass. This is local JWT validation, not a per-request provider session/revocation lookup.
+
+All writes require a nonempty UUID `Idempotency-Key`. Keep it when retrying identical input after a lost response. Reusing it for a different method, path, or normalized payload returns 409. Change the key when intentionally creating a new operation. The mobile app persists pending keys securely. Concurrent writes and cash updates are serialized for each user in PostgreSQL.
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/me` | Wallet/preferences; 404 before opening setup |
+| POST | `/me` | Create opening confirmed funds exactly once; subsequent setups return 409 |
+| GET | `/income-events` | Materialized expected/received income events |
+| POST | `/income-sources` | Create one-off/recurring expected income |
+| POST | `/income-events/{id}/confirm` | Record received income once and add to confirmed cash |
+| GET | `/debts` | Recorded balances, minimums, APR basis points |
+| POST | `/debts` | Create debt and next minimum-payment obligation |
+| POST | `/expenses` | Create one-off/recurring expense obligations |
+| GET | `/obligations` | Dated debt/expense obligations, paid and reserved amounts |
+| POST | `/obligations/{id}/pay` | Immutable partial/full payment and confirmed cash reduction |
+| PUT | `/obligations/{id}/reservation` | Replace virtual reserved amount; zero releases it |
+| GET | `/payments` | Recorded payment confirmations |
+| GET | `/plans/current?horizonEnd=YYYY-MM-DD` | Consistent forecast snapshot, defaults to today + 30 days; max 90 days |
+
+`GET /health/live` and `/health/ready` are anonymous, expose no financial data, and return minimal status. Readiness checks the migrated wallet table and actual restricted-role/FORCE RLS/policy/grant configuration. Unsafe database permissions or policies return 503 on readiness and a sanitized 500 on financial requests; the API does not change privileges to repair them.
+
+## Write payloads
+
+Opening wallet (`POST /me`):
+```json
+{ "availableMinor": 3000000, "bufferMinor": 200000, "plannedSavingsMinor": 100000 }
+```
+
+Income (`POST /income-sources`):
+```json
+{ "name": "Salary", "amountMinor": 4000000, "firstOn": "2026-10-15", "frequency": "Semimonthly" }
+```
+
+Supported frequency: `Once`, `Weekly`, `Biweekly`, `Semimonthly`, `Monthly`. Semimonthly starts on the 15th or last day. Creation dates must be today through one year ahead. Examples use October 2026; replace with current dates when testing later.
+
+Expense (`POST /expenses`):
+```json
+{ "name": "Rent", "amountMinor": 1200000, "firstOn": "2026-10-15", "frequency": "Monthly", "essential": true }
+```
+
+Debt (`POST /debts`):
+```json
+{ "name": "Loan", "balanceMinor": 10000000, "minimumMinor": 800000, "annualRateBps": 1200, "dueOn": "2026-10-22" }
+```
+
+`annualRateBps: 1200` is 12% per year. No interest accrual is automatically inferred. The scheduled minimum cannot exceed the entered balance.
+
+Payment (`POST /obligations/{id}/pay`) and reservation (`PUT /obligations/{id}/reservation`):
+```json
+{ "amountMinor": 500000 }
+```
+
+Payment must be positive, within unpaid scheduled amount and confirmed cash. Reservation may be zero and cannot exceed the unpaid amount or total confirmed cash. Payment dates are the server confirmation instant in this slice; historical/backdated corrections await a ledger design.
+
+Income confirmation needs no body. Source/series creation IDs identify the series; use GET lists for individual event IDs before confirming/reserving/paying.
+
+## Errors and response fields
+
+Business errors return:
+```json
+{ "error": { "code": "OVERPAYMENT", "message": "Payment exceeds the remaining scheduled amount.", "requestId": "..." } }
+```
+
+400 is invalid input or missing idempotency; 401 is invalid/missing token; 404 includes another user's inaccessible record; 409 is a business conflict; 429 is a rate limit; 500 contains a sanitized message. Malformed JSON/binding errors may use ASP.NET Core's empty 400 response. Mobile displays a safe fallback. Responses include `X-Request-Id`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+Each authenticated user may make 120 financial requests per one-minute fixed window on each API instance, including reads and retries. A rejected request returns 429 with `RATE_LIMITED`, its request ID, and `Retry-After` seconds; it produces no financial mutation or receipt. Health endpoints remain available. PostgreSQL receipts and locks coordinate financial writes across instances; rate limits remain per instance and are not distributed abuse quotas.
+
+Forecast includes `confirmedAvailableMinor`, `safeToSpendMinor`, `lowestProjectedBalanceMinor`, `suggestedSavingsMinor`, dated `timeline`, `shortages`, `breakdown`, and `assumptions`. Timeline amounts are signed (expected inflow positive, obligation outflow negative). Shortage amounts are total deficits at each due item; do not sum overlapping shortages as independent debts. See [architecture](architecture.md) for the exact formula and ordering.

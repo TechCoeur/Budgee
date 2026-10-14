@@ -1,0 +1,10 @@
+.git
+.tools
+**/bin
+**/obj
+mobile
+docs
+.env*
+**/appsettings.Local.json
+**/config/local.json
+artifacts

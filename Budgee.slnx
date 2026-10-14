@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/Budgee.Api/Budgee.Api.csproj" />
+    <Project Path="backend/Budgee.Application/Budgee.Application.csproj" />
+    <Project Path="backend/Budgee.Domain/Budgee.Domain.csproj" />
+    <Project Path="backend/Budgee.Infrastructure/Budgee.Infrastructure.csproj" />
+    <Project Path="backend/Budgee.Tests/Budgee.Tests.csproj" />
+  </Folder>
+</Solution>

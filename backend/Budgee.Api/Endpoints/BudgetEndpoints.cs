@@ -1,0 +1,58 @@
+using System.Data;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Budgee.Application.Planning;
+using Budgee.Application.Shared;
+using Budgee.Domain.Identity;
+using Budgee.Domain.Income;
+using Budgee.Domain.Obligations;
+using Budgee.Domain.Shared;
+using Budgee.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+namespace Budgee.Api.Endpoints;
+
+public static class BudgetEndpoints
+{
+    public static void MapBudget(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/v1").RequireAuthorization().RequireRateLimiting("user");
+        api.MapGet("/me", async (IBudgetStore store, CancellationToken ct) =>
+        {
+            var wallet = (await store.List<Wallet>(ct: ct)).SingleOrDefault();
+            return wallet is null ? Results.NotFound() : Results.Ok(wallet);
+        });
+        api.MapPost("/me", (CreateWallet input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => service.CreateWallet(input, ct), ct));
+        api.MapGet("/income-events", (IBudgetStore store, CancellationToken ct) => store.List<IncomeEvent>(ct: ct));
+        api.MapPost("/income-sources", (CreateIncome input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => service.CreateIncome(input, ct), ct));
+        api.MapPost("/income-events/{id:guid}/confirm", (Guid id, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id }, () => service.ConfirmIncome(id, ct), ct));
+        api.MapGet("/debts", (IBudgetStore store, CancellationToken ct) => store.List<Debt>(ct: ct));
+        api.MapPost("/debts", (CreateDebt input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => service.CreateDebt(input, ct), ct));
+        api.MapPost("/expenses", (CreateExpense input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => service.CreateExpense(input, ct), ct));
+        api.MapGet("/obligations", (IBudgetStore store, CancellationToken ct) => store.List<Obligation>(ct: ct));
+        api.MapPost("/obligations/{id:guid}/pay", (Guid id, ConfirmPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.Pay(id, input, ct), ct));
+        api.MapPut("/obligations/{id:guid}/reservation", (Guid id, SetReservation input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.Reserve(id, input, ct), ct));
+        api.MapGet("/payments", (IBudgetStore store, CancellationToken ct) => store.List<Payment>(ct: ct));
+        api.MapGet("/plans/current", async (DateOnly? horizonEnd, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
+        {
+            // A forecast sees one consistent set of wallet, income, and obligations during concurrent writes.
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            var forecast = await service.Forecast(horizonEnd ?? service.Today.AddDays(30), ct);
+            await tx.CommitAsync(ct); return Results.Ok(forecast);
+        });
+    }
+    private static Task<MutationResult> Write<T>(HttpContext context, IBudgetStore store, T input, Func<Task<MutationResult>> action, CancellationToken ct)
+    {
+        Rules.Require(Guid.TryParse(context.Request.Headers["Idempotency-Key"], out var key), "IDEMPOTENCY_REQUIRED", "Provide a UUID Idempotency-Key header.");
+        var data = context.Request.Method + " " + context.Request.Path + " " + JsonSerializer.Serialize(input);
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data)));
+        return store.Mutate(key, fingerprint, action, ct);
+    }
+}

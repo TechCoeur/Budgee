@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><UserSecretsId>budgee-api-development</UserSecretsId></PropertyGroup><ItemGroup>
+<ProjectReference Include="../Budgee.Infrastructure/Budgee.Infrastructure.csproj" />
+<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
+</ItemGroup></Project>
