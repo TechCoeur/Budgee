@@ -1,0 +1,85 @@
+{
+  "ticket": "BG-11",
+  "project_ref": "fnnuwjviishndhkpuhyq",
+  "source_revision": "1446c6dac87c9c54d70486c9fb64162f362741b3",
+  "started_at": "2026-10-14T08:18:59.761824+00:00",
+  "result": "PASS",
+  "checks": {
+    "provider_verified_https_and_signing_key_discovery": {
+      "result": "PASS"
+    },
+    "verified_tls_wrong_password_hostname_and_ca_rejection": {
+      "result": "PASS"
+    },
+    "final_code_runtime_readiness": {
+      "result": "PASS",
+      "api_origin": "http://127.0.0.1:5082",
+      "api_dll_sha256": "a8ae310ef07575731bfa7d5547485de9410cd24a40c6e96e18d675a765fa1ceb"
+    },
+    "real_registered_sessions_and_authentication": {
+      "result": "PASS",
+      "algorithms": [
+        "ES256",
+        "ES256"
+      ],
+      "anonymous_routes_checked": 13
+    },
+    "all_reads_cross_tenant_identifiers_and_concurrent_pool_requests": {
+      "result": "PASS"
+    },
+    "concurrent_payment_receipt_audit_counts_and_mismatched_keys": {
+      "result": "PASS",
+      "tenants_checked": 2,
+      "cash_delta_after_synthetic_transactions": 0
+    },
+    "existing_wallets_and_financial_records_preserved": {
+      "result": "PASS"
+    },
+    "restricted_role_sql_same_session_rls_and_immutable_grants": {
+      "result": "PASS",
+      "tables_checked": 7,
+      "tenant_switches_on_one_backend": 6
+    },
+    "provider_transaction_rollback": {
+      "result": "PASS",
+      "cash_audit_receipt_payment_preserved": true,
+      "boundary": "direct restricted-role SQL transaction; API rollback separately covered by automated tests"
+    },
+    "live_rate_limit_and_rejected_write_preservation": {
+      "result": "PASS",
+      "retry_after_seconds": 60
+    },
+    "real_provider_signing_key_rotation_overlap": {
+      "result": "PASS",
+      "key_changed": true,
+      "new_key_acceptance_seconds": 1.69
+    },
+    "genuine_provider_token_expiry_and_fresh_session": {
+      "result": "PASS",
+      "unmodified_expired_token_status": 401,
+      "fresh_token_status": 200
+    },
+    "live_response_and_log_redaction": {
+      "result": "PASS",
+      "verbose_diagnostics_requested": true,
+      "captured_log_lines": 2,
+      "raw_logs_saved": false
+    }
+  },
+  "dataset": "only new synthetic facts in operator-selected disposable test accounts; existing records retained",
+  "synthetic_fixtures": [
+    {
+      "income": "26014a9f-a26c-4b0a-8909-e681f1d2ac16",
+      "debt": "ce5f6459-21c7-48e3-bc11-bc1cbfad8529",
+      "debt_obligation": "919b191c-0e09-42dd-848b-411dd944dfa6",
+      "expense": "109ffaf0-a017-4124-8a02-109c786b7caa"
+    },
+    {
+      "income": "84bad3cc-eb58-49b5-b38d-9da6136252fb",
+      "debt": "6335ad4e-3a88-4742-8778-f3a36a16f69e",
+      "debt_obligation": "aa9f9b35-95d7-4ca6-8831-d15b1a34e59c",
+      "expense": "927ddbd1-73b4-402a-8e20-85618be69a91"
+    }
+  ],
+  "finished_at": "2026-10-14T09:21:00.312919+00:00"
+}
