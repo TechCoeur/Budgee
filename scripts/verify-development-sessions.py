@@ -30,7 +30,7 @@ def decode(segment):
     return json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
 
 
-def sign_in(email, password, key):
+def sign_in(email, password, key, alias):
     # Password goes to curl over stdin, never command-line arguments or a file.
     request = json.dumps({"email": email, "password": password})
     response = subprocess.run([
@@ -40,7 +40,16 @@ def sign_in(email, password, key):
     ], input=request, text=True, capture_output=True, timeout=25)
     require(response.returncode == 0, "Supabase sign-in transport failed")
     session = json.loads(response.stdout)
-    require(bool(session.get("access_token")), "Supabase sign-in failed; check the account/password/email confirmation")
+    if not session.get("access_token"):
+        # Only our own messages are displayed; provider text may contain private data.
+        guidance = {
+            "invalid_credentials": "Email/password was not accepted. Check that this Budgee test user exists in Staging-Budgee Authentication > Users and use its app password.",
+            "email_not_confirmed": "Confirm this Budgee test user's email before retrying.",
+            "user_banned": "This Budgee test user is banned; use an active disposable user.",
+            "over_request_rate_limit": "Too many sign-in attempts; wait a few minutes before retrying.",
+            "email_provider_disabled": "Email/password authentication is disabled for this project.",
+        }.get(session.get("error_code"), "Check this Budgee test user's registration, app password and email confirmation in Staging-Budgee Authentication > Users.")
+        raise CheckFailed(f"Budgee test account {alias}: {guidance} Supabase dashboard and database passwords do not sign in to Budgee.")
     require(bool(session.get("user", {}).get("email_confirmed_at")), "Test account is not email-confirmed")
     token = session["access_token"]
     header, claims = (decode(part) for part in token.split(".")[:2])
@@ -96,12 +105,14 @@ def main():
     accounts_file = ROOT / "artifacts/bg9-test-accounts.json"
     accounts = json.loads(accounts_file.read_text()) if accounts_file.exists() else {}
     print("This check uses two EMPTY disposable, confirmed accounts and creates synthetic wallet/expense fixtures.")
+    print("Use Budgee app users registered in Staging-Budgee Authentication > Users, with their app passwords.")
+    print("Your Supabase dashboard login and budgee_api database password are separate credentials.")
     print("If either account already has financial records, it stops before any writes. Fixtures are retained for review.")
     sessions = []
     for alias in ("A", "B"):
         email = accounts.get(alias) or input(f"Disposable account {alias} email: ").strip()
-        password = getpass.getpass(f"Account {alias} password (hidden): ")
-        sessions.append(sign_in(email, password, config["SUPABASE_PUBLISHABLE_KEY"]))
+        password = getpass.getpass(f"Budgee test account {alias} app password (hidden): ")
+        sessions.append(sign_in(email, password, config["SUPABASE_PUBLISHABLE_KEY"], alias))
         password = None
     require(sessions[0][1] != sessions[1][1], "The accounts must have different registered user IDs")
     for token, _, _ in sessions:
