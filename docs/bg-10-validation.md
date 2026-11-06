@@ -20,7 +20,7 @@ Persistent idempotency receipts remain isolated by provider host and user. They 
 | Expired session cannot write | Rejected-refresh test never returns expired access token; API 401 causes sign-out with exactly one request; no automatic write replay; identity change while obtaining a key sends zero requests | Real provider expiry/revocation and an API/device confirmation proving unchanged cash in a disposable wallet |
 | Switch accounts safely | Widget test switches A to B while an income draft is open: draft and navigation disappear, A's displayed amount is replaced; delayed old responses and rejects cannot affect B; secure request-key isolation | Real two-account UI session, background/foreground, process restart and native secure-storage checks on both platforms |
 
-Local verification: locked Flutter 3.47.7 / Dart 3.13.5; formatter clean; analyzer clean; all 25 unit/widget/SDK tests pass. Tests use simulated HTTP responses and mocked native storage unless explicitly identified as native below. Backend code and database schema are unchanged; this work does not claim a new backend or live-provider test run.
+Local verification: locked Flutter 3.47.7 / Dart 3.13.5; formatter clean; analyzer clean; all 25 unit/widget/SDK tests pass. Tests use simulated HTTP responses and mocked native storage unless explicitly identified as native below. Backend application code and database schema are unchanged. CI exposed a pre-existing helper HTTPS fixture failure; its IPv4-only local server now has deterministic curl hostname resolution in the test. All 14 helper tests pass locally, including trusted/incorrect-host/untrusted-certificate cases and private-stdin transport. Production transport behavior is unchanged. No new live-provider test run is claimed.
 
 The Flutter SDK's `integration_test` package and its dependencies are added to the lockfile; existing dependency versions are preserved. CI and the local validation script format-check the integration test alongside application/test code.
 
@@ -41,6 +41,12 @@ flutter test integration_test/secure_auth_storage_test.dart -d DEVICE_ID --no-pu
 Only the unique test namespace is cleaned. If seed succeeds and verify is interrupted, rerun verify with the same RUN_ID to clean those sentinels. Existing user keys are never deleted by this test.
 
 On November 6, 2026, both native test launches passed on a fresh iPhone 16 simulator with iOS 26.5 / build 23F73. The seed process wrote synthetic values and exited successfully; the verify process read the same session/verifier/idempotency key after a separate build/install/launch, confirmed namespace isolation, deleted its sentinels and verified deletion. Both commands exited 0. Xcode compilation took 171.2 seconds (seed) and 75.5 seconds (verify). This verifies the real iOS Keychain plugin and process persistence in the simulator; it is not an Android or physical-device/provider pass. Local logs are retained in ignored `artifacts/bg10/ios-storage-seed.log`, `ios-storage-verify.log` and `unit-widget-sdk-tests.log`. No Android emulator is installed on this host, so equivalent Keystore/device checks remain blocked.
+
+## App build artifacts
+
+The Android debug APK and iOS simulator debug app both build successfully from the implemented mobile source. Android compilation took 356.3 seconds and reported the existing SDK XML-version tooling warning. APK ZIP integrity and signature verification pass; the packaged callback scheme/host is present. iOS compilation took 224.1 seconds; the packaged `Info.plist` registers the callback and disables Flutter's competing deep-link router. These are debug/simulator artifacts, not store-signed distribution builds. No live configuration was supplied.
+
+The APK is 168,221,551 bytes with SHA-256 `aa167c2cf4d4e27ae804c4a982bd1b96935e11b7965c1060d8407386e29233eb`. Outputs are `mobile/budgee_app/build/app/outputs/flutter-apk/app-debug.apk` and `mobile/budgee_app/build/ios/iphonesimulator/Runner.app`. Sanitized [local evidence](evidence/bg-10-local-validation-2026-11-06.json) records the source revisions, test scope and remaining criteria. Ignored `artifacts/bg10/` retains build logs and packaged-manifest/signature details. Native callback registration is verified; a real email-to-app callback flow remains outstanding.
 
 ## Real-provider closeout procedure
 
