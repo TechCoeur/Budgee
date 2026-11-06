@@ -1,0 +1,259 @@
+import 'dart:convert';
+
+import 'package:budgee_app/core/authentication.dart';
+import 'package:budgee_app/core/secure_session_storage.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+Map<String, dynamic> sessionJson(String id, {bool expired = false}) {
+  String encode(Object data) =>
+      base64Url.encode(utf8.encode(jsonEncode(data))).replaceAll('=', '');
+  final expiry =
+      DateTime.now().millisecondsSinceEpoch ~/ 1000 + (expired ? -60 : 3600);
+  return {
+    'access_token':
+        '${encode({'alg': 'test'})}.${encode({'sub': id, 'exp': expiry})}.test',
+    'refresh_token': 'refresh-$id',
+    'token_type': 'bearer',
+    'expires_in': 3600,
+    'user': {
+      'id': id,
+      'aud': 'authenticated',
+      'role': 'authenticated',
+      'created_at': '2026-01-01T00:00:00Z',
+      'email_confirmed_at': '2026-01-01T00:00:00Z',
+    },
+  };
+}
+
+Future<void> flushEvents() async {
+  for (var i = 0; i < 12; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test('only the exact PKCE callback is accepted', () {
+    expect(
+      isAuthCallback(Uri.parse('${Authentication.callbackUrl}?code=valid')),
+      true,
+    );
+    for (final link in [
+      'https://example.test?code=valid',
+      'com.other://auth-callback?code=valid',
+      'com.techcoeur.budgee://other?code=valid',
+      '${Authentication.callbackUrl}/other?code=valid',
+      '${Authentication.callbackUrl}#access_token=secret',
+      '${Authentication.callbackUrl}?code=a&code=b',
+      Authentication.callbackUrl,
+    ]) {
+      expect(isAuthCallback(Uri.parse(link)), false, reason: link);
+    }
+  });
+
+  test(
+    'PKCE verifiers and sessions use separate secure project namespaces',
+    () async {
+      const first = SecurePkceStorage('project-a'),
+          other = SecurePkceStorage('project-b');
+      await first.setItem(key: 'code-verifier', value: 'private-verifier');
+      expect(await first.getItem(key: 'code-verifier'), 'private-verifier');
+      expect(await other.getItem(key: 'code-verifier'), isNull);
+      await const SecureSessionStorage('project-a')
+          .persistSession('private-session');
+      await first.removeItem(key: 'code-verifier');
+      expect(await first.getItem(key: 'code-verifier'), isNull);
+      expect(
+        await const SecureSessionStorage('project-a').accessToken(),
+        'private-session',
+      );
+    },
+  );
+
+  test('reset exchanges PKCE code, blocks money, updates password then clears session', () async {
+    final requests = <http.Request>[];
+    final client = SupabaseClient(
+      'https://example.test',
+      'publishable-test',
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.pkce,
+        pkceAsyncStorage: SecurePkceStorage('example.test'),
+      ),
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path.endsWith('/token')) {
+          return http.Response(jsonEncode(sessionJson('alice')), 200);
+        }
+        if (request.url.path.endsWith('/user')) {
+          return http.Response(jsonEncode(sessionJson('alice')['user']), 200);
+        }
+        return http.Response('{}', 200);
+      }),
+    );
+    final container = ProviderContainer(
+      overrides: [supabaseProvider.overrideWithValue(client)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.dispose();
+    });
+    final auth = container.read(authenticationProvider.notifier);
+    await flushEvents();
+    await auth.requestReset('alice@example.test');
+    final reset = requests.single;
+    expect(
+      reset.url.queryParameters['redirect_to'],
+      Authentication.callbackUrl,
+    );
+    expect(jsonDecode(reset.body)['code_challenge_method'], 's256');
+    await client.auth.exchangeCodeForSession('provider-code');
+    await flushEvents();
+    final recovering = container.read(authenticationProvider);
+    expect(recovering.recovering, true);
+    expect(recovering.canAccessMoney, false);
+    expect(await auth.token(recovering.epoch), isNull);
+    expect(
+      await const FlutterSecureStorage().read(key: 'budgee.recovery.'),
+      'true',
+    );
+    await auth.updatePassword('new-compliant-password');
+    await flushEvents();
+    expect(
+      jsonDecode(
+        requests.firstWhere((r) => r.method == 'PUT').body,
+      )['password'],
+      'new-compliant-password',
+    );
+    expect(client.auth.currentSession, isNull);
+    expect(container.read(authenticationProvider).session, isNull);
+    expect(
+      container.read(authenticationProvider).notice,
+      contains('Password updated'),
+    );
+    expect(
+      await const FlutterSecureStorage().read(key: 'budgee.recovery.'),
+      isNull,
+    );
+  });
+
+  test('reset delivery failures do not disclose account existence', () async {
+    final client = SupabaseClient(
+      'https://example.test',
+      'publishable-test',
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.pkce,
+        pkceAsyncStorage: SecurePkceStorage('example.test'),
+      ),
+      httpClient: MockClient(
+        (_) async => http.Response('{"msg":"private account details"}', 422),
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [supabaseProvider.overrideWithValue(client)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.dispose();
+    });
+    final auth = container.read(authenticationProvider.notifier);
+    await flushEvents();
+    await expectLater(auth.requestReset('unknown@example.test'), completes);
+    expect(container.read(authenticationProvider).session, isNull);
+  });
+
+  test(
+    'rejected refresh removes access and never returns the expired token',
+    () async {
+      final client = SupabaseClient(
+        'https://example.test',
+        'publishable-test',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient(
+          (request) async => request.url.path.endsWith('/token')
+              ? http.Response(
+                  '{"msg":"Refresh token invalid","error_code":"refresh_token_not_found"}',
+                  400,
+                )
+              : http.Response('{}', 200),
+        ),
+      );
+      await client.auth.setInitialSession(
+        jsonEncode(sessionJson('alice', expired: true)),
+      );
+      final container = ProviderContainer(
+        overrides: [supabaseProvider.overrideWithValue(client)],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await client.dispose();
+      });
+      final auth = container.read(authenticationProvider.notifier);
+      await flushEvents();
+      final epoch = container.read(authenticationProvider).epoch;
+      expect(await auth.token(epoch), isNull);
+      await flushEvents();
+      expect(container.read(authenticationProvider).session, isNull);
+      expect(auth.isCurrent(epoch), false);
+    },
+  );
+
+  test('account switch invalidates old request identity and a late rejection cannot sign out B', () async {
+    final client = SupabaseClient(
+      'https://example.test',
+      'publishable-test',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((_) async => http.Response('{}', 200)),
+    );
+    await client.auth.setInitialSession(jsonEncode(sessionJson('alice')));
+    final container = ProviderContainer(
+      overrides: [supabaseProvider.overrideWithValue(client)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.dispose();
+    });
+    final auth = container.read(authenticationProvider.notifier);
+    await flushEvents();
+    final epoch = container.read(authenticationProvider).epoch;
+    await auth.signOut();
+    await client.auth.setInitialSession(jsonEncode(sessionJson('bob')));
+    await flushEvents();
+    expect(await auth.token(epoch), isNull);
+    await auth.reject(epoch);
+    expect(container.read(authenticationProvider).session?.user.id, 'bob');
+    expect(client.auth.currentSession?.user.id, 'bob');
+  });
+
+  test(
+    'recovery gate survives provider restart with a restored session',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({'budgee.recovery.': 'true'});
+      final client = SupabaseClient(
+        'https://example.test',
+        'publishable-test',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+      );
+      await client.auth.setInitialSession(jsonEncode(sessionJson('alice')));
+      final container = ProviderContainer(
+        overrides: [supabaseProvider.overrideWithValue(client)],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await client.dispose();
+      });
+      container.read(authenticationProvider);
+      await flushEvents();
+      expect(container.read(authenticationProvider).recovering, true);
+      expect(container.read(authenticationProvider).canAccessMoney, false);
+    },
+  );
+}

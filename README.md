@@ -15,7 +15,7 @@ Implemented in this first slice:
 - User ownership enforced in the API and PostgreSQL RLS; atomic financial mutations with durable idempotency keys and audit records.
 - Mobile Home / Plan / Goals / More navigation, actual Budgee logos, Nunito typography, empty/loading/error states, and financial entry forms.
 
-This is a development foundation, not a completed or production-certified MVP. Editing, reversals, plan allocation overrides, recurrence maintenance, savings goals, export/deletion, and password recovery remain on the roadmap. See [requirements coverage](docs/requirements-coverage.md).
+This is a development foundation, not a completed or production-certified MVP. Editing, reversals, plan allocation overrides, recurrence maintenance, savings goals and export/deletion remain on the roadmap. Password recovery and session isolation are implemented in BG-10, with real-provider/native closeout still required; see [BG-10 validation](docs/bg-10-validation.md). See [requirements coverage](docs/requirements-coverage.md).
 
 ## Start here
 

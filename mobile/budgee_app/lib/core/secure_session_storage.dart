@@ -18,3 +18,19 @@ class SecureSessionStorage extends LocalStorage {
   @override
   Future<void> removePersistedSession() => _storage.delete(key: _key);
 }
+
+class SecurePkceStorage extends GotrueAsyncStorage {
+  const SecurePkceStorage(this.namespace);
+  final String namespace;
+  static const _storage = FlutterSecureStorage();
+  String _key(String key) => 'budgee.pkce.$namespace.$key';
+  @override
+  Future<String?> getItem({required String key}) =>
+      _storage.read(key: _key(key));
+  @override
+  Future<void> setItem({required String key, required String value}) =>
+      _storage.write(key: _key(key), value: value);
+  @override
+  Future<void> removeItem({required String key}) =>
+      _storage.delete(key: _key(key));
+}

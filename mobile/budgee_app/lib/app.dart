@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/providers.dart';
+import 'core/api_client.dart';
 import 'core/theme.dart';
 import 'core/widgets.dart';
 import 'features/authentication/login_screen.dart';
+import 'features/authentication/recovery_screen.dart';
 import 'features/dashboard/money_home.dart';
 import 'features/onboarding/opening_balance_screen.dart';
 
@@ -14,7 +16,7 @@ class BudgeeApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
     key: ValueKey(
-      configured ? ref.watch(sessionProvider).value?.user.id : 'setup',
+      configured ? ref.watch(authenticationProvider).epoch : 'setup',
     ),
     title: 'Budgee',
     debugShowCheckedModeBanner: false,
@@ -57,20 +59,24 @@ class GettingReady extends StatelessWidget {
 class AuthGate extends ConsumerWidget {
   const AuthGate({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
-      .watch(sessionProvider)
-      .when(
-        loading: () =>
-            const Scaffold(body: Center(child: CircularProgressIndicator())),
-        error: (error, stack) => Scaffold(
-          body: ErrorNotice(
-            error,
-            retry: () => ref.invalidate(sessionProvider),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authenticationProvider);
+    if (auth.initializing) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (auth.storageFailed) {
+      return Scaffold(
+        body: ErrorNotice(
+          const ApiFailure(
+            'Could not access secure sign-in storage. Restart Budgee and try again.',
           ),
+          retry: () => ref.invalidate(authenticationProvider),
         ),
-        data: (session) =>
-            session == null ? const LoginScreen() : const WalletGate(),
       );
+    }
+    if (auth.recovering) return const RecoveryScreen();
+    return auth.session == null ? const LoginScreen() : const WalletGate();
+  }
 }
 
 class WalletGate extends ConsumerWidget {

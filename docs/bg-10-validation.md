@@ -1,0 +1,53 @@
+# BG-10: authentication and recovery validation
+
+Work resumed November 6, 2026 (Asia/Manila), from main `d61cf64` on `feat/bg-10-authentication`. BG-9 and BG-11 are Done; BG-10 and dependent BG-13 remain In Progress until the live/native criteria below have evidence. Original BRD, specification and design files are unchanged.
+
+## Delivered behavior
+
+Login offers password reset without requiring the old password. Signup confirmation and recovery use the exact redirect `com.techcoeur.budgee://auth-callback`, registered on Android/iOS. The locked Supabase SDK performs PKCE exchange and identifies password-recovery sessions; the app rejects other callback origins/paths and implicit token fragments. PKCE verifiers now use native secure storage, isolated by provider host, alongside the existing secure session store. SDK debug logging is disabled.
+
+Recovery sessions show a new-password form before loading financial data. Passwords require 12 characters and a matching confirmation; Supabase still enforces its configured policy. Successful updates clear the local session and require a fresh sign-in. A secure recovery marker preserves the recovery gate across normal process restarts. Reset requests produce the same response for unknown accounts, quotas and delivery errors; no provider error text or token is shown.
+
+An identity/session generation now scopes API clients and resets the entire navigation tree when a user signs out, changes account or enters recovery. This drops open record/payment drafts and in-memory request state. Requests verify the generation before sending and after receiving responses. A delayed request from A cannot acquire B's token, display A's response under B, or sign B out because A's response was rejected. A rejected refresh or API 401 returns the app to authentication; a financial write is never replayed automatically. Transient refresh failures remain retryable without exposing the SDK error.
+
+Persistent idempotency receipts remain isolated by provider host and user. They contain random keys and hashed intents, with no financial payload. Retaining these receipts for the same user protects a manually retried uncertain payment from duplication after sign-in. No cross-account draft, operation or automatic retry queue is retained. Local logout blocks re-entry until local cleanup finishes; network failure may prevent remote token revocation, so existing JWTs can remain valid until provider expiry.
+
+## Gherkin and evidence
+
+| Acceptance scenario | Automated/local evidence | Outstanding criterion |
+|---|---|---|
+| Recover an account | Real locked SDK with simulated HTTP provider: reset challenge/redirect, code exchange, recovery gate, password update and session clearing; recovery form validation; secure verifier namespace checks | Real email delivery/confirmation, cold/warm native link opening, expired/reused links, provider password update and fresh sign-in on Android and iOS |
+| Expired session cannot write | Rejected-refresh test never returns expired access token; API 401 causes sign-out with exactly one request; no automatic write replay; identity change while obtaining a key sends zero requests | Real provider expiry/revocation and an API/device confirmation proving unchanged cash in a disposable wallet |
+| Switch accounts safely | Widget test switches A to B while an income draft is open: draft and navigation disappear, A's displayed amount is replaced; delayed old responses and rejects cannot affect B; secure request-key isolation | Real two-account UI session, background/foreground, process restart and native secure-storage checks on both platforms |
+
+Local verification: locked Flutter 3.47.7 / Dart 3.13.5; formatter clean; analyzer clean; all 25 unit/widget/SDK tests pass. Tests use simulated HTTP responses and mocked native storage unless explicitly identified as native below. Backend code and database schema are unchanged; this work does not claim a new backend or live-provider test run.
+
+The Flutter SDK's `integration_test` package and its dependencies are added to the lockfile; existing dependency versions are preserved. CI and the local validation script format-check the integration test alongside application/test code.
+
+## Native storage check
+
+`mobile/budgee_app/integration_test/secure_auth_storage_test.dart` exercises the actual platform plugin with synthetic session, PKCE and request-key sentinels in a unique namespace. It checks storage identity separation and cleanup. Running `seed` and `verify` in separate app launches checks process persistence; it does not test provider credentials, full UI session lifecycle, physical-device protections or OS backup/restore.
+
+```sh
+cd mobile/budgee_app
+flutter pub get --enforce-lockfile
+# Use the same unique RUN_ID and device for these two separate processes.
+flutter test integration_test/secure_auth_storage_test.dart -d DEVICE_ID --no-pub \
+  --dart-define=STORAGE_RUN_ID=UNIQUE_RUN_ID --dart-define=STORAGE_PHASE=seed
+flutter test integration_test/secure_auth_storage_test.dart -d DEVICE_ID --no-pub \
+  --dart-define=STORAGE_RUN_ID=UNIQUE_RUN_ID --dart-define=STORAGE_PHASE=verify
+```
+
+Only the unique test namespace is cleaned. If seed succeeds and verify is interrupted, rerun verify with the same RUN_ID to clean those sentinels. Existing user keys are never deleted by this test.
+
+On November 6, 2026, both native test launches passed on a fresh iPhone 16 simulator with iOS 26.5 / build 23F73. The seed process wrote synthetic values and exited successfully; the verify process read the same session/verifier/idempotency key after a separate build/install/launch, confirmed namespace isolation, deleted its sentinels and verified deletion. Both commands exited 0. Xcode compilation took 171.2 seconds (seed) and 75.5 seconds (verify). This verifies the real iOS Keychain plugin and process persistence in the simulator; it is not an Android or physical-device/provider pass. Local logs are retained in ignored `artifacts/bg10/ios-storage-seed.log`, `ios-storage-verify.log` and `unit-widget-sdk-tests.log`. No Android emulator is installed on this host, so equivalent Keystore/device checks remain blocked.
+
+## Real-provider closeout procedure
+
+1. In the development Supabase project, retain existing settings and add the exact redirect `com.techcoeur.budgee://auth-callback` to Authentication → URL Configuration → Redirect URLs. Confirm email confirmation is enabled and a 12-character-or-stronger password policy is configured. Keep default confirmation/recovery email links that complete Supabase verification and redirect with a PKCE code; custom token-hash templates need a separate supported implementation. Do not introduce wildcard redirects or move secrets into the app.
+2. Build/install the app with the existing ignored `config/local.json` containing only the API origin, Supabase HTTPS origin and publishable key. Use disposable accounts and a disposable wallet; keep credentials and reset URLs out of logs, screenshots and Git.
+3. Request a reset from the app and open its email on the same device. Confirm only the recovery form is visible, money is not loaded, a compliant matching password succeeds, and a fresh login works. Repeat with a stopped app and with the app already running. Restart mid-recovery and confirm the gate remains. Reuse/expire a link and verify the generic actionable error. Test unknown email, delivery outage and quota responses without account disclosure.
+4. Let a real session expire, then invalidate/revoke its refresh token in the development provider. Attempt one financial confirmation. Verify API rejection and unchanged cash/payment/receipt facts, and that the app returns to sign-in. Separately check transient offline refresh and foreground recovery without an automatic write retry.
+5. With A signed in, open records and a payment/record draft; sign out and sign in as B. Confirm A's records, draft text and tokens are unavailable. Repeat across app restarts and background/foreground. Inspect native secure storage, backups, and provider/session cleanup on Android and iOS. Keep only sanitized results and source/build identities as evidence.
+
+References: [Supabase native deep linking](https://supabase.com/docs/guides/auth/native-mobile-deep-linking), [password-based authentication](https://supabase.com/docs/guides/auth/passwords), and the locally inspected locked `supabase_flutter` 2.18.2 / `gotrue` 2.27.3 APIs. Provider configuration, real credentials and a supported Android runtime are needed to finish the remaining checks. The app's new callback must be allowlisted before live recovery can succeed. No provider setting, password, production data or deployment was changed in this implementation.

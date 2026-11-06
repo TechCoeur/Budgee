@@ -16,12 +16,23 @@ class ApiClient {
     this.token, {
     http.Client? client,
     RequestKeys? requestKeys,
+    this.isCurrent,
+    this.onUnauthorized,
   }) : _client = client ?? http.Client(),
        _requestKeys = requestKeys ?? MemoryRequestKeys();
   final String baseUrl;
   final Future<String?> Function() token;
   final http.Client _client;
   final RequestKeys _requestKeys;
+  final bool Function()? isCurrent;
+  final Future<void> Function()? onUnauthorized;
+  bool _closed = false;
+  void _checkSession() {
+    if (_closed || !(isCurrent?.call() ?? true)) {
+      throw const ApiFailure('Please sign in again.', status: 401);
+    }
+  }
+
   final _keyLoads = <String, Future<String>>{};
 
   Future<dynamic> get(String path) => _send('GET', path);
@@ -49,7 +60,9 @@ class ApiClient {
     String path,
     Map<String, dynamic>? body,
   ) async {
+    _checkSession();
     final accessToken = await token();
+    _checkSession();
     if (accessToken == null) {
       throw const ApiFailure('Please sign in again.', status: 401);
     }
@@ -69,6 +82,7 @@ class ApiClient {
       );
       request.body = encoded;
     }
+    _checkSession();
     http.Response response;
     try {
       response = await http.Response.fromStream(
@@ -79,6 +93,14 @@ class ApiClient {
         'Could not connect. Check your connection and retry.',
       );
     }
+    _checkSession();
+    if (response.statusCode == 401) {
+      await onUnauthorized?.call();
+      throw const ApiFailure(
+        'Your session ended. Please sign in again.',
+        status: 401,
+      );
+    }
     if (response.statusCode >= 200 && response.statusCode < 300) {
       final result = response.body.isEmpty ? null : jsonDecode(response.body);
       try {
@@ -87,6 +109,7 @@ class ApiClient {
       } catch (_) {
         /* Retain the key if secure cleanup fails; duplicate safety takes priority. */
       }
+      _checkSession();
       return result;
     }
     var message = response.statusCode == 401
@@ -104,6 +127,8 @@ class ApiClient {
   }
 
   void close() {
+    _closed = true;
+    _keyLoads.clear();
     _client.close();
   }
 }

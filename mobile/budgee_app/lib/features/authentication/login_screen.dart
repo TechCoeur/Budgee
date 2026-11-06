@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/providers.dart';
+import '../../core/authentication.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -28,29 +28,45 @@ class _LoginState extends ConsumerState<LoginScreen> {
       _notice = null;
     });
     try {
-      final auth = ref.read(supabaseProvider).auth;
+      final auth = ref.read(authenticationProvider.notifier);
       if (register) {
-        await auth.signUp(email: _email.text.trim(), password: _password.text);
+        await auth.register(_email.text.trim(), _password.text);
         if (mounted) {
           setState(
             () => _notice =
                 'Check your email to confirm your account, then sign in.',
           );
         }
+        if (mounted) _password.clear();
       } else {
-        await auth.signInWithPassword(
-          email: _email.text.trim(),
-          password: _password.text,
-        );
+        await auth.signIn(_email.text.trim(), _password.text);
       }
     } catch (_) {
       if (mounted) {
         setState(
-          () => _notice = 'Could not sign in or create your account. Check your details and connection.',
+          () => _notice = 'Could not sign in or create your account. Check your details, email confirmation and connection.',
         );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reset() async {
+    if (!_email.text.trim().contains('@')) {
+      setState(() => _notice = 'Enter your email to request a recovery link.');
+      return;
+    }
+    setState(() => _busy = true);
+    await ref
+        .read(authenticationProvider.notifier)
+        .requestReset(_email.text.trim());
+    if (mounted) {
+      _password.clear();
+      setState(() {
+        _busy = false;
+        _notice = Authentication.resetNotice;
+      });
     }
   }
 
@@ -97,10 +113,13 @@ class _LoginState extends ConsumerState<LoginScreen> {
                         ? null
                         : 'Use at least 12 characters.',
                   ),
-                  if (_notice != null)
+                  if ((_notice ?? ref.watch(authenticationProvider).notice) !=
+                      null)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
-                      child: Text(_notice!),
+                      child: Text(
+                        _notice ?? ref.watch(authenticationProvider).notice!,
+                      ),
                     ),
                   const SizedBox(height: 24),
                   FilledButton(
@@ -110,6 +129,10 @@ class _LoginState extends ConsumerState<LoginScreen> {
                   TextButton(
                     onPressed: _busy ? null : () => _submit(true),
                     child: const Text('Create an account'),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : _reset,
+                    child: const Text('Forgot password?'),
                   ),
                 ],
               ),

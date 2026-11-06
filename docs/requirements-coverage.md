@@ -23,7 +23,7 @@ The prototype uses sample USD amounts and a monthly residual balance, whereas th
 | BR-021–024 | Due-date forecast and basic shortage explanation | Funding context for each obligation and interactive adjustments |
 | BR-029–033 | Protected savings and conservative additional savings guidance (BR-031) | Goal CRUD, contributions, progress, suspension and allocation editing |
 | BR-034–043 | Deferred extension points | FCM reminders, weekly reports, safe motivational achievements |
-| Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | Native session/device verification, password recovery, export/deletion, retention, backups and security review; scoped real provider checks passed in BG-9 |
+| Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | [BG-10](bg-10-validation.md) implements PKCE password recovery, session rejection and account-switch isolation; real email/native lifecycle validation, export/deletion, retention and release review remain. Scoped real-provider API checks passed in BG-9/BG-11 |
 
 ## Foundation validation ticket
 
@@ -42,7 +42,7 @@ No schema, financial API payload, calculation, session ownership rule or release
 
 ## Next implementation sequence
 
-BG-11 adds fail-closed runtime privilege/policy checks, strict registered-session claims, complete EF save guards, safe quota responses and expanded security integration coverage. The three ticket acceptance scenarios pass against disposable PostgreSQL. [BG-11 validation](bg-11-validation.md) records 95 passing backend cases, container/migration evidence and outstanding final-code real-provider rotation/expiry/TLS/session-pooler checks. Those unresolved live security criteria prevent ticket closure; export/deletion, recovery and other product features remain separate work.
+BG-11 is Done. [BG-11 validation](bg-11-validation.md) and the archived live report record the final security evidence, including 13 passing live checks and merged PR #3. BG-10 now adds mobile password recovery, secure PKCE verification, rejected-session handling and account-switch isolation. [BG-10 validation](bg-10-validation.md) separates automated/local native evidence from outstanding real-provider and Android-device criteria; BG-10 and BG-13 remain open.
 
 1. BG-9 development environment checks are complete in Staging-Budgee: approved private-schema migrations, restricted-role/FORCE RLS audit, verified session-pooler TLS, API readiness, configured Android secret separation and real ES256/JWKS sessions with cross-user read/write denial all pass. Test users had confirmed email status; email delivery and device/session-refresh behavior remain later-ticket checks. See [BG-9 evidence](bg-9-validation.md).
 2. Run on Android/iOS with secure-storage configuration. Finish password reset/account recovery, opening-balance corrections and edit/cancel/reversal flows.
