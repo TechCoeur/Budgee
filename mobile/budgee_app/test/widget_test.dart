@@ -192,6 +192,64 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'sign-in accepts an existing password shorter than the new-password policy',
+    (tester) async {
+      final auth = ControlledAuthentication(const AuthSnapshot());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authenticationProvider.overrideWith(() => auth)],
+          child: const BudgeeApp(configured: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        'test@example.test',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Password'),
+        'old-test-1',
+      );
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+      expect(auth.signInCalls, 1);
+      expect(find.text('Use at least 12 characters.'), findsNothing);
+    },
+  );
+  testWidgets('registration keeps the new-password minimum', (tester) async {
+    final auth = ControlledAuthentication(const AuthSnapshot());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authenticationProvider.overrideWith(() => auth)],
+        child: const BudgeeApp(configured: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'test@example.test',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'old-test-1',
+    );
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+    expect(auth.registerCalls, 0);
+    expect(
+      find.text('Use at least 12 characters for a new password.'),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'new-test-password',
+    );
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+    expect(auth.registerCalls, 1);
+  });
   testWidgets('unconfigured startup provides a safe branded state', (
     tester,
   ) async {
@@ -304,6 +362,17 @@ class ControlledAuthentication extends Authentication {
   ControlledAuthentication(this.initial);
   final AuthSnapshot initial;
   String? resetEmail;
+  int signInCalls = 0, registerCalls = 0;
+  @override
+  Future<void> signIn(String email, String password) async {
+    signInCalls++;
+  }
+
+  @override
+  Future<void> register(String email, String password) async {
+    registerCalls++;
+  }
+
   @override
   AuthSnapshot build() => initial;
   void change(AuthSnapshot snapshot) {

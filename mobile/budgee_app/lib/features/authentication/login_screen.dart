@@ -23,6 +23,12 @@ class _LoginState extends ConsumerState<LoginScreen> {
 
   Future<void> _submit(bool register) async {
     if (!_form.currentState!.validate()) return;
+    if (register && _password.text.length < 12) {
+      setState(
+        () => _notice = 'Use at least 12 characters for a new password.',
+      );
+      return;
+    }
     setState(() {
       _busy = true;
       _notice = null;
@@ -109,9 +115,9 @@ class _LoginState extends ConsumerState<LoginScreen> {
                     enableSuggestions: false,
                     autofillHints: const [AutofillHints.password],
                     decoration: const InputDecoration(labelText: 'Password'),
-                    validator: (v) => (v?.length ?? 0) >= 12
+                    validator: (v) => (v?.isNotEmpty ?? false)
                         ? null
-                        : 'Use at least 12 characters.',
+                        : 'Enter your password.',
                   ),
                   if ((_notice ?? ref.watch(authenticationProvider).notice) !=
                       null)
