@@ -4,7 +4,7 @@ The Flutter app now has web platform scaffolding and Budgee install metadata. A 
 
 The PWA preview workflow builds pull requests and saves the static bundle as a seven-day GitHub Actions artifact. When Cloudflare Pages is configured, non-PR branch pushes deploy that bundle through Wrangler; Cloudflare creates branch preview deployments, while `main` is the production branch. Create a Cloudflare Pages project using Direct Upload, then add these repository settings:
 
-* Actions secret `CLOUDFLARE_API_TOKEN`, restricted to Cloudflare Pages Edit.
+* Actions secret `BUDGEE_API_TOKEN`, restricted to Cloudflare Pages Edit.
 * Actions secret `CLOUDFLARE_ACCOUNT_ID`.
 * Actions variable `CLOUDFLARE_PAGES_PROJECT`, matching the Pages project name.
 
