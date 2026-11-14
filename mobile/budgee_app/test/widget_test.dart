@@ -175,6 +175,32 @@ void main() {
     expect(find.text(Authentication.resetNotice), findsOneWidget);
     expect(find.text('Use at least 12 characters.'), findsNothing);
   });
+  testWidgets('a recovery-link error replaces an earlier delivery notice', (
+    tester,
+  ) async {
+    final auth = ControlledAuthentication(const AuthSnapshot());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authenticationProvider.overrideWith(() => auth)],
+        child: const BudgeeApp(configured: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'alice@example.test',
+    );
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.text(Authentication.resetNotice), findsOneWidget);
+    const notice = 'Could not verify your recovery link. Request a new link.';
+    auth.change(const AuthSnapshot(epoch: 1, notice: notice));
+    await tester.pumpAndSettle();
+    expect(find.text(Authentication.resetNotice), findsNothing);
+    expect(find.text(notice), findsOneWidget);
+    expect(find.text('Choose a new password'), findsNothing);
+    expect(find.text('My money plan'), findsNothing);
+  });
   testWidgets(
     'account switches discard record drafts, navigation and visible user data',
     (tester) async {

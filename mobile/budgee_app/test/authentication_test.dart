@@ -45,6 +45,17 @@ void main() {
       isAuthCallback(Uri.parse('${Authentication.callbackUrl}?code=valid')),
       true,
     );
+    for (final suffix in [
+      '?error=access_denied&error_code=otp_expired',
+      '#error=access_denied&error_code=otp_expired&error_description=Expired',
+      '#error_description=Expired',
+    ]) {
+      expect(
+        isAuthCallback(Uri.parse('${Authentication.callbackUrl}$suffix')),
+        true,
+        reason: suffix,
+      );
+    }
     for (final link in [
       'https://example.test?code=valid',
       'com.other://auth-callback?code=valid',
@@ -52,10 +63,66 @@ void main() {
       '${Authentication.callbackUrl}/other?code=valid',
       '${Authentication.callbackUrl}#access_token=secret',
       '${Authentication.callbackUrl}?code=a&code=b',
+      '${Authentication.callbackUrl}?code=',
+      '${Authentication.callbackUrl}?code=a&access_token=secret',
+      '${Authentication.callbackUrl}#error=expired&access_token=secret',
+      '${Authentication.callbackUrl}#error=expired&refresh_token=secret',
+      '${Authentication.callbackUrl}#code=implicit-code',
+      '${Authentication.callbackUrl}#error=one&error=two',
+      '${Authentication.callbackUrl}?code=a#error=expired',
+      '${Authentication.callbackUrl}#error=',
       Authentication.callbackUrl,
     ]) {
       expect(isAuthCallback(Uri.parse(link)), false, reason: link);
     }
+  });
+
+  test('used-link fragment errors replace stale notices without exchanging credentials', () async {
+    var requests = 0;
+    final client = SupabaseClient(
+      'https://example.test',
+      'publishable-test',
+      authOptions: const AuthClientOptions(
+        autoRefreshToken: false,
+        authFlowType: AuthFlowType.pkce,
+      ),
+      httpClient: MockClient((_) async {
+        requests++;
+        return http.Response('{}', 200);
+      }),
+    );
+    final container = ProviderContainer(
+      overrides: [supabaseProvider.overrideWithValue(client)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.dispose();
+    });
+    final auth = container.read(authenticationProvider.notifier);
+    await flushEvents();
+    await auth.signOut(notice: 'Password updated.');
+    final epoch = container.read(authenticationProvider).epoch;
+    final before = requests;
+    final link = Uri.parse(
+      '${Authentication.callbackUrl}#error=access_denied&error_code=otp_expired&error_description=PRIVATE_PROVIDER_DETAIL',
+    );
+    expect(isAuthCallback(link), true);
+    try {
+      await client.auth.getSessionFromUrl(link);
+      fail('Expected the SDK to reject the used/expired link.');
+    } on AuthException catch (error, stack) {
+      // Same error forwarding used by the locked Flutter SDK link adapter.
+      // ignore: invalid_use_of_internal_member
+      client.auth.notifyException(error, stack);
+    }
+    await flushEvents();
+    final state = container.read(authenticationProvider);
+    expect(state.notice, contains('request a new link'));
+    expect(state.notice, isNot(contains('PRIVATE_PROVIDER_DETAIL')));
+    expect(state.epoch, greaterThan(epoch));
+    expect(state.canAccessMoney, false);
+    expect(client.auth.currentSession, isNull);
+    expect(requests, before);
   });
 
   test(

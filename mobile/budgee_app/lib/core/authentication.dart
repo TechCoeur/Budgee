@@ -32,18 +32,38 @@ class AuthSnapshot {
       !initializing && !storageFailed && !recovering && session != null;
 }
 
-/// Only this exact callback can reach the SDK's PKCE exchange. Raw tokens in
-/// fragments are deliberately refused; the verifier remains in secure storage.
-bool isAuthCallback(Uri uri) =>
-    uri.scheme == 'com.techcoeur.budgee' &&
-    uri.host == 'auth-callback' &&
-    uri.path.isEmpty &&
-    uri.userInfo.isEmpty &&
-    !uri.hasPort &&
-    uri.fragment.isEmpty &&
-    (uri.queryParametersAll['code']?.length == 1 ||
-        uri.queryParameters.containsKey('error') ||
-        uri.queryParameters.containsKey('error_code'));
+/// Accept PKCE codes and provider error-only callbacks at this exact address.
+/// Supabase returns expired/used-link errors in fragments. Session-token
+/// fragments remain forbidden; errors must never become an implicit login.
+bool isAuthCallback(Uri uri) {
+  if (uri.scheme != 'com.techcoeur.budgee' ||
+      uri.host != 'auth-callback' ||
+      uri.path.isNotEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasPort) {
+    return false;
+  }
+  try {
+    final query = uri.queryParametersAll;
+    if (uri.fragment.isEmpty &&
+        query.length == 1 &&
+        query['code']?.length == 1 &&
+        query['code']!.single.isNotEmpty) {
+      return true;
+    }
+    if (uri.fragment.isNotEmpty && uri.hasQuery) return false;
+    final errors = uri.fragment.isEmpty
+        ? query
+        : Uri(query: uri.fragment).queryParametersAll;
+    const allowed = {'error', 'error_code', 'error_description'};
+    return errors.isNotEmpty &&
+        errors.keys.every(allowed.contains) &&
+        errors.values.every((values) => values.length == 1) &&
+        errors.values.any((values) => values.single.isNotEmpty);
+  } on FormatException {
+    return false;
+  }
+}
 
 class Authentication extends Notifier<AuthSnapshot> {
   static const callbackUrl = 'com.techcoeur.budgee://auth-callback';
@@ -86,7 +106,8 @@ class Authentication extends Notifier<AuthSnapshot> {
           state = AuthSnapshot(
             session: state.session,
             recovering: state.recovering,
-            epoch: state.epoch,
+            // Replace a signed-out form's stale local delivery/success notice.
+            epoch: state.epoch + (state.session == null ? 1 : 0),
             storageFailed: state.storageFailed,
             notice: 'Could not verify your session or recovery link. Check your connection or request a new link.',
           );
