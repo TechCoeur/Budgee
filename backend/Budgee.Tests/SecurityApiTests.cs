@@ -133,6 +133,31 @@ public sealed class SecurityApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
     private static async Task<string[]> Snapshot(HttpClient client) => await Task.WhenAll(new[] { "/me", "/income-events", "/debts", "/obligations", "/payments" }.Select(p => client.GetStringAsync("/api/v1" + p)));
 
     [Fact]
+    public async Task ExpiredSessionCannotPayOrReserveAndLeavesFinancialFactsUnchanged()
+    {
+        var owner = Guid.NewGuid();
+        using var valid = fixture.Client(owner);
+        using var expired = fixture.Client(owner, expired: true);
+        await Setup(valid);
+        (await Write(valid, "/expenses", new { name = "Expired-session fixture", amountMinor = 1000, firstOn = Due, frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+        var obligation = (await valid.GetFromJsonAsync<JsonElement>("/api/v1/obligations"))[0].GetProperty("id").GetGuid();
+        var before = await Snapshot(valid);
+        var counts = await fixture.ChangeRecordCounts(owner);
+
+        foreach (var (suffix, method) in new[] { ("pay", HttpMethod.Post), ("reservation", HttpMethod.Put) })
+        {
+            using var response = await Write(expired, $"/obligations/{obligation}/{suffix}", new { amountMinor = 100 }, method: method);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+            Assert.DoesNotContain("error_description", response.Headers.WwwAuthenticate.ToString());
+        }
+
+        Assert.Equal(before, await Snapshot(valid));
+        Assert.Equal(counts, await fixture.ChangeRecordCounts(owner));
+        Assert.Empty((await valid.GetFromJsonAsync<JsonElement>("/api/v1/payments")).EnumerateArray());
+    }
+
+    [Fact]
     public async Task ConcurrentMismatchedKeysAndDifferentPaymentsCannotDoubleSpend()
     {
         var owner = Guid.NewGuid(); using var client = fixture.Client(owner); await Setup(client, 1000);

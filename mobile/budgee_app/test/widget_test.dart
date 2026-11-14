@@ -124,6 +124,36 @@ void main() {
     expect(find.text('Use at least 12 characters.'), findsOneWidget);
     expect(find.text('Passwords must match.'), findsOneWidget);
   });
+  testWidgets('onboarding sign-out discards the opening-balance draft', (
+    tester,
+  ) async {
+    final auth = ControlledAuthentication(
+      AuthSnapshot(session: testSession('alice')),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authenticationProvider.overrideWith(() => auth),
+          walletProvider.overrideWith((_) async => null),
+        ],
+        child: const BudgeeApp(configured: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Confirmed available money'),
+      '123.45',
+    );
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pumpAndSettle();
+    expect(auth.signOutCalls, 1);
+    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('123.45'), findsNothing);
+    auth.change(AuthSnapshot(session: testSession('bob'), epoch: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Your starting point'), findsOneWidget);
+    expect(find.text('123.45'), findsNothing);
+  });
   testWidgets('reset email can be requested without providing a password', (
     tester,
   ) async {
@@ -362,7 +392,13 @@ class ControlledAuthentication extends Authentication {
   ControlledAuthentication(this.initial);
   final AuthSnapshot initial;
   String? resetEmail;
-  int signInCalls = 0, registerCalls = 0;
+  int signInCalls = 0, registerCalls = 0, signOutCalls = 0;
+  @override
+  Future<void> signOut({String? notice}) async {
+    signOutCalls++;
+    state = AuthSnapshot(epoch: state.epoch + 1, notice: notice);
+  }
+
   @override
   Future<void> signIn(String email, String password) async {
     signInCalls++;

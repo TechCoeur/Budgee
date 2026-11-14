@@ -70,7 +70,7 @@ class _OpeningState extends ConsumerState<OpeningBalanceScreen> {
       actions: [
         IconButton(
           tooltip: 'Sign out',
-          onPressed: () => ref.read(supabaseProvider).auth.signOut(),
+          onPressed: () => ref.read(authenticationProvider.notifier).signOut(),
           icon: const Icon(Icons.logout),
         ),
       ],
