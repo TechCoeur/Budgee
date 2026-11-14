@@ -51,15 +51,24 @@ bool isAuthCallback(Uri uri) {
         query['code']!.single.isNotEmpty) {
       return true;
     }
-    if (uri.fragment.isNotEmpty && uri.hasQuery) return false;
-    final errors = uri.fragment.isEmpty
-        ? query
+    final fragment = uri.fragment.isEmpty
+        ? const <String, List<String>>{}
         : Uri(query: uri.fragment).queryParametersAll;
-    const allowed = {'error', 'error_code', 'error_description'};
-    return errors.isNotEmpty &&
-        errors.keys.every(allowed.contains) &&
-        errors.values.every((values) => values.length == 1) &&
-        errors.values.any((values) => values.single.isNotEmpty);
+    // Supabase's browser redirect may add its `sb` marker to an error fragment.
+    // It cannot identify an error by itself or enable an implicit token login.
+    const errorFields = {'error', 'error_code', 'error_description'};
+    const allowed = {...errorFields, 'sb'};
+    // PKCE error redirects can repeat the error fields in query and fragment.
+    // Validate each component before letting the SDK parse the provider error.
+    final parts = [query, fragment];
+    return parts.every(
+          (part) =>
+              part.keys.every(allowed.contains) &&
+              part.values.every((values) => values.length == 1),
+        ) &&
+        errorFields.any(
+          (key) => parts.any((part) => part[key]?.single.isNotEmpty ?? false),
+        );
   } on FormatException {
     return false;
   }

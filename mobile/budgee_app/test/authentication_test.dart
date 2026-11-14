@@ -48,6 +48,8 @@ void main() {
     for (final suffix in [
       '?error=access_denied&error_code=otp_expired',
       '#error=access_denied&error_code=otp_expired&error_description=Expired',
+      '#error=access_denied&error_code=otp_expired&error_description=Expired&sb=browser-marker',
+      '?error=access_denied&error_code=otp_expired#error=access_denied&error_code=otp_expired&sb=',
       '#error_description=Expired',
     ]) {
       expect(
@@ -71,6 +73,13 @@ void main() {
       '${Authentication.callbackUrl}#error=one&error=two',
       '${Authentication.callbackUrl}?code=a#error=expired',
       '${Authentication.callbackUrl}#error=',
+      '${Authentication.callbackUrl}#sb=browser-marker',
+      '${Authentication.callbackUrl}#error=&sb=browser-marker',
+      '${Authentication.callbackUrl}#error=expired&sb=a&sb=b',
+      '${Authentication.callbackUrl}#error=expired&sb=marker&access_token=secret',
+      '${Authentication.callbackUrl}?access_token=secret#error=expired&sb=',
+      '${Authentication.callbackUrl}?error=expired#error=expired&refresh_token=secret',
+      '${Authentication.callbackUrl}?sb=marker#sb=marker',
       Authentication.callbackUrl,
     ]) {
       expect(isAuthCallback(Uri.parse(link)), false, reason: link);
@@ -104,7 +113,7 @@ void main() {
     final epoch = container.read(authenticationProvider).epoch;
     final before = requests;
     final link = Uri.parse(
-      '${Authentication.callbackUrl}#error=access_denied&error_code=otp_expired&error_description=PRIVATE_PROVIDER_DETAIL',
+      '${Authentication.callbackUrl}?error=access_denied&error_code=otp_expired#error=access_denied&error_code=otp_expired&error_description=PRIVATE_PROVIDER_DETAIL&sb=',
     );
     expect(isAuthCallback(link), true);
     try {
