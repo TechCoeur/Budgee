@@ -27,14 +27,16 @@ docker network create "$network" >/dev/null
 network_created=true
 docker run -d --name "$database" --network "$network" -e POSTGRES_PASSWORD=foundation-test-only postgres:17-alpine >/dev/null
 database_created=true
+# The image starts a temporary socket-only server during initialization.
+# Wait for TCP so bootstrap cannot race its shutdown and final startup.
 ready=false
 for ((attempt=0; attempt<60; attempt++)); do
-  if docker exec "$database" pg_isready -U postgres >/dev/null 2>&1; then ready=true; break; fi
+  if docker exec "$database" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then ready=true; break; fi
   sleep 1
 done
 $ready || { echo 'Disposable PostgreSQL did not become ready.' >&2; exit 1; }
-docker exec -i "$database" psql -U postgres -v ON_ERROR_STOP=1 < database/bootstrap-role.sql
-docker exec "$database" psql -U postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE budgee_api PASSWORD 'foundation-test-only';" >/dev/null
+docker exec -i "$database" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 < database/bootstrap-role.sql
+docker exec "$database" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE budgee_api PASSWORD 'foundation-test-only';" >/dev/null
 docker run -d --name "$api" --network "$network" -p 127.0.0.1::8080 \
   -e Supabase__Url=https://foundation-test.supabase.co \
   -e ASPNETCORE_ENVIRONMENT=Testing \
@@ -60,8 +62,8 @@ expect_status /api/v1/me 401
 uid="$(docker exec "$api" id -u)"
 [[ "$uid" != 0 ]] || { echo 'Runtime must use a non-root user.' >&2; exit 1; }
 echo "Runtime UID: $uid"
-docker exec -i "$database" psql -U postgres -v ON_ERROR_STOP=1 < artifacts/development-migration-review.sql > artifacts/migration-first-apply.log
+docker exec -i "$database" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 < artifacts/development-migration-review.sql > artifacts/migration-first-apply.log
 expect_status /health/ready 200
-docker exec -i "$database" psql -U postgres -v ON_ERROR_STOP=1 < artifacts/development-migration-review.sql > artifacts/migration-repeat-apply.log
+docker exec -i "$database" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 < artifacts/development-migration-review.sql > artifacts/migration-repeat-apply.log
 expect_status /health/ready 200
 echo 'Container and repeatable migration smoke checks passed.'

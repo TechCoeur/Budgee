@@ -11,11 +11,13 @@
   },
   "mobile_tests": {
     "result": "PASS",
-    "count": 28
+    "count": 30,
+    "source_revision": "44aa919830e9f90b0d8a8460b7c951e045c88040"
   },
   "helper_tests": {
     "result": "PASS",
-    "count": 14
+    "count": 17,
+    "source_revision": "cc369c0d36f6368e2dd9e8839c4e5b14387300db"
   },
   "analyzer": "PASS",
   "formatter": "PASS",
@@ -60,7 +62,11 @@
     "second_account_switch": "PASS for observed transition, distinct money plan and empty income list; account identity operator reported",
     "second_account_session_restart": "PASS agent observed",
     "unsaved_draft_discarded_on_process_restart": "PASS agent observed, no save performed",
-    "scope": "deployed simulator debug app; these earlier observations are not claimed as a rebuild of this source revision"
+    "scope": "deployed simulator debug app; these earlier observations are not claimed as a rebuild of this source revision",
+    "cold_recovery_callback": "PASS; app explicitly terminated before operator opened link; agent observed recovery screen",
+    "restart_while_recovering": "PASS; agent terminated/relaunched and observed recovery gate",
+    "signup_email_confirmation": "PASS operator reported using signup email; provider confirmation timestamp independently observed",
+    "revoked_expired_session_and_draft": "PASS agent observed sign-in and no draft after backgrounding past revoked session expiry; client prevented submission"
   },
   "provider_settings": {
     "email_enabled": true,
@@ -87,16 +93,17 @@
     "analyze-final-2026-11-14.log": "bf13c0676908970ea8094c52ab24e9273e64e3dc384bec7301719d98d69e0618",
     "android-storage-seed-preserved-2026-11-14.log": "ed203a104cc184d4ae49719defe649eb9f860a35d4277e45e06716fa9d842401",
     "android-storage-verify-preserved-2026-11-14.log": "79e98437059e1338f441fad48f08071d61b4643f85574a2d6e1c46e828cda578",
-    "ios-debug-build-2026-11-14.log": "e61378bf148d3d2d6274629078d2c6c5191e596d3fae3d4f4a785290f33f03cc"
+    "ios-debug-build-2026-11-14.log": "e61378bf148d3d2d6274629078d2c6c5191e596d3fae3d4f4a785290f33f03cc",
+    "mobile-tests-supabase-errors-2026-11-14.log": "9005b6f60f7f817dd2aa5f81ce932ea2d3e5e7705f3f95ead897b56433646a57",
+    "helpers-expiry-final-2026-11-14.log": "308ef94a53d62cd9076a591630c769bd3acae36a170eecc4e38f5796ada58b08",
+    "analyze-supabase-errors-2026-11-14.log": "97379237858c5bbb354953c66df1dde7adf1f0344c908b36a8b334975e0abe0f",
+    "ios-final-build-2026-11-14.log": "f42a0a66148834935937e9728f0f19682843a80070437c1825001e3c82938e15",
+    "android-final-build-2026-11-14.log": "6cf361db663aa5de8aea6e20742f6c56b59d1768f269925b9e7ed91c60d482e7"
   },
   "remaining": [
-    "real-provider/device expiry and revoked-refresh financial-write check",
-    "cold recovery callback and restart while recovering",
-    "real expired/reused recovery-link rejection",
-    "independently observed signup confirmation callback",
     "real-provider Android lifecycle",
     "physical-device, backup and release-signing validation under BG-13",
-    "human review before release"
+    "latest CI verification and human review"
   ],
   "status": "IN_PROGRESS",
   "ios_simulator_build": {
@@ -121,5 +128,51 @@
     ],
     "supabase_preview": "SKIPPED; not a release preview pass"
   },
-  "cold_recovery_follow_up": "One recovery requested for operator-selected second account; app explicitly terminated before asking operator to open the link; callback outcome pending"
+  "cold_recovery_follow_up": "PASS",
+  "real_session_expiry": {
+    "ticket": "BG-10",
+    "result": "PASS",
+    "api_origin": "http://127.0.0.1:5081",
+    "source_revision": "cc369c0d36f6368e2dd9e8839c4e5b14387300db",
+    "initial_real_sign_in_and_refresh": "PASS",
+    "expires_utc_epoch": 1794640195,
+    "financial_snapshot_sha256": "f108203cc1934bf48f8cc533c5a2c9a938349238c3637c47b21e3442a0c65863",
+    "session_revocation_accepted": "PASS",
+    "expired_financial_write_statuses": [
+      401,
+      401
+    ],
+    "real_revoked_refresh_rejected": "PASS",
+    "fresh_sign_in": "PASS",
+    "financial_facts_unchanged": "PASS",
+    "scope": "real provider API expiry/revocation; app UI behavior is recorded separately; audit/receipt counts covered by isolated DB regression"
+  },
+  "provider_error_compatibility": {
+    "result": "PASS",
+    "formats": [
+      "error fragment plus sb marker",
+      "PKCE repeated query/fragment error fields"
+    ],
+    "tokens_rejected": true,
+    "marker_only_rejected": true,
+    "real_provider_safari_probe": "PASS with synthetic invalid OTP; form marker cleared and safe error observed",
+    "diagnostic_logging_removed": true,
+    "postfix_real_email_recheck": "PASS: genuinely expired unused email link reopened in simulator Safari; native safe error visible; remained signed out"
+  },
+  "temporary_policy_test": {
+    "approved": true,
+    "email_original": 3600,
+    "email_test_value": 60,
+    "email_restored_verified": 3600,
+    "jwt_original": 3600,
+    "jwt_test_value": 300,
+    "jwt_restored_verified": 3600,
+    "all_original_values_restored": true
+  },
+  "container_readiness_fix": {
+    "result": "PASS locally",
+    "reason": "TCP readiness avoids the temporary socket-only PostgreSQL initialization server",
+    "log_sha256": "5581767c78c917f383e6fe16111fd7bc67dac54914d689f9e2e5638a864bbd43",
+    "latest_ci": "pending new revision"
+  }
 }
