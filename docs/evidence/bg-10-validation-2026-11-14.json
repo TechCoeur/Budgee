@@ -1,0 +1,111 @@
+{
+  "date": "2026-11-14",
+  "timezone": "Asia/Manila",
+  "ticket": "BG-10",
+  "source_revision": "48a0f123069820f1d752e7528a7c5090c35a3563",
+  "backend_tests": {
+    "result": "PASS",
+    "count": 100,
+    "database": "disposable PostgreSQL 17 containers",
+    "new_case": "expired JWT rejects pay/reservation with unchanged cash, obligations, payments, audit and idempotency receipt counts"
+  },
+  "mobile_tests": {
+    "result": "PASS",
+    "count": 28
+  },
+  "helper_tests": {
+    "result": "PASS",
+    "count": 14
+  },
+  "analyzer": "PASS",
+  "formatter": "PASS",
+  "running_development_api_auth_rejections": {
+    "result": "PASS",
+    "count": 9,
+    "cases": [
+      "missing bearer",
+      "malformed JWT",
+      "unsigned JWT"
+    ],
+    "routes": [
+      "GET /api/v1/me",
+      "POST /api/v1/expenses",
+      "POST /api/v1/obligations/id/pay"
+    ],
+    "expected_status": 401,
+    "no_store": true,
+    "safe_auth_headers": true
+  },
+  "android_native_storage": {
+    "result": "PASS",
+    "runtime": "Android 15 / API 35 Google APIs arm64-v8a",
+    "device": "Pixel 7 emulator, Budgee_BG10_API35",
+    "seed": "PASS",
+    "verify_separate_app_launch": "PASS",
+    "namespace_isolation": "PASS",
+    "cleanup": "PASS",
+    "synthetic_only": true,
+    "run_id": "bg10-20261114-android-preserved",
+    "installation_preserved_between_phases": true,
+    "runner": "direct test target APK, adb install -r, integration_test driver attached to VM service",
+    "initial_attempts": "Flutter test VM-service discovery failed; initial default uninstall erased Android keys. Final run preserves installation and passes both phases.",
+    "physical_hardware_or_backup_claim": false
+  },
+  "ios_live": {
+    "recovery_email_received": "PASS operator reported",
+    "warm_recovery_callback": "PASS screenshot observed",
+    "password_update_returned_to_sign_in": "PASS operator reported; provider 200 update and 204 logout observed",
+    "fresh_password_sign_in_and_money_plan": "PASS agent observed; provider 200 login observed",
+    "sign_out_and_signed_out_restart": "PASS agent observed",
+    "second_account_switch": "PASS for observed transition, distinct money plan and empty income list; account identity operator reported",
+    "second_account_session_restart": "PASS agent observed",
+    "unsaved_draft_discarded_on_process_restart": "PASS agent observed, no save performed",
+    "scope": "deployed simulator debug app; these earlier observations are not claimed as a rebuild of this source revision"
+  },
+  "provider_settings": {
+    "email_enabled": true,
+    "signup_enabled": true,
+    "mailer_autoconfirm": false,
+    "read_only": true
+  },
+  "email_follow_up": {
+    "gmail_recovery_received": true,
+    "icloud_recovery_received": false,
+    "icloud_recovery_requests": "200 accepted in auth logs; corresponding sender Sent messages; no bounce found at observation time",
+    "root_cause": "UNCONFIRMED",
+    "dns_checks": {
+      "SPF_at_domain": "no TXT answer",
+      "DMARC": "NXDOMAIN",
+      "DKIM_default_google_selector": "NXDOMAIN; other selectors not excluded"
+    },
+    "domain_changes_applied": false
+  },
+  "local_log_sha256": {
+    "backend-tests-2026-11-14.log": "b81f04065459a77a785afa98857623039416ff4e160ffda824c088aab95b1502",
+    "mobile-tests-final-2026-11-14.log": "cb470a53edc84fd4c836e2e6d013d28254de4ccfb2b0a18fed27b9d3c027527c",
+    "helpers-2026-11-14.log": "c8f648ba6225d83ab8915ce2d17b66db3b0c9da349b7d7b461c520e9540b1629",
+    "analyze-final-2026-11-14.log": "bf13c0676908970ea8094c52ab24e9273e64e3dc384bec7301719d98d69e0618",
+    "android-storage-seed-preserved-2026-11-14.log": "ed203a104cc184d4ae49719defe649eb9f860a35d4277e45e06716fa9d842401",
+    "android-storage-verify-preserved-2026-11-14.log": "79e98437059e1338f441fad48f08071d61b4643f85574a2d6e1c46e828cda578",
+    "ios-debug-build-2026-11-14.log": "e61378bf148d3d2d6274629078d2c6c5191e596d3fae3d4f4a785290f33f03cc"
+  },
+  "remaining": [
+    "real-provider/device expiry and revoked-refresh financial-write check",
+    "cold recovery callback and restart while recovering",
+    "real expired/reused recovery-link rejection",
+    "independently observed signup confirmation callback",
+    "real-provider Android lifecycle",
+    "physical-device, backup and release-signing validation under BG-13",
+    "current PR head CI and human review"
+  ],
+  "status": "IN_PROGRESS",
+  "ios_simulator_build": {
+    "source_revision": "48a0f123069820f1d752e7528a7c5090c35a3563",
+    "result": "PASS",
+    "xcode_build_seconds": 37.0,
+    "installed_in_place": "PASS",
+    "bundle_id": "com.techcoeur.budgeeApp",
+    "distribution_signing": "simulator/debug only",
+    "new_install_ui_verification": "PENDING; browser/computer-control timeouts"
+  }
+}

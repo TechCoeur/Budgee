@@ -32,13 +32,13 @@ The Flutter SDK's `integration_test` package and its dependencies are added to t
 cd mobile/budgee_app
 flutter pub get --enforce-lockfile
 # Use the same unique RUN_ID and device for these two separate processes.
-flutter test integration_test/secure_auth_storage_test.dart -d DEVICE_ID --no-pub \
+flutter test integration_test/secure_auth_storage_test.dart -d DEVICE_ID --no-pub --no-uninstall \
   --dart-define=STORAGE_RUN_ID=UNIQUE_RUN_ID --dart-define=STORAGE_PHASE=seed
-flutter test integration_test/secure_auth_storage_test.dart -d DEVICE_ID --no-pub \
+flutter test integration_test/secure_auth_storage_test.dart -d DEVICE_ID --no-pub --no-uninstall \
   --dart-define=STORAGE_RUN_ID=UNIQUE_RUN_ID --dart-define=STORAGE_PHASE=verify
 ```
 
-Only the unique test namespace is cleaned. If seed succeeds and verify is interrupted, rerun verify with the same RUN_ID to clean those sentinels. Existing user keys are never deleted by this test.
+Preserve the installation between phases: Android removes app data and Keystore keys on uninstall. `--no-uninstall` is essential for this process-restart check. Only the unique test namespace is cleaned. If seed succeeds and verify is interrupted, rerun verify with the same RUN_ID to clean those sentinels. Existing user keys are never deleted by this test. The integration-test driver also permits attaching to a directly built/running test target when host VM-service discovery fails; install updates in place rather than uninstalling the seed app.
 
 On November 6, 2026, both native test launches passed on a fresh iPhone 16 simulator with iOS 26.5 / build 23F73. The seed process wrote synthetic values and exited successfully; the verify process read the same session/verifier/idempotency key after a separate build/install/launch, confirmed namespace isolation, deleted its sentinels and verified deletion. Both commands exited 0. Xcode compilation took 171.2 seconds (seed) and 75.5 seconds (verify). This verifies the real iOS Keychain plugin and process persistence in the simulator; it is not an Android or physical-device/provider pass. Local logs are retained in ignored `artifacts/bg10/ios-storage-seed.log`, `ios-storage-verify.log` and `unit-widget-sdk-tests.log`. No Android emulator is installed on this host, so equivalent Keystore/device checks remain blocked.
 
@@ -61,3 +61,46 @@ References: [Supabase native deep linking](https://supabase.com/docs/guides/auth
 ## Live validation preparation follow-up
 
 While preparing the configured iOS simulator, the sign-in form was found to apply the 12-character new-password policy to existing passwords. Sign-in now requires a nonempty password and lets Supabase validate it; account creation and password recovery retain the 12-character minimum. Two widget regressions cover existing shorter passwords and the retained registration policy. Analyzer is clean and all 27 mobile tests pass. The prior native artifact/storage results above remain scoped to their recorded source revision; live email recovery and the remaining financial API/device checks are still pending.
+
+## November 14 live validation
+
+This section supersedes the outstanding status of checks actually completed below; the November 6 build and test records remain historical evidence.
+
+| Check | Result and evidence |
+|---|---|
+| Real recovery delivery and warm iOS callback | PASS. Operator received the recovery email through custom Google SMTP. Opening the link in simulator Safari displayed only the new-password form (operator screenshot observed). No reset URL or credential is retained here. |
+| Provider password update and fresh sign-in | PASS. Operator submitted the new password and reported return to sign-in. Supabase auth-service logs show password update 200, local logout 204, then password sign-in 200. Once the local backend was started, the agent observed the authenticated money plan. |
+| Signed-in process restart | PASS. Agent terminated and launched the iOS app; the second account's own money plan loaded without another sign-in. |
+| Sign-out and signed-out restart | PASS. Agent signed out from More, observed sign-in, terminated/relaunched the app, and observed sign-in again. Supabase logged local logout 204. |
+| Second real account on the same installation | PASS for the observed transition. The operator created another account; its money plan displayed different amounts from the first account, and its income list was empty. Account identity is operator-reported; provider user-detail inspection was unavailable when browser control timed out. This does not independently establish all record categories or secure token contents. |
+| Draft and navigation after process restart | PASS. Agent entered an unsaved income-name marker, terminated/relaunched the app, observed the home screen, an empty income list, and a new income form with empty fields. No financial save was performed. In-memory account-switch draft disposal is separately covered by the widget test. |
+| Confirmed-email configuration | PASS for configuration only. Read-only `/auth/v1/settings` reports email provider enabled, signup enabled and `mailer_autoconfirm=false`. Successful second-account authentication is observed, but the exact signup-email callback and confirmation action were not independently observed. |
+| Expired session financial writes | PASS in the isolated PostgreSQL/API regression. A signed expired JWT cannot pay or reserve an existing obligation: both return 401/no-store, and wallet, income events, debts, obligations, payments, audits and idempotency receipt counts match the snapshots before rejection. This is a local signing fixture, not a real-provider/device expiry pass. |
+
+The initial post-login connection error was caused by the local backend being stopped. After the operator ran `run-development-api.py --port 5081` and reported PASS, retry loaded the money plan. Database passwords, application passwords and Google app passwords are separate; none are stored in these validation artifacts.
+
+Code review found the opening-balance screen still calling the SDK's sign-out directly. It now uses the shared authentication controller, consistently applying the local cleanup and timeout used by the dashboard. A widget regression verifies that signing out from onboarding removes its unsaved opening-balance draft and that the next user receives an empty form.
+
+Final automated checks on source `48a0f12`: 100 backend tests against disposable PostgreSQL containers, 28 mobile tests, 14 Python helper tests, clean analyzer and formatter. Nine additional checks against the running development API reject absent, malformed and unsigned bearer tokens on wallet reads and financial writes with 401/no-store and redacted authentication headers. These do not substitute for a real signed provider token reaching its expiry.
+
+Android native secure-storage seed and verify now both pass on a Pixel 7 emulator (Android 15 / API 35, Google APIs arm64-v8a). The SDK emulator/image and task-specific AVD `Budgee_BG10_API35` were added for this check; existing SDK packages and devices were retained. Session, verifier and request-key sentinels persist across separate app launches and an in-place APK update, remain separate from another identity namespace, and are deleted and verified absent in the final phase. Only synthetic data was used. The emulator was shut down after verification.
+
+Initial Android attempts exposed runner issues: VM-service discovery failed, and the default post-test uninstall removed Android app keys before verification. The successful run directly built each test target, installed with `adb install -r`, launched separately and attached `integration_test/driver.dart` to the VM service. Both preserved-installation phases exited 0. The documented Flutter test procedure now includes `--no-uninstall`; Android uninstall persistence is not a supported expectation. This verifies the platform plugin in an emulator, not hardware-backed protection or OS restore behavior.
+
+Sanitized results and hashes of local test logs are recorded in [November 14 evidence](evidence/bg-10-validation-2026-11-14.json). Logs remain in ignored `artifacts/bg10/` and are not uploaded with credentials or reset links.
+
+The updated iOS simulator/debug app also builds successfully on `48a0f12` (37.0 seconds of Xcode compilation) and was installed in place and launched on the existing validation simulator. The earlier live checks above preceded this rebuilt artifact; a final UI check of this installation is pending because computer/browser control repeatedly timed out. This is not a store-signed release. The code/test follow-up is pushed to the existing PR; current-head CI has not yet been independently inspected.
+
+### iCloud delivery follow-up
+
+The original second test account did not receive its reset mail in iCloud. The account exists, and auth-service logs show its two recovery requests completed with HTTP 200 at 11:27 and 11:30 (Asia/Manila). Both reset messages appear in the configured sender's Sent folder. No bounce was found in a scoped sender-mailbox search. These facts establish request acceptance and sender submission, not delivery into the recipient inbox. An alternate account was used for the isolation check.
+
+Public DNS checks using the system resolver and Google Public DNS found no TXT/SPF record at the sender domain, no DMARC record, and no DKIM key at the conventional `google._domainkey` selector. An alternative DKIM selector was not excluded. Missing mail authentication is a delivery concern, not a proven iCloud root cause. No DNS or mail policy was changed. See [mail authentication follow-up](bg-10-mail-delivery.md) for the concrete setup and verification steps.
+
+### Criteria still required for closure
+
+- Real-provider/device expired and revoked refresh handling, including an attempted financial write with unchanged financial facts.
+- Cold-start recovery callback, process restart while recovery is active, and expired/reused reset-link rejection on real provider/native flows.
+- Independently observed signup confirmation callback.
+- Real-provider account switching and lifecycle on Android; emulator storage checks do not establish physical-device protections, backup behavior, or release signing (BG-13).
+- Review of the implementation and evidence before release. BG-10 remains In Progress while these critical live/device criteria are unresolved.

@@ -23,7 +23,7 @@ The prototype uses sample USD amounts and a monthly residual balance, whereas th
 | BR-021–024 | Due-date forecast and basic shortage explanation | Funding context for each obligation and interactive adjustments |
 | BR-029–033 | Protected savings and conservative additional savings guidance (BR-031) | Goal CRUD, contributions, progress, suspension and allocation editing |
 | BR-034–043 | Deferred extension points | FCM reminders, weekly reports, safe motivational achievements |
-| Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | [BG-10](bg-10-validation.md) implements PKCE password recovery, session rejection and account-switch isolation; real email/native lifecycle validation, export/deletion, retention and release review remain. Scoped real-provider API checks passed in BG-9/BG-11 |
+| Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | [BG-10](bg-10-validation.md) implements PKCE recovery, session rejection and account isolation. Live iOS email recovery/sign-in, sign-out/restart, a second account and unsaved-draft restart passed; Android emulator secure-storage persistence/isolation passed. Real provider expiry/revocation and remaining native link/device criteria, export/deletion, retention and release review remain. Scoped real-provider API checks passed in BG-9/BG-11 |
 
 ## Foundation validation ticket
 
