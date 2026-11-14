@@ -120,12 +120,24 @@ Public DNS checks using the system resolver and Google Public DNS found no TXT/S
 
 The real-provider expiry helper passed: both expired financial requests returned 401/no-store, revoked refresh was rejected, fresh sign-in succeeded, and financial snapshots were unchanged. On iOS, foregrounding the revoked session returned to sign-in and discarded the unsaved expense draft before submission. The access-token and email-link lifetimes were both restored to 3600 seconds and verified in the dashboard.
 
-- Android real-provider expired/revoked-session UI and genuinely expired unused email-link rejection have not been independently repeated. The corresponding iOS/provider API and shared automated checks passed.
+- BG-10 native/provider acceptance checks have passing evidence; human review remains before release.
 - Physical-device protections, backup behavior and release signing remain under BG-13.
-- Review of the implementation and evidence before release. BG-10 remains In Progress while these critical live/device criteria are unresolved.
+- Review of the implementation and evidence before release. BG-10 remains In Progress awaiting human review; BG-13 retains physical-device and release validation.
 
 The latest push CI exposed a disposable PostgreSQL initialization race: socket readiness briefly succeeded on the temporary initialization server before its shutdown. The container smoke script now waits for TCP readiness and uses TCP for bootstrap/migrations. A fresh local container build and the complete smoke/migration check passed after this change; CI on `371e90c` subsequently passed all four backend/mobile push and pull-request checks; Supabase Preview was skipped.
 
 ### Android real-provider lifecycle follow-up
 
 The operator confirmed successful sign-in and the money plan on Android. After an agent-controlled force-stop/relaunch, the operator confirmed session persistence without another sign-in. The operator then signed out and confirmed the sign-in screen. After another agent-controlled force-stop/relaunch, the operator confirmed the app remained signed out. A fresh email link opened recovery from the closed app. In a separately controlled check, the operator opened a fresh link once, then the agent force-stopped/relaunched only the app; the operator confirmed “Choose a new password” remained visible without reopening the link. A screenshot of an already-opened link shows safe rejection at sign-in. The operator then completed the password update and confirmed sign-in with the new password reached the money plan. The operator also confirmed switching to the original disposable account displayed its own money plan and an empty new-expense name after an unsaved draft; no expense was saved. These UI results are operator observations; Android is not available in the computer-use app inventory.
+
+### Native acceptance evidence summary
+
+| Scenario | iOS simulator | Android emulator | Server / automated evidence |
+| --- | --- | --- | --- |
+| Recover an account | Warm/cold recovery, restart during recovery, operator password update and fresh sign-in passed | Operator-confirmed cold recovery, restart persistence, password update and fresh sign-in passed | Locked SDK/provider-response tests and widget validation pass |
+| Switch accounts safely | Distinct account data and draft/navigation cleanup observed | Operator confirmed own money plan and empty new-expense name after account switch | Identity epoch, delayed-response and request-key isolation checks pass |
+| Expired session cannot write | Revoked expiry returned to sign-in and removed unsaved draft before submission | Operator confirmed sign-in and discarded unsaved draft after genuine revoked-session expiry | Real expired provider probes return 401/no-store with identical financial snapshots; isolated existing-obligation DB regression also preserves audit/receipt facts |
+
+UI expiry prevention and server write rejection are separate observations: the native iOS app cleared access before submission, while the helper and isolated API regression exercised rejected writes. No financial change was saved in the native checks.
+
+The final Android expiry follow-up passed. The operator signed in under the approved temporary 300-second JWT lifetime, entered an unsaved expense draft and backgrounded the app. The helper revoked that identity’s sessions, waited for genuine expiry plus API tolerance, received 401/no-store on both financial probes, rejected refresh, and verified fresh sign-in with identical financial snapshots. The agent foregrounded the existing Android task; the operator confirmed sign-in appeared and the draft was gone. No native financial write was submitted. The JWT lifetime was restored to 3600 and verified after reload before the wait completed; email expiry stayed at 3600. Opening the earlier genuinely expired email link on Android also produced the safe recovery error while signed out.
