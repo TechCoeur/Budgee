@@ -1,32 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api_client.dart';
+import 'authentication.dart';
 import 'config.dart';
 import 'request_keys.dart';
 
-final supabaseProvider = Provider<SupabaseClient>(
-  (ref) => Supabase.instance.client,
-);
-final sessionProvider = StreamProvider<Session?>((ref) async* {
-  final auth = ref.watch(supabaseProvider).auth;
-  yield auth.currentSession;
-  yield* auth.onAuthStateChange.map((state) => state.session);
-});
+export 'authentication.dart' show supabaseProvider, authenticationProvider;
+
 final apiProvider = Provider.autoDispose<ApiClient>((ref) {
-  ref.watch(sessionProvider.select((session) => session.value?.user.id));
-  final auth = ref.read(supabaseProvider).auth;
+  final epoch = ref.watch(authenticationProvider.select((s) => s.epoch));
+  final snapshot = ref.read(authenticationProvider);
+  final auth = ref.read(authenticationProvider.notifier);
   final client = ApiClient(
     AppConfig.apiUrl,
-    () async {
-      var session = auth.currentSession;
-      if (session?.isExpired ?? false) {
-        session = (await auth.refreshSession()).session;
-      }
-      return session?.accessToken;
-    },
+    () => auth.token(epoch),
+    isCurrent: () => auth.isCurrent(epoch),
+    onUnauthorized: () => auth.reject(epoch),
     requestKeys: SecureRequestKeys(
-      '${Uri.parse(AppConfig.supabaseUrl).host}.${auth.currentSession?.user.id}',
+      '${Uri.parse(AppConfig.supabaseUrl).host}.${snapshot.session?.user.id}',
     ),
   );
   ref.onDispose(client.close);

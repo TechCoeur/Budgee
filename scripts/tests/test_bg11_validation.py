@@ -37,7 +37,14 @@ class LiveValidationTests(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 received.append((self.path, self.headers['Authorization'], json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
-                self.send_response(200); self.end_headers(); self.wfile.write(b'{"ok":true}')
+                response = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                # A complete HTTP frame avoids relying on a TLS socket EOF;
+                # stricter curl/OpenSSL builds reject an unclean TLS close.
+                self.send_header('Content-Length', str(len(response)))
+                self.end_headers()
+                self.wfile.write(response)
 
             def log_message(self, *args):
                 pass
@@ -51,10 +58,22 @@ class LiveValidationTests(unittest.TestCase):
             server.socket = context.wrap_socket(server.socket, server_side=True)
             worker = threading.Thread(target=server.serve_forever, daemon=True); worker.start()
             origin = f'https://localhost:{server.server_port}'
+            real_run = subprocess.run
+
+            def local_fixture_run(args, **kwargs):
+                if args[0] == 'curl':
+                    # This fixture listens on IPv4. Avoid runner-specific IPv6
+                    # localhost resolution while preserving hostname/TLS checks.
+                    args = [*args, '--resolve', f'localhost:{server.server_port}:127.0.0.1']
+                result = real_run(args, **kwargs)
+                if args[0] == 'curl' and result.returncode not in (0, 51, 58, 60, 77, 83, 90, 91):
+                    self.fail(f'Local HTTPS fixture transport failed with curl exit {result.returncode}')
+                return result
+
             try:
                 with patch.dict(os.environ, {'CURL_CA_BUNDLE': str(cert), 'SSL_CERT_FILE': str(Path(folder)/'missing-python-ca.pem')}), patch.object(bg11, 'AUTH', origin), \
                      patch.object(bg11.HTTP, 'open', side_effect=AssertionError('Python TLS must not be used')), \
-                     patch.object(bg11.subprocess, 'run', wraps=subprocess.run) as run:
+                     patch.object(bg11.subprocess, 'run', side_effect=local_fixture_run) as run:
                     self.assertEqual(bg11.request(origin + '/token', {'Authorization': 'Bearer PRIVATE_TOKEN'}, private, 'POST'), (200, {'ok': True}, {}))
                     self.assertEqual(received, [('/token', 'Bearer PRIVATE_TOKEN', private)])
                     args = run.call_args.args[0]

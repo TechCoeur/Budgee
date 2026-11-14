@@ -24,7 +24,7 @@ if [[ "$scope" != backend ]]; then
   command -v flutter >/dev/null || { echo 'Install Flutter 3.47.7 and add its bin directory to PATH.' >&2; exit 1; }
   cd mobile/budgee_app
   flutter pub get --enforce-lockfile
-  dart format --output=none --set-exit-if-changed lib test
+  dart format --output=none --set-exit-if-changed lib test integration_test
   flutter analyze --no-pub
   flutter test --no-pub --reporter expanded
 fi

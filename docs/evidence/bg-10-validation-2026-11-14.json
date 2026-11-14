@@ -1,0 +1,229 @@
+{
+  "date": "2026-11-14",
+  "timezone": "Asia/Manila",
+  "ticket": "BG-10",
+  "source_revision": "48a0f123069820f1d752e7528a7c5090c35a3563",
+  "backend_tests": {
+    "result": "PASS",
+    "count": 100,
+    "database": "disposable PostgreSQL 17 containers",
+    "new_case": "expired JWT rejects pay/reservation with unchanged cash, obligations, payments, audit and idempotency receipt counts"
+  },
+  "mobile_tests": {
+    "result": "PASS",
+    "count": 30,
+    "source_revision": "44aa919830e9f90b0d8a8460b7c951e045c88040"
+  },
+  "helper_tests": {
+    "result": "PASS",
+    "count": 17,
+    "source_revision": "cc369c0d36f6368e2dd9e8839c4e5b14387300db"
+  },
+  "analyzer": "PASS",
+  "formatter": "PASS",
+  "running_development_api_auth_rejections": {
+    "result": "PASS",
+    "count": 9,
+    "cases": [
+      "missing bearer",
+      "malformed JWT",
+      "unsigned JWT"
+    ],
+    "routes": [
+      "GET /api/v1/me",
+      "POST /api/v1/expenses",
+      "POST /api/v1/obligations/id/pay"
+    ],
+    "expected_status": 401,
+    "no_store": true,
+    "safe_auth_headers": true
+  },
+  "android_native_storage": {
+    "result": "PASS",
+    "runtime": "Android 15 / API 35 Google APIs arm64-v8a",
+    "device": "Pixel 7 emulator, Budgee_BG10_API35",
+    "seed": "PASS",
+    "verify_separate_app_launch": "PASS",
+    "namespace_isolation": "PASS",
+    "cleanup": "PASS",
+    "synthetic_only": true,
+    "run_id": "bg10-20261114-android-preserved",
+    "installation_preserved_between_phases": true,
+    "runner": "direct test target APK, adb install -r, integration_test driver attached to VM service",
+    "initial_attempts": "Flutter test VM-service discovery failed; initial default uninstall erased Android keys. Final run preserves installation and passes both phases.",
+    "physical_hardware_or_backup_claim": false
+  },
+  "ios_live": {
+    "recovery_email_received": "PASS operator reported",
+    "warm_recovery_callback": "PASS screenshot observed",
+    "password_update_returned_to_sign_in": "PASS operator reported; provider 200 update and 204 logout observed",
+    "fresh_password_sign_in_and_money_plan": "PASS agent observed; provider 200 login observed",
+    "sign_out_and_signed_out_restart": "PASS agent observed",
+    "second_account_switch": "PASS for observed transition, distinct money plan and empty income list; account identity operator reported",
+    "second_account_session_restart": "PASS agent observed",
+    "unsaved_draft_discarded_on_process_restart": "PASS agent observed, no save performed",
+    "scope": "deployed simulator debug app; these earlier observations are not claimed as a rebuild of this source revision",
+    "cold_recovery_callback": "PASS; app explicitly terminated before operator opened link; agent observed recovery screen",
+    "restart_while_recovering": "PASS; agent terminated/relaunched and observed recovery gate",
+    "signup_email_confirmation": "PASS operator reported using signup email; provider confirmation timestamp independently observed",
+    "revoked_expired_session_and_draft": "PASS agent observed sign-in and no draft after backgrounding past revoked session expiry; client prevented submission"
+  },
+  "provider_settings": {
+    "email_enabled": true,
+    "signup_enabled": true,
+    "mailer_autoconfirm": false,
+    "read_only": true
+  },
+  "email_follow_up": {
+    "gmail_recovery_received": true,
+    "icloud_recovery_received": false,
+    "icloud_recovery_requests": "200 accepted in auth logs; corresponding sender Sent messages; no bounce found at observation time",
+    "root_cause": "UNCONFIRMED",
+    "dns_checks": {
+      "SPF_at_domain": "no TXT answer",
+      "DMARC": "NXDOMAIN",
+      "DKIM_default_google_selector": "NXDOMAIN; other selectors not excluded"
+    },
+    "domain_changes_applied": false
+  },
+  "local_log_sha256": {
+    "backend-tests-2026-11-14.log": "b81f04065459a77a785afa98857623039416ff4e160ffda824c088aab95b1502",
+    "mobile-tests-final-2026-11-14.log": "cb470a53edc84fd4c836e2e6d013d28254de4ccfb2b0a18fed27b9d3c027527c",
+    "helpers-2026-11-14.log": "c8f648ba6225d83ab8915ce2d17b66db3b0c9da349b7d7b461c520e9540b1629",
+    "analyze-final-2026-11-14.log": "bf13c0676908970ea8094c52ab24e9273e64e3dc384bec7301719d98d69e0618",
+    "android-storage-seed-preserved-2026-11-14.log": "ed203a104cc184d4ae49719defe649eb9f860a35d4277e45e06716fa9d842401",
+    "android-storage-verify-preserved-2026-11-14.log": "79e98437059e1338f441fad48f08071d61b4643f85574a2d6e1c46e828cda578",
+    "ios-debug-build-2026-11-14.log": "e61378bf148d3d2d6274629078d2c6c5191e596d3fae3d4f4a785290f33f03cc",
+    "mobile-tests-supabase-errors-2026-11-14.log": "9005b6f60f7f817dd2aa5f81ce932ea2d3e5e7705f3f95ead897b56433646a57",
+    "helpers-expiry-final-2026-11-14.log": "308ef94a53d62cd9076a591630c769bd3acae36a170eecc4e38f5796ada58b08",
+    "analyze-supabase-errors-2026-11-14.log": "97379237858c5bbb354953c66df1dde7adf1f0344c908b36a8b334975e0abe0f",
+    "ios-final-build-2026-11-14.log": "f42a0a66148834935937e9728f0f19682843a80070437c1825001e3c82938e15",
+    "android-final-build-2026-11-14.log": "6cf361db663aa5de8aea6e20742f6c56b59d1768f269925b9e7ed91c60d482e7"
+  },
+  "remaining": [
+    "human review of BG-10 implementation and environment actions before release",
+    "physical-device, backup and release-signing validation under BG-13"
+  ],
+  "status": "VALIDATION_PASSED_AWAITING_REVIEW",
+  "ios_simulator_build": {
+    "source_revision": "48a0f123069820f1d752e7528a7c5090c35a3563",
+    "result": "PASS",
+    "xcode_build_seconds": 37.0,
+    "installed_in_place": "PASS",
+    "bundle_id": "com.techcoeur.budgeeApp",
+    "distribution_signing": "simulator/debug only",
+    "new_install_ui_verification": "PASS; agent observed restored second-account money plan after in-place installation"
+  },
+  "ci": {
+    "revision": "2f92ce589b59f37c723bc655e3959f1d09e3251a",
+    "pull_request_run": "https://github.com/TechCoeur/Budgee/actions/runs/43553784878",
+    "result": "PASS",
+    "scope": [
+      "backend tests",
+      "helper tests",
+      "migration checks",
+      "container build/smoke",
+      "mobile validation"
+    ],
+    "supabase_preview": "SKIPPED; not a release preview pass"
+  },
+  "cold_recovery_follow_up": "PASS",
+  "real_session_expiry": {
+    "ticket": "BG-10",
+    "result": "PASS",
+    "api_origin": "http://127.0.0.1:5081",
+    "source_revision": "cc369c0d36f6368e2dd9e8839c4e5b14387300db",
+    "initial_real_sign_in_and_refresh": "PASS",
+    "expires_utc_epoch": 1794640195,
+    "financial_snapshot_sha256": "f108203cc1934bf48f8cc533c5a2c9a938349238c3637c47b21e3442a0c65863",
+    "session_revocation_accepted": "PASS",
+    "expired_financial_write_statuses": [
+      401,
+      401
+    ],
+    "real_revoked_refresh_rejected": "PASS",
+    "fresh_sign_in": "PASS",
+    "financial_facts_unchanged": "PASS",
+    "scope": "real provider API expiry/revocation; app UI behavior is recorded separately; audit/receipt counts covered by isolated DB regression"
+  },
+  "provider_error_compatibility": {
+    "result": "PASS",
+    "formats": [
+      "error fragment plus sb marker",
+      "PKCE repeated query/fragment error fields"
+    ],
+    "tokens_rejected": true,
+    "marker_only_rejected": true,
+    "real_provider_safari_probe": "PASS with synthetic invalid OTP; form marker cleared and safe error observed",
+    "diagnostic_logging_removed": true,
+    "postfix_real_email_recheck": "PASS: genuinely expired unused email link reopened in simulator Safari; native safe error visible; remained signed out"
+  },
+  "temporary_policy_test": {
+    "approved": true,
+    "email_original": 3600,
+    "email_test_value": 60,
+    "email_restored_verified": 3600,
+    "jwt_original": 3600,
+    "jwt_test_value": 300,
+    "jwt_restored_verified": 3600,
+    "all_original_values_restored": true
+  },
+  "container_readiness_fix": {
+    "result": "PASS locally",
+    "reason": "TCP readiness avoids the temporary socket-only PostgreSQL initialization server",
+    "log_sha256": "5581767c78c917f383e6fe16111fd7bc67dac54914d689f9e2e5638a864bbd43",
+    "latest_ci": "PASS on 371e90c"
+  },
+  "android_live": {
+    "sign_in": "PASS; operator observed money plan",
+    "session_restart": "PASS; agent force-stopped/relaunched; operator confirmed money plan without sign-in",
+    "sign_out": "PASS; operator confirmed sign-in screen",
+    "signed_out_restart": "PASS; agent force-stopped/relaunched; operator confirmed still at sign-in",
+    "observation_scope": "operator UI confirmation; agent-controlled process lifecycle; Android UI unavailable to computer-use inventory",
+    "cold_recovery": "PASS; app force-stopped before operator opened newest email link in Android Chrome; operator confirmed recovery screen",
+    "recovery_restart": "PASS; fresh recovery link opened once; agent force-stopped/relaunched app; operator confirmed Choose a new password without reopening link",
+    "reopened_link": "PASS for safe rejection UI in supplied screenshot; password-update completion and restart state not established",
+    "password_update_and_fresh_sign_in": "PASS; operator updated password in app after recovery restart and confirmed new-password sign-in reached money plan",
+    "account_switch": "PASS; operator confirmed original disposable account money plan and empty new-expense name after unsaved draft/sign-out/account switch; no expense saved",
+    "expired_email_link": "PASS operator reported safe recovery error after opening earlier genuinely expired test email in Android Chrome while signed out",
+    "revoked_expired_session_and_draft": "PASS; operator backgrounded unsaved draft before helper global revocation, agent foregrounded existing task after genuine expiry; operator confirmed sign-in and draft gone"
+  },
+  "latest_ci": {
+    "revision": "371e90c9016795efd0ba575854493eb0feabbaca",
+    "result": "PASS",
+    "successful_checks": 4,
+    "skipped_checks": [
+      "Supabase Preview"
+    ],
+    "pull_request_run": "https://github.com/TechCoeur/Budgee/actions/runs/43570562994",
+    "push_run": "https://github.com/TechCoeur/Budgee/actions/runs/43570558726",
+    "verification": "Agent observed GitHub PR All checks have passed; 1 skipped, 4 successful checks"
+  },
+  "android_expiry_follow_up": {
+    "status": "PASS",
+    "jwt_original": 3600,
+    "jwt_temporary": 300,
+    "restore_required": false,
+    "email_expiry_unchanged": 3600,
+    "jwt_restored_verified": 3600,
+    "restored_before_wait_complete": true,
+    "real_provider_report": {
+      "ticket": "BG-10",
+      "result": "PASS",
+      "api_origin": "http://127.0.0.1:5081",
+      "source_revision": "b60240c8d34d7981a7ec7c5e9347a4a4a636be7c",
+      "initial_real_sign_in_and_refresh": "PASS",
+      "expires_utc_epoch": 1794642645,
+      "financial_snapshot_sha256": "f108203cc1934bf48f8cc533c5a2c9a938349238c3637c47b21e3442a0c65863",
+      "session_revocation_accepted": "PASS",
+      "expired_financial_write_statuses": [
+        401,
+        401
+      ],
+      "real_revoked_refresh_rejected": "PASS",
+      "fresh_sign_in": "PASS",
+      "financial_facts_unchanged": "PASS",
+      "scope": "real provider API expiry/revocation; app UI behavior is recorded separately; audit/receipt counts covered by isolated DB regression"
+    }
+  }
+}

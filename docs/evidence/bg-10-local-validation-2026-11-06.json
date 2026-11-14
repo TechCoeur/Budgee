@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-06",
+  "timezone": "Asia/Manila",
+  "ticket": "BG-10",
+  "source_revision": "4fb79e6a0acad09d43a7ce32594c3c8db1d95574",
+  "flutter": "3.47.7",
+  "mobile_tests": {
+    "result": "PASS",
+    "count": 25
+  },
+  "helper_tests": {
+    "result": "PASS",
+    "count": 14
+  },
+  "ios_native_storage": {
+    "seed": "PASS",
+    "verify_after_separate_launch": "PASS",
+    "runtime": "iOS 26.5 / 23F73",
+    "device": "iPhone 16 simulator",
+    "synthetic_data_only": true
+  },
+  "android_debug_apk": {
+    "result": "PASS",
+    "bytes": 168221551,
+    "sha256": "aa167c2cf4d4e27ae804c4a982bd1b96935e11b7965c1060d8407386e29233eb",
+    "zip_integrity": "PASS",
+    "signature": "PASS",
+    "native_callback": "PASS",
+    "distribution_signing": "debug only"
+  },
+  "ios_simulator_debug_app": {
+    "result": "PASS",
+    "bundle_id": "com.techcoeur.budgeeApp",
+    "native_callback": "PASS",
+    "distribution_signing": "simulator only"
+  },
+  "remaining": [
+    "real provider email confirmation and recovery including expiry/reuse",
+    "real provider/device refresh and revocation with unchanged financial facts",
+    "Android Keystore and full native lifecycle",
+    "physical device/release validation under BG-13"
+  ],
+  "mobile_source_revision": "39627ff99927f45e5bc31b304a34d96bf03d25b5",
+  "source_note": "The helper-test-only follow-up does not change the mobile source used for builds and native storage checks."
+}

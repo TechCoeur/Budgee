@@ -84,7 +84,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         title: const Text('Sign out'),
         leading: const Icon(Icons.logout),
         onTap: () async {
-          await ref.read(supabaseProvider).auth.signOut();
+          await ref.read(authenticationProvider.notifier).signOut();
         },
       ),
       Padding(

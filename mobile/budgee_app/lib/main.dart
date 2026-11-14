@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config.dart';
+import 'core/authentication.dart';
 import 'core/secure_session_storage.dart';
 
 Future<void> main() async {
@@ -14,11 +15,16 @@ Future<void> main() async {
       await Supabase.initialize(
         url: AppConfig.supabaseUrl,
         publishableKey: AppConfig.publishableKey,
+        debug: false,
         authOptions: FlutterAuthClientOptions(
           localStorage: SecureSessionStorage(
             Uri.parse(AppConfig.supabaseUrl).host,
           ),
-          detectSessionInUri: false,
+          authFlowType: AuthFlowType.pkce,
+          pkceAsyncStorage: SecurePkceStorage(
+            Uri.parse(AppConfig.supabaseUrl).host,
+          ),
+          detectSessionInUriPredicate: isAuthCallback,
         ),
       );
     } catch (_) {
