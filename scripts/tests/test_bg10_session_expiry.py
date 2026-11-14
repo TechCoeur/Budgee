@@ -10,6 +10,17 @@ SPEC.loader.exec_module(expiry)
 
 
 class ExpiryProbeTests(unittest.TestCase):
+    def test_revocation_uses_only_the_authenticated_test_identity(self):
+        with patch.object(expiry.transport, "request", return_value=(204, None, {})) as request:
+            expiry.revoke_test_sessions({"token": "SYNTHETIC_TEST_SESSION"}, "publishable-test")
+            args = request.call_args.args
+            self.assertEqual(expiry.transport.AUTH + "/auth/v1/logout?scope=global", args[0])
+            self.assertEqual("Bearer SYNTHETIC_TEST_SESSION", args[1]["Authorization"])
+            self.assertNotIn("SYNTHETIC_TEST_SESSION", args[0])
+        with patch.object(expiry.transport, "request", return_value=(401, None, {})):
+            with self.assertRaises(expiry.transport.CheckFailed):
+                expiry.revoke_test_sessions({"token": "SYNTHETIC_TEST_SESSION"}, "publishable-test")
+
     def test_unexpired_token_never_sends_a_financial_request(self):
         with patch.object(expiry, "api") as api:
             with self.assertRaises(expiry.transport.CheckFailed):

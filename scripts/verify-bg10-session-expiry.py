@@ -60,6 +60,14 @@ def close_test_session(session, publishable):
                           {"apikey": publishable, "Authorization": "Bearer " + session["token"]}, None, "POST")
 
 
+def revoke_test_sessions(session, publishable):
+    # Supabase authorizes this with this user's own JWT. It affects only this
+    # disposable app identity, not dashboard accounts or other app users.
+    code, _, _ = transport.request(transport.AUTH + "/auth/v1/logout?scope=global",
+                                   {"apikey": publishable, "Authorization": "Bearer " + session["token"]}, None, "POST")
+    require(code == 204, "Supabase did not accept this test user's session revocation.")
+
+
 def main():
     require(sys.stdin.isatty(), "Run this in your own terminal; enter the app password only at its hidden prompt.")
     config = json.loads((ROOT / "mobile/budgee_app/config/local.json").read_text())
@@ -91,7 +99,12 @@ def main():
                        "financial_snapshot_sha256": hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest()})
         REPORT.parent.mkdir(exist_ok=True)
         REPORT.write_text(json.dumps(report, indent=2) + "\n")
-        print("READY: real sign-in, refresh and authenticated reads passed. Revoke this disposable user's sessions in Supabase now.", flush=True)
+        print("READY: real sign-in, refresh and authenticated reads passed.", flush=True)
+        print("Revoking sessions only for the disposable app identity entered above.", flush=True)
+        revoke_test_sessions(probe, publishable)
+        report["session_revocation_accepted"] = "PASS"
+        REPORT.write_text(json.dumps(report, indent=2) + "\n")
+        print("PASS: Supabase accepted this disposable user's session revocation. Leave this terminal running.", flush=True)
         while time.time() <= probe["expires"] + 31:
             remaining = probe["expires"] + 32 - time.time()
             print(f"Waiting for genuine token expiry plus clock tolerance: about {max(1, round(remaining))} seconds.", flush=True)
