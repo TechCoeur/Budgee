@@ -6,8 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
+  deployments: write
 concurrency:
   group: pwa-${{ github.ref }}
   cancel-in-progress: true
@@ -25,18 +24,27 @@ jobs:
           flutter-version: '3.47.7'
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+      - run: flutter build web --release
       - run: git diff --exit-code -- pubspec.lock
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
+          name: budgee-pwa-web
           path: mobile/budgee_app/build/web
-  deploy-preview:
-    if: github.event_name != 'pull_request'
+          if-no-files-found: error
+          retention-days: 7
+  deploy-cloudflare:
+    if: github.event_name != 'pull_request' && vars.CLOUDFLARE_PAGES_PROJECT != ''
     needs: build
     runs-on: ubuntu-24.04
     environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      name: cloudflare-pages
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: budgee-pwa-web
+          path: build/web
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy build/web --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }}
