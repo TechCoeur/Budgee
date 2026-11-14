@@ -1,0 +1,59 @@
+name: PWA preview
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  deployments: write
+concurrency:
+  group: pwa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: mobile/budgee_app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.7'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Build configured Budgee web app
+        env:
+          API_BASE_URL: ${{ vars.BUDGEE_API_BASE_URL }}
+          SUPABASE_URL: ${{ vars.BUDGEE_SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.BUDGEE_SUPABASE_PUBLISHABLE_KEY }}
+        run: >-
+          flutter build web --release
+          --dart-define=API_BASE_URL="$API_BASE_URL"
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - run: git diff --exit-code -- pubspec.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: budgee-pwa-web
+          path: mobile/budgee_app/build/web
+          if-no-files-found: error
+          retention-days: 7
+  deploy-cloudflare:
+    if: github.event_name != 'pull_request' && vars.BUDGEE_PAGES_PROJECT != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: cloudflare-pages
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: budgee-pwa-web
+          path: build/web
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.BUDGEE_API_TOKEN }}
+          accountId: ${{ secrets.BUDGEE_ACCOUNT_ID }}
+          command: pages deploy build/web --project-name=${{ vars.BUDGEE_PAGES_PROJECT }}

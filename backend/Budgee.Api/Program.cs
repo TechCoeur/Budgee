@@ -109,13 +109,32 @@ app.Use(async (context, next) =>
 });
 app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
-app.MapGet("/health/ready", async (BudgeeDbContext db, CancellationToken ct) =>
+app.MapGet("/health/ready", async (BudgeeDbContext db, HttpContext context, CancellationToken ct) =>
 {
     try { await db.Set<Budgee.Domain.Identity.Wallet>().AnyAsync(ct); return Results.Ok(new { status = "ready" }); }
-    catch { return Results.StatusCode(503); }
+    catch (Exception e) when (e is not OperationCanceledException)
+    {
+        // Keep database messages and connection details out of logs; SQLSTATE is a safe diagnostic code.
+        var postgresError = FindPostgresException(e);
+        app.Logger.LogWarning(
+            "Readiness database check failed: {ExceptionType}, inner {InnerExceptionType}, PostgreSQL SQLSTATE {SqlState}, request {RequestId}",
+            e.GetType().Name,
+            e.InnerException?.GetType().Name ?? "none",
+            postgresError?.SqlState ?? "n/a",
+            context.TraceIdentifier);
+        return Results.StatusCode(503);
+    }
 }).AllowAnonymous();
 app.MapBudget();
 app.Run();
+
+static Npgsql.PostgresException? FindPostgresException(Exception exception)
+{
+    for (Exception? current = exception; current is not null; current = current.InnerException)
+        if (current is Npgsql.PostgresException postgresException) return postgresException;
+    return null;
+}
+
 public partial class Program { }
 
 public sealed class SupabaseSettings { public string Url { get; set; } = ""; }
