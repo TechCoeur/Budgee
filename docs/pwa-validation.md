@@ -5,7 +5,7 @@ The Flutter app now has web platform scaffolding and Budgee install metadata. A 
 The PWA preview workflow builds pull requests and saves the static bundle as a seven-day GitHub Actions artifact. When Cloudflare Pages is configured, non-PR branch pushes deploy that bundle through Wrangler; Cloudflare creates branch preview deployments, while `main` is the production branch. Create a Cloudflare Pages project using Direct Upload, then add these repository settings:
 
 * Actions secret `BUDGEE_API_TOKEN`, restricted to Cloudflare Pages Edit.
-* Actions secret `CLOUDFLARE_ACCOUNT_ID`.
+* Actions secret `BUDGEE_ACCOUNT_ID`.
 * Actions variable `CLOUDFLARE_PAGES_PROJECT`, matching the Pages project name.
 
 Until these are configured, builds remain successful and deployment is skipped. Cloudflare issues an HTTPS preview URL after deployment. Open it in Safari, sign in using a synthetic account and reachable HTTPS API, then use Share → Add to Home Screen. No Apple Developer membership is required for this Safari PWA path. Cloudflare recommends storing the API token as a secret and deploying prebuilt assets through Wrangler in CI: https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/.

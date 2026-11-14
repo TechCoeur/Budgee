@@ -46,5 +46,5 @@ jobs:
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.BUDGEE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          accountId: ${{ secrets.BUDGEE_ACCOUNT_ID }}
           command: pages deploy build/web --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT }}
