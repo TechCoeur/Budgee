@@ -89,7 +89,9 @@ Initial Android attempts exposed runner issues: VM-service discovery failed, and
 
 Sanitized results and hashes of local test logs are recorded in [November 14 evidence](evidence/bg-10-validation-2026-11-14.json). Logs remain in ignored `artifacts/bg10/` and are not uploaded with credentials or reset links.
 
-The updated iOS simulator/debug app also builds successfully on `48a0f12` (37.0 seconds of Xcode compilation) and was installed in place and launched on the existing validation simulator. The earlier live checks above preceded this rebuilt artifact; a final UI check of this installation is pending because computer/browser control repeatedly timed out. This is not a store-signed release. The code/test follow-up is pushed to the existing PR; current-head CI has not yet been independently inspected.
+The updated iOS simulator/debug app also builds successfully on `48a0f12` (37.0 seconds of Xcode compilation) and was installed in place and launched on the existing validation simulator. After reconnecting computer control, the agent observed the restored second-account money plan on this artifact. The earlier recovery checks above preceded this rebuilt artifact. This is not a store-signed release. Backend and mobile [pull-request CI](https://github.com/TechCoeur/Budgee/actions/runs/43553784878) pass on `2f92ce5`, including migration and container checks. The Supabase Preview check is skipped; no release-preview pass is claimed.
+
+For the cold-start recovery follow-up, the agent signed out the second account, requested one recovery message, observed the generic delivery notice, and explicitly terminated the app before asking the operator to open the newest link in simulator Safari. The callback and recovery-restart outcomes are pending; requesting a link alone is not a pass.
 
 ### iCloud delivery follow-up
 

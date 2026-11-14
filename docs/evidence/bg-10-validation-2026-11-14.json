@@ -96,7 +96,7 @@
     "independently observed signup confirmation callback",
     "real-provider Android lifecycle",
     "physical-device, backup and release-signing validation under BG-13",
-    "current PR head CI and human review"
+    "human review before release"
   ],
   "status": "IN_PROGRESS",
   "ios_simulator_build": {
@@ -106,6 +106,20 @@
     "installed_in_place": "PASS",
     "bundle_id": "com.techcoeur.budgeeApp",
     "distribution_signing": "simulator/debug only",
-    "new_install_ui_verification": "PENDING; browser/computer-control timeouts"
-  }
+    "new_install_ui_verification": "PASS; agent observed restored second-account money plan after in-place installation"
+  },
+  "ci": {
+    "revision": "2f92ce589b59f37c723bc655e3959f1d09e3251a",
+    "pull_request_run": "https://github.com/TechCoeur/Budgee/actions/runs/43553784878",
+    "result": "PASS",
+    "scope": [
+      "backend tests",
+      "helper tests",
+      "migration checks",
+      "container build/smoke",
+      "mobile validation"
+    ],
+    "supabase_preview": "SKIPPED; not a release preview pass"
+  },
+  "cold_recovery_follow_up": "One recovery requested for operator-selected second account; app explicitly terminated before asking operator to open the link; callback outcome pending"
 }
