@@ -35,6 +35,10 @@ builder.Services.AddOptions<DatabaseSettings>().BindConfiguration("ConnectionStr
         "Use budgee_api on a direct/session endpoint with SSL Mode=VerifyFull outside loopback; keep connection reset enabled and multiplexing disabled.")
     .ValidateOnStart();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddCors(options => options.AddPolicy("BudgeePwa", policy =>
+    policy.WithOrigins("https://budgee-1be.pages.dev")
+        .AllowAnyHeader()
+        .AllowAnyMethod()));
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<IConfiguration>((o, config) =>
 {
     var issuer = new Uri(config["Supabase:Url"]!).GetLeftPart(UriPartial.Authority) + "/auth/v1";
@@ -107,6 +111,7 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new { error = new { code = "SERVER_ERROR", message = "Something went wrong. Try again.", requestId = context.TraceIdentifier } });
     }
 });
+app.UseCors("BudgeePwa");
 app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapGet("/health/ready", async (BudgeeDbContext db, HttpContext context, CancellationToken ct) =>

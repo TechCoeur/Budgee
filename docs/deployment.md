@@ -62,7 +62,7 @@ Configure secret values in Render, without committing them:
 | `ASPNETCORE_ENVIRONMENT` | `Production` |
 | `ASPNETCORE_HTTP_PORTS` | `8080` |
 
-The Docker runtime runs as the built-in non-root .NET app user. Render terminates public HTTPS; the container listens on internal HTTP. No CORS exception is needed for native mobile clients. Keep the API behind Render's TLS ingress; do not expose internal HTTP elsewhere.
+The Docker runtime runs as the built-in non-root .NET app user. Render terminates public HTTPS; the container listens on internal HTTP. The API allows browser requests only from the production Cloudflare Pages origin `https://budgee-1be.pages.dev`; update the `BudgeePwa` CORS policy if the production origin changes. No CORS exception is needed for native mobile clients. Keep the API behind Render's TLS ingress; do not expose internal HTTP elsewhere.
 
 Apply reviewed migrations separately before starting the runtime. Keep migration-owner credentials out of Render runtime configuration. Do not give the application schema-changing privileges.
 
