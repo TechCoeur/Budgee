@@ -103,7 +103,7 @@
   "remaining": [
     "real-provider Android lifecycle",
     "physical-device, backup and release-signing validation under BG-13",
-    "latest CI verification and human review"
+    "human review"
   ],
   "status": "IN_PROGRESS",
   "ios_simulator_build": {
@@ -173,6 +173,28 @@
     "result": "PASS locally",
     "reason": "TCP readiness avoids the temporary socket-only PostgreSQL initialization server",
     "log_sha256": "5581767c78c917f383e6fe16111fd7bc67dac54914d689f9e2e5638a864bbd43",
-    "latest_ci": "pending new revision"
+    "latest_ci": "PASS on 371e90c"
+  },
+  "android_live": {
+    "sign_in": "PASS; operator observed money plan",
+    "session_restart": "PASS; agent force-stopped/relaunched; operator confirmed money plan without sign-in",
+    "sign_out": "PASS; operator confirmed sign-in screen",
+    "signed_out_restart": "PASS; agent force-stopped/relaunched; operator confirmed still at sign-in",
+    "observation_scope": "operator UI confirmation; agent-controlled process lifecycle; Android UI unavailable to computer-use inventory",
+    "cold_recovery": "PASS; app force-stopped before operator opened newest email link in Android Chrome; operator confirmed recovery screen",
+    "recovery_restart": "PASS; fresh recovery link opened once; agent force-stopped/relaunched app; operator confirmed Choose a new password without reopening link",
+    "reopened_link": "PASS for safe rejection UI in supplied screenshot; password-update completion and restart state not established",
+    "password_update_and_fresh_sign_in": "PENDING operator action"
+  },
+  "latest_ci": {
+    "revision": "371e90c9016795efd0ba575854493eb0feabbaca",
+    "result": "PASS",
+    "successful_checks": 4,
+    "skipped_checks": [
+      "Supabase Preview"
+    ],
+    "pull_request_run": "https://github.com/TechCoeur/Budgee/actions/runs/43570562994",
+    "push_run": "https://github.com/TechCoeur/Budgee/actions/runs/43570558726",
+    "verification": "Agent observed GitHub PR All checks have passed; 1 skipped, 4 successful checks"
   }
 }
