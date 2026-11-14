@@ -7,10 +7,13 @@ The PWA preview workflow builds pull requests and saves the static bundle as a s
 * Actions secret `BUDGEE_API_TOKEN`, restricted to Cloudflare Pages Edit.
 * Actions secret `BUDGEE_ACCOUNT_ID`.
 * Actions variable `BUDGEE_PAGES_PROJECT`, matching the Pages project name.
+* Actions variables `BUDGEE_API_BASE_URL` (public HTTPS Budgee API origin), `BUDGEE_SUPABASE_URL` (HTTPS Supabase project URL), and `BUDGEE_SUPABASE_PUBLISHABLE_KEY` (the `sb_publishable_...` client key).
 
 Until these are configured, builds remain successful and deployment is skipped. Cloudflare issues an HTTPS preview URL after deployment. Open it in Safari, sign in using a synthetic account and reachable HTTPS API, then use Share → Add to Home Screen. No Apple Developer membership is required for this Safari PWA path. Cloudflare recommends storing the API token as a secret and deploying prebuilt assets through Wrangler in CI: https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/.
 
 Financial actions require a network connection. Configure the deployed build with public API/Supabase settings only; never include service-role keys or database credentials in web assets. Browser storage has a different threat and persistence model from iOS Keychain, so do not represent browser session persistence as equivalent to native secure storage. Use a test account and avoid shared/public devices.
+
+The web workflow injects these three public settings as Dart compile-time defines. They are bundled into the public JavaScript; only the Supabase publishable key belongs here. Ensure the API's CORS policy allows the deployed `*.pages.dev` origin (and any approved custom domain), otherwise browser requests will be blocked even when app setup is complete.
 
 The current generated install icons remain Flutter template icons and should be replaced with approved Budgee artwork before public release. Browser sign-in, recovery deep links, session persistence, responsive phone layout, API CORS and storage quotas still need end-to-end testing. The CI build has no live account or production API configuration.
 
