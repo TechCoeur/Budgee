@@ -101,7 +101,7 @@
     "android-final-build-2026-11-14.log": "6cf361db663aa5de8aea6e20742f6c56b59d1768f269925b9e7ed91c60d482e7"
   },
   "remaining": [
-    "real-provider Android lifecycle",
+    "Android real-provider expired/revoked-session UI and genuinely expired unused email-link check not independently repeated; iOS/provider API and shared automated coverage passed",
     "physical-device, backup and release-signing validation under BG-13",
     "human review"
   ],
@@ -184,7 +184,8 @@
     "cold_recovery": "PASS; app force-stopped before operator opened newest email link in Android Chrome; operator confirmed recovery screen",
     "recovery_restart": "PASS; fresh recovery link opened once; agent force-stopped/relaunched app; operator confirmed Choose a new password without reopening link",
     "reopened_link": "PASS for safe rejection UI in supplied screenshot; password-update completion and restart state not established",
-    "password_update_and_fresh_sign_in": "PENDING operator action"
+    "password_update_and_fresh_sign_in": "PASS; operator updated password in app after recovery restart and confirmed new-password sign-in reached money plan",
+    "account_switch": "PASS; operator confirmed original disposable account money plan and empty new-expense name after unsaved draft/sign-out/account switch; no expense saved"
   },
   "latest_ci": {
     "revision": "371e90c9016795efd0ba575854493eb0feabbaca",
