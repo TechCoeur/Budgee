@@ -5,9 +5,12 @@ using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
 using Budgee.Domain.Planning;
 using Budgee.Domain.Shared;
+using System.Text.Json;
 namespace Budgee.Application.Planning;
 
 public sealed record CreateWallet(long AvailableMinor, long BufferMinor, long PlannedSavingsMinor);
+public sealed record UpdateWalletPreferences(long BufferMinor, long PlannedSavingsMinor, string? Currency = null, string? Timezone = null);
+public sealed record AdjustAvailableCash(long AvailableMinor, string Reason);
 public sealed record CreateIncome(string Name, long AmountMinor, DateOnly FirstOn, Frequency Frequency);
 public sealed record CreateExpense(string Name, long AmountMinor, DateOnly FirstOn, Frequency Frequency, bool Essential);
 public sealed record CreateDebt(string Name, long BalanceMinor, long MinimumMinor, int AnnualRateBps, DateOnly DueOn);
@@ -29,6 +32,44 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         Rules.Require(!(await store.List<Wallet>(ct: ct)).Any(), "PROFILE_EXISTS", "Your opening balance is already recorded.", 409);
         var wallet = new Wallet { UserId = user.Id, AvailableMinor = input.AvailableMinor, BufferMinor = input.BufferMinor, PlannedSavingsMinor = input.PlannedSavingsMinor };
         store.Add(wallet); Audit("WalletCreated", wallet.Id); return new(wallet.Id);
+    }
+    public async Task<MutationResult> UpdatePreferences(UpdateWalletPreferences input, CancellationToken ct)
+    {
+        var wallet = await Wallet(ct);
+        Rules.Money(input.BufferMinor); Rules.Money(input.PlannedSavingsMinor);
+        Rules.Require((input.Currency is null or "PHP") && (input.Timezone is null or "Asia/Manila"),
+            "UNSUPPORTED_PREFERENCES", "Budgee currently supports PHP and Asia/Manila. Existing amounts and dates are unchanged.");
+        var before = new { wallet.BufferMinor, wallet.PlannedSavingsMinor };
+        wallet.BufferMinor = input.BufferMinor;
+        wallet.PlannedSavingsMinor = input.PlannedSavingsMinor;
+        store.Add(new AuditEvent
+        {
+            UserId = user.Id, Action = "WalletPreferencesUpdated", EntityId = wallet.Id,
+            CreatedAt = clock.GetUtcNow(),
+            DataJson = JsonSerializer.Serialize(new
+            {
+                before,
+                after = new { wallet.BufferMinor, wallet.PlannedSavingsMinor }
+            })
+        });
+        return new(wallet.Id);
+    }
+    public async Task<MutationResult> AdjustAvailableCash(AdjustAvailableCash input, CancellationToken ct)
+    {
+        var wallet = await Wallet(ct);
+        Rules.Money(input.AvailableMinor);
+        var reason = input.Reason?.Trim() ?? "";
+        Rules.Require(reason.Length is >= 3 and <= 300, "INVALID_REASON", "Enter a reason of 3 to 300 characters.");
+        Rules.Require(input.AvailableMinor != wallet.AvailableMinor, "NO_CHANGE", "The new available cash must be different from the current amount.");
+        var previous = wallet.AvailableMinor;
+        wallet.AvailableMinor = input.AvailableMinor;
+        store.Add(new AuditEvent
+        {
+            UserId = user.Id, Action = "AvailableCashAdjusted", EntityId = wallet.Id,
+            CreatedAt = clock.GetUtcNow(), Reason = reason,
+            DataJson = JsonSerializer.Serialize(new { previousAvailableMinor = previous, newAvailableMinor = wallet.AvailableMinor })
+        });
+        return new(wallet.Id);
     }
     public async Task<MutationResult> CreateIncome(CreateIncome input, CancellationToken ct)
     {

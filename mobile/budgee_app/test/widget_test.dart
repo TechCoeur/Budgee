@@ -13,6 +13,7 @@ import 'package:budgee_app/core/providers.dart';
 import 'package:budgee_app/core/authentication.dart';
 import 'package:budgee_app/core/theme.dart';
 import 'package:budgee_app/features/dashboard/money_home.dart';
+import 'package:budgee_app/features/onboarding/wallet_settings_screen.dart';
 
 final plan = <String, dynamic>{
   'asOf': '2026-10-10',
@@ -64,6 +65,66 @@ void main() {
       expect(find.text('Could not connect. Retry your plan.'), findsNothing);
       expect(find.text('₱7,000.00'), findsOneWidget);
       expect(find.text('₱30,000.00'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets('first plan guide opens the Finance entry points', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          forecastProvider.overrideWith((_) async => plan),
+          recordsProvider.overrideWith((ref, path) async => []),
+        ],
+        child: MaterialApp(theme: budgeeTheme(), home: const MoneyHome()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Build your first money plan'), findsOneWidget);
+    await tester.ensureVisible(find.text('Add financial details'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add financial details'));
+    await tester.pumpAndSettle();
+    expect(find.text('Financial Data'), findsOneWidget);
+    expect(find.text('Income sources'), findsOneWidget);
+    expect(find.text('Debts & loans'), findsOneWidget);
+    expect(find.text('Expenses'), findsOneWidget);
+    await tester.tap(find.text('Income sources'));
+    await tester.pumpAndSettle();
+    expect(find.text('Income'), findsOneWidget);
+  });
+  testWidgets(
+    'wallet settings disclose supported locale and correction reason',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            walletProvider.overrideWith(
+              (_) async => {
+                'availableMinor': 10000,
+                'bufferMinor': 2000,
+                'plannedSavingsMinor': 1000,
+                'currency': 'PHP',
+                'timezone': 'Asia/Manila',
+              },
+            ),
+          ],
+          child: MaterialApp(
+            theme: budgeeTheme(),
+            home: const WalletSettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('currently supports PHP and Asia/Manila'),
+        findsOneWidget,
+      );
+      expect(find.text('Confirmed available cash: ₱100.00'), findsOneWidget);
+      expect(find.text('Reason for correction'), findsOneWidget);
+      expect(find.text('Save preferences'), findsOneWidget);
+      expect(find.text('Save cash correction'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -229,7 +290,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('₱123.00'), findsOneWidget);
-      await tester.tap(find.text('More'));
+      await tester.tap(find.text('Finance'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Income sources'));
       await tester.pumpAndSettle();

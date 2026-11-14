@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../payments/obligation_actions.dart';
 import '../records/records_screen.dart';
+import '../onboarding/wallet_settings_screen.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -20,7 +21,13 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        ['My money plan', 'Payment plan', 'Room for savings', 'More'][_tab],
+        [
+          'My money plan',
+          'Payment plan',
+          'Room for savings',
+          'Financial Data',
+          'More',
+        ][_tab],
       ),
       actions: [
         IconButton(
@@ -43,11 +50,17 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
           icon: Icon(Icons.savings_outlined),
           label: 'Goals',
         ),
+        NavigationDestination(
+          icon: Icon(Icons.account_balance_wallet_outlined),
+          label: 'Finance',
+        ),
         NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
       ],
     ),
-    body: _tab == 3
+    body: _tab == 4
         ? _more(context)
+        : _tab == 3
+        ? _financialData(context)
         : ref
               .watch(forecastProvider)
               .when(
@@ -61,24 +74,20 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
   );
   Widget _more(BuildContext context) => ListView(
     children: [
-      for (final kind in ['income', 'debt', 'expense'])
-        ListTile(
-          title: Text(
-            {
-              'income': 'Income sources',
-              'debt': 'Debts & loans',
-              'expense': 'Expenses',
-            }[kind]!,
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(builder: (_) => RecordsScreen(kind)),
-          ),
-        ),
       const ListTile(
-        title: Text('PHP · Asia/Manila'),
-        subtitle: Text('Planning is online. Changes need a connection.'),
+        title: Text('Settings'),
+        subtitle: Text('PHP · Asia/Manila'),
+        leading: Icon(Icons.settings_outlined),
+      ),
+      ListTile(
+        title: const Text('Wallet preferences'),
+        subtitle: const Text('Protected buffer, savings, and cash corrections'),
+        leading: const Icon(Icons.tune),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const WalletSettingsScreen()),
+        ),
       ),
       ListTile(
         title: const Text('Sign out'),
@@ -91,6 +100,34 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         padding: const EdgeInsets.all(24),
         child: Image.asset('assets/brand/budgee-full.png', height: 110),
       ),
+    ],
+  );
+
+  Widget _financialData(BuildContext context) => ListView(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    children: [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: Text('Add and manage the details that shape your money plan.'),
+      ),
+      for (final entry in [
+        ('income', 'Income sources', Icons.payments_outlined),
+        ('debt', 'Debts & loans', Icons.credit_card_outlined),
+        ('expense', 'Expenses', Icons.receipt_long_outlined),
+      ])
+        Card(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: ListTile(
+            leading: Icon(entry.$3),
+            title: Text(entry.$2),
+            subtitle: Text('View or add ${entry.$2.toLowerCase()}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => RecordsScreen(entry.$1)),
+            ),
+          ),
+        ),
     ],
   );
   Widget _plan(BuildContext context, Map<String, dynamic> plan) {
@@ -123,6 +160,32 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               formatMinor(plan['confirmedAvailableMinor'] as int),
               'Expected paydays are shown separately in your plan.',
             ),
+            if (timeline.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Build your first money plan',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Add income sources, debts, and essential or other expenses. Then review your upcoming plan here.',
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () => setState(() => _tab = 3),
+                          child: const Text('Add financial details'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
           if (_tab == 2) ...[
             MoneyCard(
@@ -194,7 +257,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Text(
-                  'No upcoming items. Add your income, debts, and expenses from More.',
+                  'No upcoming items yet. Add income, debts, and expenses from Finance.',
                 ),
               ),
             for (final item in timeline)

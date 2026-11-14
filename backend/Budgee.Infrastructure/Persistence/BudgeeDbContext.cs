@@ -37,6 +37,8 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<Payment>().HasOne<Obligation>().WithMany().HasForeignKey(x => new { x.UserId, x.ObligationId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Payment>().ToTable(t => t.HasCheckConstraint("payment_amount", "\"AmountMinor\" > 0"));
         b.Entity<AuditEvent>().Property(x => x.Action).HasMaxLength(64);
+        b.Entity<AuditEvent>().Property(x => x.Reason).HasMaxLength(300);
+        b.Entity<AuditEvent>().Property(x => x.DataJson).HasColumnType("jsonb");
         b.Entity<MutationReceipt>().HasIndex(x => new { x.UserId, x.Key }).IsUnique();
         b.Entity<MutationReceipt>().Property(x => x.Fingerprint).HasMaxLength(64);
     }

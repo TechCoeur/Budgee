@@ -8,14 +8,16 @@ flowchart TD
   Home -->|Home tab|Home
   Home -->|Plan tab|Cash["05 · Cash flow & payment schedule"]
   Home -->|Goals tab|Goals["06 · Savings motivation"]
+  Home -->|Finance tab|FinancialData["Financial data"]
   Home -->|More tab|Settings["09 · Settings"]
   Home -->|View weekly report|Report["07 · Weekly report"]
   Home -->|Upcoming rent|Cash
   Home -->|Savings contribution|Goals
 
-  Settings -->|Income sources|Income
-  Settings -->|Debts & loans|Debts["03 · Debts & loans"]
-  Settings -->|Recurring expenses|Expenses["04 · Recurring expenses"]
+  FinancialData -->|Income sources|Income
+  FinancialData -->|Debts & loans|Debts["03 · Debts & loans"]
+  FinancialData -->|Recurring expenses|Expenses["04 · Recurring expenses"]
+  Settings -->|Wallet preferences|WalletSettings["Wallet preferences · PHP / Asia-Manila"]
   Settings -->|Notifications|Reminders["08 · Reminders"]
 
   Debts -->|Add or edit|AddDebt["11 · Add debt"]
@@ -36,5 +38,5 @@ flowchart TD
   Reminders -->|Notification preferences|Settings
   Report -->|Plan next week|Cash
 
-  %% Home, Plan, Goals, More tabs remain available on every non-form financial screen.
+  %% Home, Plan, Goals, Finance, More tabs remain available on every non-form financial screen.
   %% Forms are static design states; save/cancel return to their parent page.

@@ -24,6 +24,10 @@ public static class BudgetEndpoints
         });
         api.MapPost("/me", (CreateWallet input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, input, () => service.CreateWallet(input, ct), ct));
+        api.MapPut("/me/preferences", (UpdateWalletPreferences input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => service.UpdatePreferences(input, ct), ct));
+        api.MapPost("/me/adjustments", (AdjustAvailableCash input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => service.AdjustAvailableCash(input, ct), ct));
         api.MapGet("/income-events", (IBudgetStore store, CancellationToken ct) => store.List<IncomeEvent>(ct: ct));
         api.MapPost("/income-sources", (CreateIncome input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, input, () => service.CreateIncome(input, ct), ct));
