@@ -83,7 +83,7 @@ class _OpeningState extends ConsumerState<OpeningBalanceScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Enter the money you have available now. Leave out future paydays and money already spent. These are planning amounts; Budgee does not move money.',
+              'Budgee currently supports PHP and Asia/Manila. Enter the money you have available now in pesos. Leave out future paydays and money already spent. These are planning amounts; Budgee does not move money.',
             ),
             const SizedBox(height: 24),
             _field('Confirmed available money', _available),

@@ -79,6 +79,56 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Conflict, (await Write(client, $"/income-events/{id}/confirm", new { })).StatusCode);
     }
     [Fact]
+    public async Task WalletPreferencesAndCashCorrectionsAreAuditableAndIdempotent()
+    {
+        var user = Guid.NewGuid();
+        using var client = fixture.Client(user);
+        await Setup(client, 100000);
+        (await Write(client, "/income-sources", new { name = "Salary", amountMinor = 5000, firstOn = Future, frequency = "Once" })).EnsureSuccessStatusCode();
+        var incomeId = (await client.GetFromJsonAsync<JsonElement>("/api/v1/income-events"))[0].GetProperty("id").GetGuid();
+        (await Write(client, $"/income-events/{incomeId}/confirm", new { })).EnsureSuccessStatusCode();
+        (await Write(client, "/expenses", new { name = "Groceries", amountMinor = 1000, firstOn = Future, frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+        var obligationId = (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations"))[0].GetProperty("id").GetGuid();
+        (await Write(client, $"/obligations/{obligationId}/pay", new { amountMinor = 1000 })).EnsureSuccessStatusCode();
+        Assert.Equal(104000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+
+        (await Write(client, "/me/preferences", new { bufferMinor = 25000, plannedSavingsMinor = 10000 }, method: HttpMethod.Put)).EnsureSuccessStatusCode();
+        var wallet = await client.GetFromJsonAsync<JsonElement>("/api/v1/me");
+        Assert.Equal("PHP", wallet.GetProperty("currency").GetString());
+        Assert.Equal("Asia/Manila", wallet.GetProperty("timezone").GetString());
+        Assert.Equal(25000, wallet.GetProperty("bufferMinor").GetInt64());
+        Assert.Equal(10000, wallet.GetProperty("plannedSavingsMinor").GetInt64());
+        Assert.Equal(104000, wallet.GetProperty("availableMinor").GetInt64());
+
+        using var unsupported = await Write(client, "/me/preferences", new { bufferMinor = 0, plannedSavingsMinor = 0, currency = "USD", timezone = "UTC" }, method: HttpMethod.Put);
+        Assert.Equal(HttpStatusCode.BadRequest, unsupported.StatusCode);
+        Assert.Equal("UNSUPPORTED_PREFERENCES", (await Json(unsupported)).GetProperty("error").GetProperty("code").GetString());
+
+        var key = Guid.NewGuid();
+        var before = await fixture.ChangeRecordCounts(user);
+        var first = await Write(client, "/me/adjustments", new { availableMinor = 80000, reason = "Bank balance correction" }, key);
+        var retry = await Write(client, "/me/adjustments", new { availableMinor = 80000, reason = "Bank balance correction" }, key);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal((before.Audits + 1, before.Receipts + 1), await fixture.ChangeRecordCounts(user));
+        Assert.Equal(80000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        Assert.Equal(5000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/income-events"))[0].GetProperty("amountMinor").GetInt64());
+        Assert.Equal(1000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/payments"))[0].GetProperty("amountMinor").GetInt64());
+
+        var events = await fixture.WalletAuditEvents(user);
+        var adjustment = Assert.Single(events, e => e.Action == "AvailableCashAdjusted");
+        Assert.Equal("Bank balance correction", adjustment.Reason);
+        using var details = JsonDocument.Parse(adjustment.DataJson!);
+        Assert.Equal(104000, details.RootElement.GetProperty("previousAvailableMinor").GetInt64());
+        Assert.Equal(80000, details.RootElement.GetProperty("newAvailableMinor").GetInt64());
+        Assert.Single(events, e => e.Action == "WalletPreferencesUpdated");
+
+        var conflict = await Write(client, "/me/adjustments", new { availableMinor = 70000, reason = "Different target" }, key);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        var invalidReason = await Write(client, "/me/adjustments", new { availableMinor = 70000, reason = "  " });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidReason.StatusCode);
+    }
+    [Fact]
     public async Task MissingKeyNegativeMoneyAndUndefinedFrequencyAreRejected()
     {
         using var client = fixture.Client(Guid.NewGuid());
