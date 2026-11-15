@@ -15,10 +15,10 @@ The prototype uses sample USD amounts and a monthly residual balance, whereas th
 | Requirements | Current implementation | Remaining work |
 |---|---|---|
 | BR-001–005 | Multiple income schedules, recurrence expansion, expected/confirmed distinction, actual receipt amount/date, future event/source editing and cancellation, idempotent horizon extension, irregular dated events | Legacy receipt dates remain unknown where they were never captured; mobile does not yet expose source-level editing or horizon maintenance |
-| BR-006–009 | Debt balance, APR basis points, minimum, next due event and payment record | Recurring debt schedules, principal/interest allocation, balance corrections, additional repayments |
+| BR-006–009 | Debt balance and type, nullable APR, recurring minimum schedule, explicit or unknown payment allocation, balance corrections and protected additional repayments | Creditor statement import and automatic interest accrual |
 | BR-010–011 | Due-date timeline and deterministic category order | Payday funding allocation recommendations, editable priorities/plan overrides |
-| BR-014–018 | Essential/discretionary expenses, one-off/recurring dates and partial confirmations | Fixed/variable metadata and adjustable estimates, series editing |
-| BR-019 | Payments cannot exceed a scheduled amount | Record actual overspending and show variance/recovery |
+| BR-014–018 | Essential/discretionary and fixed/variable expense metadata, editable future estimates, series cancellation and partial confirmations | Richer merchant/category management |
+| BR-019 | Reported actual expense outflow can exceed its estimate, with original estimate, variance and negative-cash shortage preserved | Guided recovery plan |
 | BR-020,023,025–028 | Date-aware forecast, shortage warnings, reservations/release, safe-to-spend, refresh after changes, unpaid/paid/reserved values | Accepted/versioned plans, snapshot hash, richer scheduled/status UI |
 | BR-021–024 | Due-date forecast and basic shortage explanation | Funding context for each obligation and interactive adjustments |
 | BR-029–033 | Protected savings and conservative additional savings guidance (BR-031) | Goal CRUD, contributions, progress, suspension and allocation editing |
@@ -45,8 +45,8 @@ No schema, financial API payload, calculation, session ownership rule or release
 BG-11 is Done. [BG-11 validation](bg-11-validation.md) and the archived live report record the final security evidence, including 13 passing live checks and merged PR #3. BG-10 now adds mobile password recovery, secure PKCE verification, rejected-session handling and account-switch isolation. [BG-10 validation](bg-10-validation.md) separates automated/local native evidence from outstanding real-provider and Android-device criteria; BG-10 and BG-13 remain open.
 
 1. BG-9 development environment checks are complete in Staging-Budgee: approved private-schema migrations, restricted-role/FORCE RLS audit, verified session-pooler TLS, API readiness, configured Android secret separation and real ES256/JWKS sessions with cross-user read/write denial all pass. Test users had confirmed email status; email delivery and device/session-refresh behavior remain later-ticket checks. See [BG-9 evidence](bg-9-validation.md).
-2. Run on Android/iOS with secure-storage configuration. Finish password reset/account recovery, opening-balance corrections and edit/cancel/reversal flows.
-3. Add debt schedules, interest/principal handling, variable expense adjustments, payday funding allocations and user priority overrides, with shortage explanations.
+2. Run on Android/iOS with secure-storage configuration. Finish password reset/account recovery and opening-balance corrections. Review and stage the BG-17–20 expense, debt and payment changes.
+3. Add payday funding allocations and user priority overrides, with shortage explanations.
 4. Add versioned accepted plans and reproducible snapshots, savings goals and progress. Finish export, deletion and retention before a public beta.
 5. Deploy to Render staging, test TLS/health/rollback/backups, and only then add recurring workers, FCM and reports.
 

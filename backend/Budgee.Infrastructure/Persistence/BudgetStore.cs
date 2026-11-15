@@ -30,7 +30,11 @@ public sealed class BudgetStore(BudgeeDbContext db, ICurrentUser user) : IBudget
         if (hasMore) rows.RemoveAt(limit);
         return new(rows, hasMore ? rows[^1].Id : null);
     }
-    public Task<T?> Find<T>(Guid id, CancellationToken ct = default) where T : OwnedRecord => db.Set<T>().SingleOrDefaultAsync(x => x.Id == id, ct);
+    public Task<T?> Find<T>(Guid id, CancellationToken ct = default) where T : OwnedRecord
+    {
+        var pending = db.Set<T>().Local.SingleOrDefault(x => x.Id == id && x.UserId == user.Id);
+        return pending is null ? db.Set<T>().SingleOrDefaultAsync(x => x.Id == id, ct) : Task.FromResult<T?>(pending);
+    }
     public void Add<T>(T entity) where T : OwnedRecord => db.Set<T>().Add(entity);
     public async Task<T> Mutate<T>(Guid key, string fingerprint, Func<Task<T>> action, CancellationToken ct = default)
     {

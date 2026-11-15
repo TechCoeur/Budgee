@@ -6,8 +6,9 @@ import '../../core/money.dart';
 import '../../core/providers.dart';
 
 class RecordForm extends ConsumerStatefulWidget {
-  const RecordForm(this.kind, {super.key});
+  const RecordForm(this.kind, {super.key, this.existing});
   final String kind;
+  final Map<String, dynamic>? existing;
   @override
   ConsumerState<RecordForm> createState() => _RecordFormState();
 }
@@ -17,14 +18,49 @@ class _RecordFormState extends ConsumerState<RecordForm> {
   final _name = TextEditingController(),
       _amount = TextEditingController(),
       _minimum = TextEditingController(),
-      _interest = TextEditingController(text: '0');
+      _interest = TextEditingController(),
+      _category = TextEditingController(text: 'Other'),
+      _balanceReason = TextEditingController();
   String _frequency = 'Once';
-  bool _essential = true, _busy = false;
+  String _debtType = 'Loan';
+  bool _essential = true, _variable = false, _busy = false;
   DateTime _date = DateTime.now().toUtc().add(const Duration(hours: 8));
   String? _error;
   @override
+  void initState() {
+    super.initState();
+    final item = widget.existing;
+    if (item != null) {
+      _name.text = item['name'] as String;
+      if (widget.kind == 'debt') {
+        _amount.text = ((item['balanceMinor'] as int) / 100).toStringAsFixed(2);
+        _minimum.text = ((item['minimumMinor'] as int) / 100).toStringAsFixed(
+          2,
+        );
+        final rate = item['annualRateBps'] as int?;
+        _interest.text = rate == null ? '' : (rate / 100).toStringAsFixed(2);
+        _debtType = item['type'] as String? ?? 'Other';
+        _frequency = item['frequency'] as String? ?? 'Once';
+        _date = DateTime.tryParse(item['nextDueOn'] as String? ?? '') ?? _date;
+      } else {
+        _amount.text = ((item['amountMinor'] as int) / 100).toStringAsFixed(2);
+        _category.text = item['category'] as String? ?? 'Other';
+        _essential = item['kind'] == 'EssentialExpense';
+        _variable = item['isVariable'] as bool? ?? false;
+      }
+    }
+  }
+
+  @override
   void dispose() {
-    for (final c in [_name, _amount, _minimum, _interest]) {
+    for (final c in [
+      _name,
+      _amount,
+      _minimum,
+      _interest,
+      _category,
+      _balanceReason,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -59,22 +95,34 @@ class _RecordFormState extends ConsumerState<RecordForm> {
       final debt = widget.kind == 'debt';
       final body = <String, dynamic>{
         'name': _name.text.trim(),
-        if (debt)
+        if (debt && widget.existing == null)
           'balanceMinor': parseMinor(_amount.text)
-        else
+        else if (!debt)
           'amountMinor': parseMinor(_amount.text),
         if (debt) 'dueOn': _dateText else 'firstOn': _dateText,
-        if (!debt) 'frequency': _frequency,
+        'frequency': _frequency,
         if (debt) 'minimumMinor': parseMinor(_minimum.text),
-        if (debt) 'annualRateBps': parseMinor(_interest.text),
-        if (widget.kind == 'expense') 'essential': _essential,
+        if (debt)
+          'annualRateBps': _interest.text.trim().isEmpty
+              ? null
+              : parseMinor(_interest.text),
+        if (debt) 'type': _debtType,
+        if (widget.kind == 'expense') ...{
+          'essential': _essential,
+          'category': _category.text.trim(),
+          'isVariable': _variable,
+        },
       };
-      final path = {
-        'income': '/income-sources',
-        'debt': '/debts',
-        'expense': '/expenses',
-      }[widget.kind]!;
-      await ref.read(apiProvider).write(path, body);
+      final path = widget.existing != null
+          ? '/${debt ? 'debts' : 'expenses'}/${widget.existing!['id']}/future'
+          : {
+              'income': '/income-sources',
+              'debt': '/debts',
+              'expense': '/expenses',
+            }[widget.kind]!;
+      await ref
+          .read(apiProvider)
+          .write(path, body, method: widget.existing != null ? 'PUT' : 'POST');
       if (mounted) {
         refreshFinancials(ref);
         Navigator.pop(context);
@@ -86,9 +134,62 @@ class _RecordFormState extends ConsumerState<RecordForm> {
     }
   }
 
+  Future<void> _cancelFuture() async {
+    final id = widget.existing?['id'];
+    if (id == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(apiProvider).write('/expenses/$id/cancel-future', {});
+      if (mounted) {
+        refreshFinancials(ref);
+        Navigator.pop(context);
+      }
+    } on ApiFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _correctBalance() async {
+    if (widget.kind != 'debt' || widget.existing == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(apiProvider).write(
+        '/debts/${widget.existing!['id']}/balance-correction',
+        {
+          'newBalanceMinor': parseMinor(_amount.text),
+          'reason': _balanceReason.text.trim(),
+        },
+      );
+      if (mounted) {
+        refreshFinancials(ref);
+        Navigator.pop(context);
+      }
+    } on ApiFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Add ${widget.kind}')),
+    appBar: AppBar(
+      title: Text(
+        widget.existing == null
+            ? 'Add ${widget.kind}'
+            : 'Edit future ${widget.kind} payments',
+      ),
+    ),
     body: SingleChildScrollView(
       padding: const EdgeInsets.all(28),
       child: Form(
@@ -98,43 +199,89 @@ class _RecordFormState extends ConsumerState<RecordForm> {
           children: [
             TextFormField(
               controller: _name,
-              enabled: !_busy,
+              enabled: !_busy && widget.existing == null,
               maxLength: 100,
               decoration: const InputDecoration(labelText: 'Name'),
               validator: (v) =>
                   (v?.trim().isNotEmpty ?? false) ? null : 'Enter a name.',
             ),
-            _money(
-              widget.kind == 'debt'
-                  ? 'Outstanding balance (PHP)'
-                  : 'Amount (PHP)',
-              _amount,
-            ),
+            if (widget.existing == null || widget.kind != 'debt')
+              _money(
+                widget.kind == 'debt'
+                    ? 'Outstanding balance (PHP)'
+                    : 'Amount (PHP)',
+                _amount,
+              ),
+            if (widget.kind == 'expense')
+              TextFormField(
+                controller: _category,
+                decoration: const InputDecoration(labelText: 'Category'),
+                validator: (v) => (v?.trim().isNotEmpty ?? false)
+                    ? null
+                    : 'Enter a category.',
+              ),
             if (widget.kind == 'debt') ...[
               _money('Minimum scheduled payment (PHP)', _minimum),
-              _money('Annual interest rate (%)', _interest),
+              TextFormField(
+                controller: _interest,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText:
+                      'Annual interest rate (%) — leave blank if unknown',
+                ),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return null;
+                  try {
+                    parseMinor(v);
+                    return null;
+                  } on FormatException catch (e) {
+                    return e.message;
+                  }
+                },
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: _debtType,
+                decoration: const InputDecoration(labelText: 'Debt type'),
+                items: {'Loan', 'CreditCard', 'Other', _debtType}
+                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .toList(),
+                onChanged: _busy ? null : (v) => setState(() => _debtType = v!),
+              ),
             ],
             const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      final today = DateTime.now().toUtc().add(
-                        const Duration(hours: 8),
-                      );
-                      final selected = await showDatePicker(
-                        context: context,
-                        initialDate: _date,
-                        firstDate: DateTime(today.year, today.month, today.day),
-                        lastDate: today.add(const Duration(days: 365)),
-                      );
-                      if (selected != null && mounted) {
-                        setState(() => _date = selected);
-                      }
-                    },
-              child: Text('Date: $_dateText'),
-            ),
-            if (widget.kind != 'debt')
+            if (widget.existing == null || widget.kind == 'debt')
+              OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final today = DateTime.now().toUtc().add(
+                          const Duration(hours: 8),
+                        );
+                        final first = DateTime(
+                          today.year,
+                          today.month,
+                          today.day,
+                        );
+                        final last = first.add(const Duration(days: 366));
+                        final selected = await showDatePicker(
+                          context: context,
+                          initialDate: _date.isBefore(first)
+                              ? first
+                              : _date.isAfter(last)
+                              ? last
+                              : _date,
+                          firstDate: first,
+                          lastDate: last,
+                        );
+                        if (selected != null && mounted) {
+                          setState(() => _date = selected);
+                        }
+                      },
+                child: Text('Date: $_dateText'),
+              ),
+            if (widget.existing == null || widget.kind == 'debt')
               DropdownButtonFormField<String>(
                 initialValue: _frequency,
                 decoration: const InputDecoration(labelText: 'Repeat'),
@@ -154,6 +301,12 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               ),
             if (widget.kind == 'expense')
               SwitchListTile(
+                title: const Text('Variable estimate'),
+                value: _variable,
+                onChanged: _busy ? null : (v) => setState(() => _variable = v),
+              ),
+            if (widget.kind == 'expense')
+              SwitchListTile(
                 title: const Text('Essential living expense'),
                 value: _essential,
                 onChanged: _busy ? null : (v) => setState(() => _essential = v),
@@ -165,6 +318,26 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               onPressed: _busy ? null : _save,
               child: Text(_busy ? 'Saving…' : 'Save'),
             ),
+            if (widget.kind == 'expense' && widget.existing != null)
+              TextButton(
+                onPressed: _busy ? null : _cancelFuture,
+                child: const Text('Cancel unpaid future expenses'),
+              ),
+            if (widget.kind == 'debt' && widget.existing != null) ...[
+              const SizedBox(height: 24),
+              const Text('Creditor statement correction'),
+              _money('Corrected outstanding balance (PHP)', _amount),
+              TextFormField(
+                controller: _balanceReason,
+                decoration: const InputDecoration(
+                  labelText: 'Reason or statement reference',
+                ),
+              ),
+              OutlinedButton(
+                onPressed: _busy ? null : _correctBalance,
+                child: const Text('Record balance correction'),
+              ),
+            ],
           ],
         ),
       ),

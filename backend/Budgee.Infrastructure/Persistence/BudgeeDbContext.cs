@@ -19,13 +19,18 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
     {
         b.HasDefaultSchema("budgee");
         Owned<Wallet>(b, "wallets"); Owned<IncomeEvent>(b, "income_events"); Owned<Debt>(b, "debts");
-        Owned<Obligation>(b, "obligations"); Owned<Payment>(b, "payments"); Owned<AuditEvent>(b, "audit_events"); Owned<MutationReceipt>(b, "mutation_receipts");
+        Owned<DebtBalanceCorrection>(b, "debt_balance_corrections");
+        Owned<Obligation>(b, "obligations"); Owned<Payment>(b, "payments"); Owned<PaymentCorrection>(b, "payment_corrections"); Owned<AuditEvent>(b, "audit_events"); Owned<MutationReceipt>(b, "mutation_receipts");
         b.Entity<Wallet>().HasIndex(x => x.UserId).IsUnique();
         b.Entity<Wallet>().Property(x => x.Currency).HasMaxLength(3);
         b.Entity<Wallet>().Property(x => x.Timezone).HasMaxLength(64);
-        b.Entity<Wallet>().ToTable(t => t.HasCheckConstraint("wallet_amounts", "\"AvailableMinor\" >= 0 AND \"BufferMinor\" >= 0 AND \"PlannedSavingsMinor\" >= 0"));
+        b.Entity<Wallet>().ToTable(t => t.HasCheckConstraint("wallet_amounts", "\"AvailableMinor\" >= -1000000000000 AND \"AvailableMinor\" <= 1000000000000 AND \"BufferMinor\" >= 0 AND \"PlannedSavingsMinor\" >= 0"));
         b.Entity<Debt>().Property(x => x.Name).HasMaxLength(100);
-        b.Entity<Debt>().ToTable(t => t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND \"MinimumMinor\" > 0 AND \"AnnualRateBps\" >= 0"));
+        b.Entity<Debt>().Property(x => x.Type).HasMaxLength(100);
+        b.Entity<Debt>().ToTable(t => t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND \"MinimumMinor\" > 0 AND (\"AnnualRateBps\" IS NULL OR \"AnnualRateBps\" >= 0)"));
+        b.Entity<DebtBalanceCorrection>().HasOne<Debt>().WithMany().HasForeignKey(x => new { x.UserId, x.DebtId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<DebtBalanceCorrection>().Property(x => x.Reason).HasMaxLength(100);
+        b.Entity<DebtBalanceCorrection>().ToTable(t => t.HasCheckConstraint("debt_balance_correction_amounts", "\"PreviousBalanceMinor\" >= 0 AND \"NewBalanceMinor\" >= 0"));
         b.Entity<IncomeEvent>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<IncomeEvent>().HasIndex(x => new { x.UserId, x.SourceId, x.ExpectedOn }).IsUnique();
         b.Entity<IncomeEvent>().ToTable(t =>
@@ -35,12 +40,20 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
             t.HasCheckConstraint("income_receipt_facts", "\"ConfirmedAt\" IS NULL OR \"ActualAmountMinor\" IS NOT NULL");
         });
         b.Entity<Obligation>().Property(x => x.Name).HasMaxLength(100);
+        b.Entity<Obligation>().Property(x => x.Category).HasMaxLength(100);
         b.Entity<Obligation>().Ignore(x => x.RemainingMinor);
+        b.Entity<Obligation>().Ignore(x => x.ActualVarianceMinor);
         b.Entity<Obligation>().HasIndex(x => new { x.UserId, x.SeriesId, x.DueOn }).IsUnique();
         b.Entity<Obligation>().HasOne<Debt>().WithMany().HasForeignKey(x => new { x.UserId, x.DebtId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Obligation>().ToTable(t => t.HasCheckConstraint("obligation_amounts", "\"AmountMinor\" > 0 AND \"PaidMinor\" >= 0 AND \"PaidMinor\" <= \"AmountMinor\" AND \"ReservedMinor\" >= 0 AND \"ReservedMinor\" <= \"AmountMinor\" - \"PaidMinor\""));
         b.Entity<Payment>().HasOne<Obligation>().WithMany().HasForeignKey(x => new { x.UserId, x.ObligationId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Payment>().Property(x => x.Reason).HasMaxLength(200);
+        b.Entity<PaymentCorrection>().HasOne<Payment>().WithMany().HasForeignKey(x => new { x.UserId, x.OriginalPaymentId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PaymentCorrection>().HasIndex(x => new { x.UserId, x.OriginalPaymentId });
+        b.Entity<PaymentCorrection>().Property(x => x.Reason).HasMaxLength(100);
+        b.Entity<PaymentCorrection>().ToTable(t => t.HasCheckConstraint("payment_correction_amounts", "\"AmountMinor\" > 0 AND (\"PrincipalMinor\" IS NULL OR (\"PrincipalMinor\" >= 0 AND \"PrincipalMinor\" <= \"AmountMinor\"))"));
         b.Entity<Payment>().ToTable(t => t.HasCheckConstraint("payment_amount", "\"AmountMinor\" > 0"));
+        b.Entity<Payment>().ToTable(t => t.HasCheckConstraint("payment_allocation", "(\"PrincipalMinor\" IS NULL OR \"PrincipalMinor\" >= 0) AND (\"InterestMinor\" IS NULL OR \"InterestMinor\" >= 0) AND (\"FeesMinor\" IS NULL OR \"FeesMinor\" >= 0)"));
         b.Entity<AuditEvent>().Property(x => x.Action).HasMaxLength(64);
         b.Entity<AuditEvent>().Property(x => x.Reason).HasMaxLength(300);
         b.Entity<AuditEvent>().Property(x => x.DataJson).HasColumnType("jsonb");
@@ -71,7 +84,7 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
             Rules.Require(UserId != Guid.Empty && entry.Entity.UserId == UserId, "FORBIDDEN", "Record ownership mismatch.", 403);
             if (entry.State != EntityState.Added)
                 Rules.Require(entry.Property(x => x.UserId).OriginalValue == UserId, "FORBIDDEN", "Record ownership cannot change.", 403);
-            if (entry.Entity is Payment or AuditEvent or MutationReceipt)
+            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt)
                 Rules.Require(entry.State == EntityState.Added, "IMMUTABLE_RECORD", "Financial confirmations and audit records are immutable.", 409);
         }
     }

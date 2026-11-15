@@ -19,7 +19,7 @@ BEGIN
      OR has_schema_privilege('budgee_api', 'budgee', 'CREATE') THEN
     RAISE EXCEPTION 'Runtime schema privileges are incorrect.';
   END IF;
-  FOREACH table_name IN ARRAY ARRAY['wallets', 'income_events', 'debts', 'obligations', 'payments', 'audit_events', 'mutation_receipts'] LOOP
+  FOREACH table_name IN ARRAY ARRAY['wallets', 'income_events', 'debts', 'obligations', 'payments', 'payment_corrections', 'debt_balance_corrections', 'audit_events', 'mutation_receipts'] LOOP
     mutable := table_name IN ('wallets', 'income_events', 'debts', 'obligations');
     IF NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                    WHERE n.nspname = 'budgee' AND c.relname = table_name AND c.relrowsecurity AND c.relforcerowsecurity)

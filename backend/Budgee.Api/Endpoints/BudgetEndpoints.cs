@@ -64,16 +64,34 @@ public static class BudgetEndpoints
         api.MapGet("/debts/page", (Guid? afterId, int? limit, IBudgetStore store, CancellationToken ct) => store.Page<Debt>(afterId, limit ?? 100, ct));
         api.MapPost("/debts", (CreateDebt input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, input, () => service.CreateDebt(input, ct), ct));
+        api.MapPut("/debts/{id:guid}/future", (Guid id, ChangeFutureDebt input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.ChangeDebt(id, input, ct), ct));
+        api.MapPost("/debts/{id:guid}/balance-correction", (Guid id, CorrectDebtBalance input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.CorrectDebtBalance(id, input, ct), ct));
+        api.MapGet("/debt-balance-corrections", (IBudgetStore store, CancellationToken ct) => store.List<DebtBalanceCorrection>(ct: ct));
+        api.MapGet("/debt-balance-corrections/page", (Guid? afterId, int? limit, IBudgetStore store, CancellationToken ct) => store.Page<DebtBalanceCorrection>(afterId, limit ?? 100, ct));
         api.MapPost("/expenses", (CreateExpense input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, input, () => service.CreateExpense(input, ct), ct));
+        api.MapPut("/expenses/{id:guid}/future", (Guid id, ChangeFutureExpense input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.ChangeExpense(id, input, ct), ct));
+        api.MapPost("/expenses/{id:guid}/cancel-future", (Guid id, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id }, () => service.CancelExpense(id, ct), ct));
         api.MapGet("/obligations", (IBudgetStore store, CancellationToken ct) => store.List<Obligation>(ct: ct));
         api.MapGet("/obligations/page", (Guid? afterId, int? limit, IBudgetStore store, CancellationToken ct) => store.Page<Obligation>(afterId, limit ?? 100, ct));
         api.MapPost("/obligations/{id:guid}/pay", (Guid id, ConfirmPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.Pay(id, input, ct), ct));
+        api.MapPost("/debts/{id:guid}/extra-payment", (Guid id, ConfirmExtraDebtPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.PayExtraDebt(id, input, ct), ct));
         api.MapPut("/obligations/{id:guid}/reservation", (Guid id, SetReservation input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.Reserve(id, input, ct), ct));
         api.MapGet("/payments", (IBudgetStore store, CancellationToken ct) => store.List<Payment>(ct: ct));
         api.MapGet("/payments/page", (Guid? afterId, int? limit, IBudgetStore store, CancellationToken ct) => store.Page<Payment>(afterId, limit ?? 100, ct));
+        api.MapGet("/payment-corrections", (IBudgetStore store, CancellationToken ct) => store.List<PaymentCorrection>(ct: ct));
+        api.MapGet("/payment-corrections/page", (Guid? afterId, int? limit, IBudgetStore store, CancellationToken ct) => store.Page<PaymentCorrection>(afterId, limit ?? 100, ct));
+        api.MapPost("/payments/{id:guid}/reverse", (Guid id, ReversePayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.Reverse(id, input, ct), ct));
+        api.MapPost("/payments/{id:guid}/correct", (Guid id, CorrectPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.Correct(id, input, ct), ct));
         api.MapGet("/plans/current", async (DateOnly? horizonEnd, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
         {
             // A forecast sees one consistent set of wallet, income, and obligations during concurrent writes.
