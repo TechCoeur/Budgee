@@ -142,11 +142,23 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.Property<long>("AmountMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("ActualAmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("AnchorOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("ConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateOnly>("ExpectedOn")
                         .HasColumnType("date");
+
+                    b.Property<int>("Frequency")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -155,6 +167,12 @@ namespace Budgee.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("ReceivedOn")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("SourceActive")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -171,6 +189,8 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.ToTable("income_events", "budgee", t =>
                         {
                             t.HasCheckConstraint("income_amount", "\"AmountMinor\" > 0");
+                            t.HasCheckConstraint("income_actual_amount", "\"ActualAmountMinor\" IS NULL OR \"ActualAmountMinor\" > 0");
+                            t.HasCheckConstraint("income_receipt_facts", "\"ConfirmedAt\" IS NULL OR \"ActualAmountMinor\" IS NOT NULL");
                         });
                 });
 

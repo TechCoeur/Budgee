@@ -1,4 +1,5 @@
 using Budgee.Domain.Shared;
+using Budgee.Domain.Planning;
 namespace Budgee.Domain.Income;
 
 public sealed class IncomeEvent : OwnedRecord
@@ -8,4 +9,10 @@ public sealed class IncomeEvent : OwnedRecord
     public long AmountMinor { get; set; }
     public DateOnly ExpectedOn { get; set; }
     public DateTimeOffset? ConfirmedAt { get; set; }
+    public long? ActualAmountMinor { get; set; }
+    public DateOnly? ReceivedOn { get; set; }
+    public DateOnly AnchorOn { get; set; }
+    public Frequency Frequency { get; set; }
+    public bool SourceActive { get; set; } = true;
+    public DateTimeOffset? CancelledAt { get; set; }
 }

@@ -14,7 +14,7 @@ The prototype uses sample USD amounts and a monthly residual balance, whereas th
 
 | Requirements | Current implementation | Remaining work |
 |---|---|---|
-| BR-001–005 | Multiple income schedules, recurrence expansion, explicit confirmations, expected/confirmed distinction | Series editing/cancellation, automatic horizon extension, irregular history |
+| BR-001–005 | Multiple income schedules, recurrence expansion, expected/confirmed distinction, actual receipt amount/date, future event/source editing and cancellation, idempotent horizon extension, irregular dated events | Legacy receipt dates remain unknown where they were never captured; mobile does not yet expose source-level editing or horizon maintenance |
 | BR-006–009 | Debt balance, APR basis points, minimum, next due event and payment record | Recurring debt schedules, principal/interest allocation, balance corrections, additional repayments |
 | BR-010–011 | Due-date timeline and deterministic category order | Payday funding allocation recommendations, editable priorities/plan overrides |
 | BR-014–018 | Essential/discretionary expenses, one-off/recurring dates and partial confirmations | Fixed/variable metadata and adjustable estimates, series editing |
@@ -52,4 +52,4 @@ BG-11 is Done. [BG-11 validation](bg-11-validation.md) and the archived live rep
 
 ## Preview limits
 
-API lists are bounded to 5,000 records and fail visibly above that threshold rather than silently truncating calculations. Pagination, long-lived recurrence materialization and receipt retention need a later maintenance design. Forecast horizon is 30 days by default, maximum 90. A 30-day conservative reserve is an explicit assumption, not a guarantee that every future obligation is funded.
+Compatibility API lists and forecast inputs fail visibly above 5,000 records rather than silently truncating calculations. New record-page routes use stable tenant-scoped UUID cursors (page size 1–200); a quiescent full walk returns each row once. Forecast horizon is 30 days by default, maximum 90. Idempotency receipts are retained indefinitely pending an owner-reviewed archive design. A 30-day conservative reserve is an explicit assumption, not a guarantee that every future obligation is funded.

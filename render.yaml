@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: budgee-api
+    name: budgee-api-staging
     runtime: docker
     plan: starter
     region: singapore
@@ -10,7 +10,7 @@ services:
     autoDeployTrigger: off
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
-        value: Production
+        value: Staging
       - key: ASPNETCORE_HTTP_PORTS
         value: "8080"
       - key: Supabase__Url

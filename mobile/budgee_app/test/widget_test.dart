@@ -14,6 +14,7 @@ import 'package:budgee_app/core/authentication.dart';
 import 'package:budgee_app/core/theme.dart';
 import 'package:budgee_app/features/dashboard/money_home.dart';
 import 'package:budgee_app/features/onboarding/wallet_settings_screen.dart';
+import 'package:budgee_app/features/records/records_screen.dart';
 
 final plan = <String, dynamic>{
   'asOf': '2026-10-10',
@@ -94,6 +95,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Income'), findsOneWidget);
   });
+  testWidgets(
+    'income screen opens source management with future schedule status',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            recordsProvider.overrideWith((ref, path) async => []),
+            incomeSourcesProvider.overrideWith(
+              (_) async => [
+                {
+                  'id': 'source-1',
+                  'name': 'Salary',
+                  'amountMinor': 500000,
+                  'anchorOn': '2026-01-31',
+                  'frequency': 'Monthly',
+                  'active': true,
+                },
+              ],
+            ),
+          ],
+          child: MaterialApp(
+            theme: budgeeTheme(),
+            home: const RecordsScreen('income'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Manage income sources'));
+      await tester.pumpAndSettle();
+      expect(find.text('Income sources'), findsOneWidget);
+      expect(find.text('Salary'), findsOneWidget);
+      expect(find.textContaining('Monthly'), findsOneWidget);
+      expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets(
     'wallet settings disclose supported locale and correction reason',
     (tester) async {

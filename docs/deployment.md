@@ -50,7 +50,7 @@ Mobile receives only `API_BASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KE
 
 ## Render
 
-`render.yaml` defines a Docker web service in Singapore with port 8080 and `/health/ready`. The `starter` plan is a **paid plan**; choose a plan and region intentionally before applying. Automatic deployment is off while the foundation is reviewed.
+`render.yaml` defines a Docker staging web service (`budgee-api-staging`) in Singapore with port 8080, `/health/ready`, automatic deployment off, and `ASPNETCORE_ENVIRONMENT=Staging`. The `starter` plan is a **paid plan**; choose a plan and region intentionally before applying. No service has been created or deployed by this change.
 
 Configure secret values in Render, without committing them:
 
@@ -73,6 +73,34 @@ docker run --rm --env-file .env -p 8080:8080 budgee-api:local
 ```
 
 Before beta: confirm live/ready health, real signup/token refresh, cross-user denial, duplicate confirmation retries, sanitized logging, backups/restore, export/deletion, rate limits, rollback and native secure-storage behavior. Container/automated tests do not prove live Supabase, Render or device configuration.
+
+### Staging operations and recovery targets (proposed before-beta baseline)
+
+The API now emits privacy-safe structured completion records containing the route template, HTTP status, elapsed milliseconds, and request ID. Business failures add a stable error code; readiness failures retain exception type and PostgreSQL SQLSTATE. Do not enable framework SQL/JWT diagnostics or log request bodies, query values, tokens, balances, names, or raw path IDs. Configure log-based alerts in the staging observability provider and verify payload redaction before adding recipients.
+
+Use these measurable initial objectives for rehearsal; review them against measured staging load before beta:
+
+| Signal | Initial target / alert |
+|---|---|
+| API request latency | p95 under 1 second over 5 minutes; alert when over target for 10 minutes |
+| Server errors | alert when HTTP 5xx exceeds 2% of requests over 5 minutes (minimum 20 requests) |
+| Forecast failures | alert on any repeated `GET /api/v1/plans/current` business or server failure; group by stable code and route |
+| Mutation failures | alert when 5xx mutation requests exceed 1% over 5 minutes (minimum 10 writes); distinguish expected 4xx conflicts/validation |
+| Readiness | alert after two consecutive `/health/ready` failures; `/health/live` is process-only and is not a database signal |
+| Recovery point objective | maximum 24 hours of data loss for the pre-beta backup plan |
+| Recovery time objective | restore service and validate a synthetic account within 4 hours |
+
+Before beta, record the actual Render metrics/log alert setup, observed latency, backup schedule/retention, restore timestamp, recovered migration version, measured RPO/RTO, and rollback image/version in the release record. These targets are not evidence that a live service, backup, or alert has been configured.
+
+### Staging recovery rehearsal
+
+1. Confirm the staging project/host and secret values, check `/health/live` and `/health/ready`, and record the deployed image and private schema migration version.
+2. Use only a disposable staging database and synthetic account. Take a provider-supported backup or snapshot and record its timestamp; never copy production financial records into the rehearsal.
+3. Rehearse a failed API release using the prior known-good image. Do not run migrations automatically. Verify rollback health and an authenticated synthetic plan.
+4. Restore the snapshot into an isolated staging database, apply only the reviewed migration recovery procedure, and verify wallet, income, obligation, receipt, and audit consistency with synthetic fixtures.
+5. Record start/end UTC instants, backup age, recovered version, observed data loss, and whether RPO/RTO targets passed. Keep credentials and financial values out of the evidence.
+
+No live staging deploy, backup, restore, rotation, or migration was performed by this change. A human operator must run and record these provider actions before BG-14 can be completed.
 
 For a repeatable local image check without live credentials, run `bash scripts/smoke-container.sh IMAGE_NAME` after the Release backend build. It checks the actual role bootstrap, migration SQL application/reapplication, readiness before/after migrations, authentication boundary and non-root UID against a disposable database. See [development](development.md#container-and-migration-smoke-check).
 

@@ -39,13 +39,34 @@ final forecastProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
           as Map<String, dynamic>,
 );
 final recordsProvider = FutureProvider.autoDispose
-    .family<List<dynamic>, String>(
-      (ref, path) async =>
-          await ref.watch(apiProvider).get(path) as List<dynamic>,
-    );
+    .family<List<dynamic>, String>((ref, path) async {
+      final api = ref.watch(apiProvider);
+      final pagePath = '$path/page';
+      final all = <dynamic>[];
+      String? cursor;
+      while (true) {
+        final query = <String, String>{'limit': '200', 'afterId': ?cursor};
+        final uri = Uri(path: pagePath, queryParameters: query);
+        final page = await api.get(uri.toString()) as Map<String, dynamic>;
+        all.addAll(page['items'] as List<dynamic>);
+        final next = page['nextCursor'] as String?;
+        if (next == null) return all;
+        if (next == cursor || (page['items'] as List<dynamic>).isEmpty) {
+          throw const ApiFailure(
+            'Could not load the full record list safely. Try again.',
+          );
+        }
+        cursor = next;
+      }
+    });
+final incomeSourcesProvider = FutureProvider.autoDispose<List<dynamic>>(
+  (ref) async =>
+      await ref.watch(apiProvider).get('/income-sources') as List<dynamic>,
+);
 
 void refreshFinancials(WidgetRef ref) {
   ref.invalidate(walletProvider);
   ref.invalidate(forecastProvider);
   ref.invalidate(recordsProvider);
+  ref.invalidate(incomeSourcesProvider);
 }

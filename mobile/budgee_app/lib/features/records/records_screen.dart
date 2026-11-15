@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../core/providers.dart';
 import '../../core/widgets.dart';
 import 'record_form.dart';
+import 'income_sources_screen.dart';
 
 class RecordsScreen extends ConsumerStatefulWidget {
   const RecordsScreen(this.kind, {super.key});
@@ -22,12 +23,41 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
     'expense': '/obligations',
   }[widget.kind]!;
   Future<void> _confirm(Map<String, dynamic> item) async {
+    final today = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final amount = TextEditingController(
+      text:
+          '${(item['amountMinor'] as int) ~/ 100}.${((item['amountMinor'] as int) % 100).toString().padLeft(2, '0')}',
+    );
+    final receivedOn = TextEditingController(
+      text:
+          '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}',
+    );
     final agreed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Confirm income received?'),
-        content: Text(
-          'Only confirm ${formatMinor(item['amountMinor'] as int)} after it has actually arrived.',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Enter the amount that arrived and the date you received it.',
+            ),
+            TextField(
+              controller: amount,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Actual amount (PHP)',
+              ),
+            ),
+            TextField(
+              controller: receivedOn,
+              decoration: const InputDecoration(
+                labelText: 'Received on (YYYY-MM-DD)',
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -41,12 +71,142 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
         ],
       ),
     );
-    if (agreed != true || !mounted) return;
+    if (agreed != true || !mounted) {
+      amount.dispose();
+      receivedOn.dispose();
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final actualMinor = parseMinor(amount.text);
+      if (DateTime.tryParse(receivedOn.text) == null) {
+        throw const ApiFailure('Enter the receipt date as YYYY-MM-DD.');
+      }
+      await ref.read(apiProvider).write(
+        '/income-events/${item['id']}/receive',
+        {'actualAmountMinor': actualMinor, 'receivedOn': receivedOn.text},
+      );
+      if (mounted) refreshFinancials(ref);
+    } on ApiFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } on FormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      amount.dispose();
+      receivedOn.dispose();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editIncome(Map<String, dynamic> item) async {
+    final amount = TextEditingController(
+      text:
+          '${(item['amountMinor'] as int) ~/ 100}.${((item['amountMinor'] as int) % 100).toString().padLeft(2, '0')}',
+    );
+    final expectedOn = TextEditingController(
+      text: item['expectedOn'] as String,
+    );
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Edit expected income'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: amount,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Expected amount (PHP)',
+              ),
+            ),
+            TextField(
+              controller: expectedOn,
+              decoration: const InputDecoration(
+                labelText: 'Expected date (YYYY-MM-DD)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (save != true || !mounted) {
+      amount.dispose();
+      expectedOn.dispose();
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final amountMinor = parseMinor(amount.text);
+      if (DateTime.tryParse(expectedOn.text) == null) {
+        throw const ApiFailure('Enter the expected date as YYYY-MM-DD.');
+      }
+      await ref.read(apiProvider).write('/income-events/${item['id']}', {
+        'amountMinor': amountMinor,
+        'expectedOn': expectedOn.text,
+      }, method: 'PUT');
+      if (mounted) refreshFinancials(ref);
+    } on ApiFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } on FormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      amount.dispose();
+      expectedOn.dispose();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelIncome(Map<String, dynamic> item) async {
+    final cancel = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel expected income?'),
+        content: const Text(
+          'This removes the event from future forecasts. Received income history cannot be changed.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel income'),
+          ),
+        ],
+      ),
+    );
+    if (cancel != true || !mounted) return;
     setState(() => _busy = true);
     try {
       await ref
           .read(apiProvider)
-          .write('/income-events/${item['id']}/confirm', {});
+          .write('/income-events/${item['id']}', {}, method: 'DELETE');
       if (mounted) refreshFinancials(ref);
     } on ApiFailure catch (e) {
       if (mounted) {
@@ -68,6 +228,20 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
           'expense': 'Expenses',
         }[widget.kind]!,
       ),
+      actions: widget.kind == 'income'
+          ? [
+              IconButton(
+                tooltip: 'Manage income sources',
+                icon: const Icon(Icons.tune),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const IncomeSourcesScreen(),
+                  ),
+                ),
+              ),
+            ]
+          : null,
     ),
     floatingActionButton: FloatingActionButton(
       tooltip: 'Add ${widget.kind}',
@@ -107,6 +281,8 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                 final amount =
                     item[widget.kind == 'debt' ? 'balanceMinor' : 'amountMinor']
                         as int;
+                final incomeReceived =
+                    widget.kind == 'income' && item['confirmedAt'] != null;
                 return ListTile(
                   title: Text(item['name'] as String),
                   subtitle: Text(
@@ -118,11 +294,38 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                   ),
                   trailing:
                       widget.kind == 'income' && item['confirmedAt'] == null
-                      ? TextButton(
-                          onPressed: _busy ? null : () => _confirm(item),
-                          child: const Text('Received'),
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextButton(
+                              onPressed: _busy ? null : () => _confirm(item),
+                              child: const Text('Received'),
+                            ),
+                            PopupMenuButton<String>(
+                              enabled: !_busy,
+                              onSelected: (value) => value == 'edit'
+                                  ? _editIncome(item)
+                                  : _cancelIncome(item),
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Text('Edit expected event'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'cancel',
+                                  child: Text('Cancel expected event'),
+                                ),
+                              ],
+                            ),
+                          ],
                         )
-                      : Text(formatMinor(amount)),
+                      : Text(
+                          formatMinor(
+                            incomeReceived
+                                ? (item['actualAmountMinor'] as int? ?? amount)
+                                : amount,
+                          ),
+                        ),
                 );
               },
             );

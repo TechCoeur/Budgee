@@ -16,6 +16,20 @@ public sealed class BudgetStore(BudgeeDbContext db, ICurrentUser user) : IBudget
         Rules.Require(records.Count <= 5000, "RECORD_LIMIT", "This preview supports up to 5,000 records per query.", 409);
         return records;
     }
+    public async Task<RecordPage<T>> Page<T>(Guid? afterId, int limit, CancellationToken ct = default) where T : OwnedRecord
+    {
+        Rules.Require(limit is >= 1 and <= 200, "INVALID_PAGE_SIZE", "Page size must be between 1 and 200.");
+        IQueryable<T> query = db.Set<T>().AsNoTracking();
+        if (afterId is { } cursor)
+        {
+            Rules.Require(cursor != Guid.Empty, "INVALID_CURSOR", "The page cursor is invalid.");
+            query = query.Where(x => x.Id.CompareTo(cursor) > 0);
+        }
+        var rows = await query.OrderBy(x => x.Id).Take(limit + 1).ToListAsync(ct);
+        var hasMore = rows.Count > limit;
+        if (hasMore) rows.RemoveAt(limit);
+        return new(rows, hasMore ? rows[^1].Id : null);
+    }
     public Task<T?> Find<T>(Guid id, CancellationToken ct = default) where T : OwnedRecord => db.Set<T>().SingleOrDefaultAsync(x => x.Id == id, ct);
     public void Add<T>(T entity) where T : OwnedRecord => db.Set<T>().Add(entity);
     public async Task<T> Mutate<T>(Guid key, string fingerprint, Func<Task<T>> action, CancellationToken ct = default)

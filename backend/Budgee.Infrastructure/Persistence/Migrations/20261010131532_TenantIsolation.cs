@@ -17,14 +17,9 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                 migrationBuilder.Sql($"REVOKE ALL ON budgee.{table} FROM PUBLIC;");
             }
             migrationBuilder.Sql("REVOKE ALL ON SCHEMA budgee FROM PUBLIC;");
-            migrationBuilder.Sql(@"
-                DO $$ BEGIN
-                  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'budgee_api') THEN
-                    GRANT USAGE ON SCHEMA budgee TO budgee_api;
-                    GRANT SELECT, INSERT, UPDATE ON budgee.wallets, budgee.income_events, budgee.debts, budgee.obligations TO budgee_api;
-                    GRANT SELECT, INSERT ON budgee.payments, budgee.audit_events, budgee.mutation_receipts TO budgee_api;
-                  END IF;
-                END $$;");
+            migrationBuilder.Sql("GRANT USAGE ON SCHEMA budgee TO budgee_api;");
+            migrationBuilder.Sql("GRANT SELECT, INSERT, UPDATE ON budgee.wallets, budgee.income_events, budgee.debts, budgee.obligations TO budgee_api;");
+            migrationBuilder.Sql("GRANT SELECT, INSERT ON budgee.payments, budgee.audit_events, budgee.mutation_receipts TO budgee_api;");
 
         }
 

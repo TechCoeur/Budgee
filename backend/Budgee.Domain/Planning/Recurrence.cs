@@ -9,7 +9,7 @@ public static class Recurrence
     public static IReadOnlyList<DateOnly> Expand(DateOnly first, Frequency frequency, DateOnly end)
     {
         Rules.Require(Enum.IsDefined(frequency), "INVALID_FREQUENCY", "Choose a supported frequency.");
-        Rules.Require(end >= first && end <= first.AddDays(366), "INVALID_RANGE", "Schedules support up to one year.");
+        Rules.Require(end >= first && end <= first.AddYears(100), "INVALID_RANGE", "The recurrence range is not supported.");
         if (frequency == Frequency.Semimonthly)
             Rules.Require(first.Day == 15 || first.Day == DateTime.DaysInMonth(first.Year, first.Month), "INVALID_ANCHOR", "Semimonthly schedules start on the 15th or month end.");
         var result = new List<DateOnly>();
@@ -27,8 +27,24 @@ public static class Recurrence
             if (date > end) break;
             result.Add(date);
             if (frequency == Frequency.Once) break;
+            Rules.Require(result.Count <= 5000, "RECORD_LIMIT", "This recurrence exceeds the supported materialization limit.", 409);
         }
         return result;
+    }
+    public static Frequency Infer(DateOnly anchor, IReadOnlyList<DateOnly> materialized)
+    {
+        if (materialized.Count <= 1) return Frequency.Once;
+        var dates = materialized.Distinct().Order().ToArray();
+        var end = dates[^1];
+        foreach (var candidate in new[] { Frequency.Weekly, Frequency.Biweekly, Frequency.Semimonthly, Frequency.Monthly })
+        {
+            try
+            {
+                if (Expand(anchor, candidate, end).SequenceEqual(dates)) return candidate;
+            }
+            catch (RuleViolation) { }
+        }
+        return Frequency.Once;
     }
     private static DateOnly SemiMonthly(DateOnly first, int index)
     {

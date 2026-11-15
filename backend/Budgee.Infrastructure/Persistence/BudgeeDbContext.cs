@@ -28,7 +28,12 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<Debt>().ToTable(t => t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND \"MinimumMinor\" > 0 AND \"AnnualRateBps\" >= 0"));
         b.Entity<IncomeEvent>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<IncomeEvent>().HasIndex(x => new { x.UserId, x.SourceId, x.ExpectedOn }).IsUnique();
-        b.Entity<IncomeEvent>().ToTable(t => t.HasCheckConstraint("income_amount", "\"AmountMinor\" > 0"));
+        b.Entity<IncomeEvent>().ToTable(t =>
+        {
+            t.HasCheckConstraint("income_amount", "\"AmountMinor\" > 0");
+            t.HasCheckConstraint("income_actual_amount", "\"ActualAmountMinor\" IS NULL OR \"ActualAmountMinor\" > 0");
+            t.HasCheckConstraint("income_receipt_facts", "\"ConfirmedAt\" IS NULL OR \"ActualAmountMinor\" IS NOT NULL");
+        });
         b.Entity<Obligation>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<Obligation>().Ignore(x => x.RemainingMinor);
         b.Entity<Obligation>().HasIndex(x => new { x.UserId, x.SeriesId, x.DueOn }).IsUnique();

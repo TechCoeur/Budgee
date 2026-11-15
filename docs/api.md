@@ -11,15 +11,25 @@ All writes require a nonempty UUID `Idempotency-Key`. Keep it when retrying iden
 | GET | `/me` | Wallet/preferences; 404 before opening setup |
 | POST | `/me` | Create opening confirmed funds exactly once; subsequent setups return 409 |
 | GET | `/income-events` | Materialized expected/received income events |
+| GET | `/income-events/page?limit=100&afterId=UUID` | Stable tenant-scoped income event page |
+| GET | `/income-sources` | Income series summarized from their events |
 | POST | `/income-sources` | Create one-off/recurring expected income |
 | POST | `/income-events/{id}/confirm` | Record received income once and add to confirmed cash |
+| POST | `/income-events/{id}/receive` | Record actual received amount and local receipt date |
+| PUT | `/income-events/{id}` | Edit a future, unconfirmed event |
+| DELETE | `/income-events/{id}` | Soft-cancel a future, unconfirmed event |
+| PUT | `/income-sources/{id}` | Edit upcoming source amount/name or cancel its future events |
+| POST | `/income-sources/{id}/extend` | Idempotently extend recurring events to the supported horizon |
 | GET | `/debts` | Recorded balances, minimums, APR basis points |
+| GET | `/debts/page?limit=100&afterId=UUID` | Stable tenant-scoped debt page |
 | POST | `/debts` | Create debt and next minimum-payment obligation |
 | POST | `/expenses` | Create one-off/recurring expense obligations |
 | GET | `/obligations` | Dated debt/expense obligations, paid and reserved amounts |
+| GET | `/obligations/page?limit=100&afterId=UUID` | Stable tenant-scoped obligation page |
 | POST | `/obligations/{id}/pay` | Immutable partial/full payment and confirmed cash reduction |
 | PUT | `/obligations/{id}/reservation` | Replace virtual reserved amount; zero releases it |
 | GET | `/payments` | Recorded payment confirmations |
+| GET | `/payments/page?limit=100&afterId=UUID` | Stable tenant-scoped payment page |
 | GET | `/plans/current?horizonEnd=YYYY-MM-DD` | Consistent forecast snapshot, defaults to today + 30 days; max 90 days |
 
 `GET /health/live` and `/health/ready` are anonymous, expose no financial data, and return minimal status. Readiness checks the migrated wallet table and actual restricted-role/FORCE RLS/policy/grant configuration. Unsafe database permissions or policies return 503 on readiness and a sanitized 500 on financial requests; the API does not change privileges to repair them.
@@ -57,7 +67,11 @@ Payment (`POST /obligations/{id}/pay`) and reservation (`PUT /obligations/{id}/r
 
 Payment must be positive, within unpaid scheduled amount and confirmed cash. Reservation may be zero and cannot exceed the unpaid amount or total confirmed cash. Payment dates are the server confirmation instant in this slice; historical/backdated corrections await a ledger design.
 
-Income confirmation needs no body. Source/series creation IDs identify the series; use GET lists for individual event IDs before confirming/reserving/paying.
+The paged list routes return `{ "items": [...], "nextCursor": "UUID-or-null" }`. Cursors are the last returned record ID, ordered by UUID, scoped by the authenticated tenant and valid only for that list. Use `nextCursor` as `afterId`; page sizes are 1–200. For a quiescent dataset, walking the cursor returns every row once. Concurrent inserts are not part of a snapshot; reload from the first page to observe them. The mobile records screen walks every page rather than truncating its list. Forecast input still fails visibly above its supported 5,000-record ceiling; it never computes from a partial list.
+
+The compatibility `/income-events/{id}/confirm` route confirms the expected amount as received today. Prefer `/receive` with `{ "actualAmountMinor": 1950000, "receivedOn": "2026-11-15" }` to record the amount and local calendar date actually received. The actual amount updates confirmed cash exactly once; the expected amount remains intact. Source/series creation IDs identify a series; use the paged event list for event IDs.
+
+Future, unconfirmed income may be edited or soft-cancelled. Received events are immutable. Recurring source creation retains its original calendar anchor (including month end); `/extend` adds missing dates through today plus 366 days without altering existing or received rows. Manual irregular income is represented by `Once` dated events. Legacy receipt dates that were never recorded remain unknown after migration; they are not inferred from the expected date. Mutation receipts are retained indefinitely until an owner-reviewed archival design can guarantee retry safety; no cleanup job currently removes them.
 
 ## Errors and response fields
 

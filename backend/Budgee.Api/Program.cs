@@ -94,12 +94,15 @@ builder.Services.AddRateLimiter(o =>
 var app = builder.Build();
 app.Use(async (context, next) =>
 {
+    var started = System.Diagnostics.Stopwatch.GetTimestamp();
+    var operation = context.GetEndpoint()?.DisplayName ?? "unmatched";
     context.Response.Headers["X-Request-Id"] = context.TraceIdentifier;
     context.Response.Headers.CacheControl = "no-store";
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     try { await next(context); }
     catch (RuleViolation e)
     {
+        app.Logger.LogWarning("Business request failed: {Code}, operation {Operation}, request {RequestId}", e.Code, operation, context.TraceIdentifier);
         context.Response.StatusCode = e.Status;
         await context.Response.WriteAsJsonAsync(new { error = new { code = e.Code, message = e.Message, requestId = context.TraceIdentifier } });
     }
@@ -109,6 +112,15 @@ app.Use(async (context, next) =>
         app.Logger.LogError("Request failed: {ExceptionType}, request {RequestId}", e.GetType().Name, context.TraceIdentifier);
         context.Response.StatusCode = 500;
         await context.Response.WriteAsJsonAsync(new { error = new { code = "SERVER_ERROR", message = "Something went wrong. Try again.", requestId = context.TraceIdentifier } });
+    }
+    finally
+    {
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        app.Logger.LogInformation("HTTP request completed: {Operation}, status {StatusCode}, elapsedMs {ElapsedMilliseconds}, request {RequestId}",
+            operation, context.Response.StatusCode, Math.Round(elapsed, 1), context.TraceIdentifier);
+        if (elapsed >= 1000)
+            app.Logger.LogWarning("Slow request: {Operation}, status {StatusCode}, elapsedMs {ElapsedMilliseconds}, request {RequestId}",
+                operation, context.Response.StatusCode, Math.Round(elapsed, 1), context.TraceIdentifier);
     }
 });
 app.UseCors("BudgeePwa");
