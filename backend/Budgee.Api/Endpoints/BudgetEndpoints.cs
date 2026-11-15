@@ -82,6 +82,7 @@ public static class BudgetEndpoints
             Write(context, store, new { id, input }, () => service.Pay(id, input, ct), ct));
         api.MapPost("/debts/{id:guid}/extra-payment", (Guid id, ConfirmExtraDebtPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.PayExtraDebt(id, input, ct), ct));
+        api.MapGet("/debts/{id:guid}/extra-payment-guidance", (Guid id, BudgetService service, CancellationToken ct) => service.ExtraDebtGuidance(id, ct));
         api.MapPut("/obligations/{id:guid}/reservation", (Guid id, SetReservation input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.Reserve(id, input, ct), ct));
         api.MapGet("/payments", (IBudgetStore store, CancellationToken ct) => store.List<Payment>(ct: ct));

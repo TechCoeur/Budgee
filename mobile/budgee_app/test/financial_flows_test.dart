@@ -73,6 +73,8 @@ void main() {
     tester,
   ) async {
     final api = RecordingApi();
+    api.responses['/debts/22222222-2222-2222-2222-222222222222/extra-payment-guidance'] =
+        {'suggestedExtraRepaymentMinor': 0, 'horizonEnd': '2027-02-13'};
     await tester.pumpWidget(
       ProviderScope(
         overrides: [apiProvider.overrideWith((ref) => api)],
@@ -90,6 +92,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.textContaining('No extra repayment suggested'), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Principal paid (PHP)'),
       '8.00',

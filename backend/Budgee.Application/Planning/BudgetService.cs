@@ -317,12 +317,22 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
     {
         var debt = await store.Find<Debt>(id, ct) ?? throw Missing();
         Rules.Money(input.AmountMinor, true);
-        var safe = (await Forecast(Today.AddDays(90), ct)).SafeToSpendMinor;
+        Rules.Require(input.AmountMinor <= debt.BalanceMinor, "OVERPAYMENT", "Extra repayment exceeds the recorded debt balance.", 409);
+        var forecast = await Forecast(Today.AddDays(90), ct);
+        var safe = forecast.Shortages.Count == 0 ? forecast.SafeToSpendMinor : 0;
         Rules.Require(input.AmountMinor <= safe, "PROTECTED_CASH", "Extra repayment exceeds money available after planned commitments.", 409);
         var item = new Obligation { UserId = user.Id, SeriesId = Guid.NewGuid(), DebtId = id, Name = debt.Name,
             Kind = ObligationKind.DebtAdditional, AmountMinor = input.AmountMinor, DueOn = Today };
         store.Add(item);
         return await Pay(item.Id, new(input.AmountMinor, input.PrincipalMinor, input.InterestMinor, input.FeesMinor, input.AllocationUnknown, ActualOn: input.ActualOn), ct);
+    }
+    public async Task<object> ExtraDebtGuidance(Guid id, CancellationToken ct)
+    {
+        var debt = await store.Find<Debt>(id, ct) ?? throw Missing();
+        var forecast = await Forecast(Today.AddDays(90), ct);
+        return new { suggestedExtraRepaymentMinor = forecast.Shortages.Count == 0 ? Math.Min(forecast.SafeToSpendMinor, debt.BalanceMinor) : 0,
+            horizonEnd = forecast.HorizonEnd,
+            reason = forecast.Shortages.Count == 0 ? "After protected commitments in the next 90 days." : "Upcoming commitments have a shortage." };
     }
     public async Task<MutationResult> Reserve(Guid id, SetReservation input, CancellationToken ct)
     {

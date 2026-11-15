@@ -14,6 +14,8 @@ An expense has a category, an essential or discretionary kind, and a fixed or va
 
 Debt payment confirmation requires either `allocationUnknown: true` or an explicit principal, interest and fees split that sums to the amount. Only the principal component reduces the recorded principal balance. An unknown split leaves that balance unchanged. `POST /api/v1/debts/{id}/extra-payment` records an additional repayment only when the amount fits the current safe to spend after planned commitments in the supported 90-day forecast.
 
+`GET /api/v1/debts/{id}/extra-payment-guidance` shows the optional amount available after protected commitments over that same 90-day horizon. It recommends zero if the forecast has a shortage. This is a cash safety bound, not a creditor payoff or interest optimization guarantee.
+
 When a creditor statement differs from the recorded principal balance, `POST /api/v1/debts/{id}/balance-correction` sets the stated balance with a reason. An immutable event preserves the prior and new balances; `GET /api/v1/debt-balance-corrections` exposes that history. This is a statement correction, not inferred interest accrual.
 
 ## Corrections

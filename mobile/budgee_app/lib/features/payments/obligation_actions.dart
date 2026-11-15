@@ -18,10 +18,17 @@ class _ActionsState extends ConsumerState<ObligationActions> {
   String get _actualDateText =>
       '${_actualDate.year.toString().padLeft(4, '0')}-${_actualDate.month.toString().padLeft(2, '0')}-${_actualDate.day.toString().padLeft(2, '0')}';
   late Future<List<Map<String, dynamic>>> _payments;
+  Future<Map<String, dynamic>>? _extraGuidance;
   @override
   void initState() {
     super.initState();
     _payments = _loadPayments();
+    if (widget.item['kind'] == 'DebtMinimum' && widget.item['debtId'] != null) {
+      _extraGuidance = ref
+          .read(apiProvider)
+          .get('/debts/${widget.item['debtId']}/extra-payment-guidance')
+          .then((value) => (value as Map).cast<String, dynamic>());
+    }
   }
 
   Future<List<Map<String, dynamic>>> _loadPayments() async {
@@ -408,6 +415,21 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                 onPressed: _busy ? null : () => _save(true),
                 child: const Text('Record payment made'),
               ),
+              if (widget.item['kind'] == 'DebtMinimum' &&
+                  widget.item['debtId'] != null)
+                FutureBuilder<Map<String, dynamic>>(
+                  future: _extraGuidance,
+                  builder: (context, snapshot) {
+                    if (!snapshot.hasData) return const SizedBox.shrink();
+                    final suggested =
+                        snapshot.data!['suggestedExtraRepaymentMinor'] as int;
+                    return Text(
+                      suggested > 0
+                          ? 'Optional extra repayment: up to ${formatMinor(suggested)} after protected commitments through ${snapshot.data!['horizonEnd']}.'
+                          : 'No extra repayment suggested while planned commitments need protection.',
+                    );
+                  },
+                ),
               if (widget.item['kind'] == 'DebtMinimum' &&
                   widget.item['debtId'] != null)
                 TextButton(

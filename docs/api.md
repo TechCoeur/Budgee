@@ -25,6 +25,7 @@ All writes require a nonempty UUID `Idempotency-Key`. Keep it when retrying iden
 | POST | `/debts` | Create debt and next minimum-payment obligation |
 | PUT | `/debts/{id}/future` | Change future debt terms and unpaid schedule |
 | POST | `/debts/{id}/balance-correction` | Record a reasoned principal-balance correction |
+| GET | `/debts/{id}/extra-payment-guidance` | 90-day protected optional repayment amount |
 | GET | `/debt-balance-corrections`, `/debt-balance-corrections/page` | Immutable correction history |
 | POST | `/expenses` | Create one-off/recurring expense obligations |
 | PUT | `/expenses/{id}/future` | Edit this and later eligible expense occurrences |

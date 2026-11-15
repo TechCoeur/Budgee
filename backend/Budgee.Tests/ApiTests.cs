@@ -136,11 +136,17 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             dueOn = Future, type = "Loan", frequency = "Once" })).EnsureSuccessStatusCode();
         (await Write(client, "/expenses", new { name = "Food", amountMinor = 4000, firstOn = Future, frequency = "Once", essential = true })).EnsureSuccessStatusCode();
         var debtId = (await client.GetFromJsonAsync<JsonElement>("/api/v1/debts"))[0].GetProperty("id").GetGuid();
+        var guidance = await client.GetFromJsonAsync<JsonElement>($"/api/v1/debts/{debtId}/extra-payment-guidance");
+        Assert.Equal(3000, guidance.GetProperty("suggestedExtraRepaymentMinor").GetInt64());
+        using var other = fixture.Client(Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/v1/debts/{debtId}/extra-payment-guidance")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Write(client, $"/debts/{debtId}/extra-payment", new { amountMinor = 4000, principalMinor = 4000 })).StatusCode);
         (await Write(client, $"/debts/{debtId}/extra-payment", new { amountMinor = 3000, principalMinor = 3000 })).EnsureSuccessStatusCode();
         var debt = (await client.GetFromJsonAsync<JsonElement>("/api/v1/debts"))[0];
         Assert.Equal(47000, debt.GetProperty("balanceMinor").GetInt64());
         Assert.Equal(7000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        guidance = await client.GetFromJsonAsync<JsonElement>($"/api/v1/debts/{debtId}/extra-payment-guidance");
+        Assert.Equal(0, guidance.GetProperty("suggestedExtraRepaymentMinor").GetInt64());
     }
     [Fact]
     public async Task ReportedOverspendAndReversalKeepOriginalPayment()
