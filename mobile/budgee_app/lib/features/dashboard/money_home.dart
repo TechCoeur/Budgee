@@ -132,13 +132,15 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
   );
   String _fundingLabel(Map<String, dynamic> allocation) {
     final expected = (allocation['expectedIncome'] as List<dynamic>).fold<int>(
-      0, (sum, source) => sum + (source['amountMinor'] as int),
+      0,
+      (sum, source) => sum + (source['amountMinor'] as int),
     );
     return '\nConfirmed: ${formatMinor(allocation['confirmedMinor'] as int)}'
         ' · Reserved: ${formatMinor(allocation['reservedMinor'] as int)}'
         ' · Expected payday: ${formatMinor(expected)}'
         ' · Shortfall: ${formatMinor(allocation['shortfallMinor'] as int)}';
   }
+
   Widget _plan(BuildContext context, Map<String, dynamic> plan) {
     final shortages = plan['shortages'] as List<dynamic>;
     final timeline = plan['timeline'] as List<dynamic>;
