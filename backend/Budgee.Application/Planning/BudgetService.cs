@@ -269,7 +269,14 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         else Rules.Require(input.PrincipalMinor is null && input.InterestMinor is null && input.FeesMinor is null && !input.AllocationUnknown,
             "INVALID_ALLOCATION", "Expense payments do not have debt allocation.");
         wallet.AvailableMinor = Rules.Ledger(checked(wallet.AvailableMinor - input.AmountMinor)); item.PaidMinor += input.AmountMinor;
+        var reservedBeforePayment = item.ReservedMinor;
         item.ReservedMinor = input.ReportedActual ? 0 : Math.Max(0, item.ReservedMinor - input.AmountMinor);
+        if (reservedBeforePayment > 0)
+            store.Add(new AuditEvent { UserId = user.Id, Action = "ReservationConsumed", EntityId = id,
+                CreatedAt = clock.GetUtcNow(), DataJson = JsonSerializer.Serialize(new {
+                    paymentMinor = input.AmountMinor, consumedMinor = Math.Min(reservedBeforePayment, input.AmountMinor),
+                    releasedMinor = reservedBeforePayment - Math.Min(reservedBeforePayment, input.AmountMinor) - item.ReservedMinor,
+                    activeMinor = item.ReservedMinor }) });
         var payment = new Payment { UserId = user.Id, ObligationId = id, AmountMinor = input.AmountMinor,
             PrincipalMinor = input.PrincipalMinor, InterestMinor = input.InterestMinor, FeesMinor = input.FeesMinor,
             AllocationUnknown = input.AllocationUnknown, ActualOn = actualOn, Reason = reason, ConfirmedAt = clock.GetUtcNow() };
@@ -347,7 +354,13 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         Rules.Require(input.AmountMinor <= item.RemainingMinor, "EXCESS_RESERVATION", "Reservation exceeds the unpaid amount.", 409);
         var totalOthers = (await store.List<Obligation>(o => o.Id != id, ct)).Sum(o => o.ReservedMinor);
         Rules.Require(checked(totalOthers + input.AmountMinor) <= wallet.AvailableMinor, "INSUFFICIENT_CASH", "Reservations exceed confirmed cash.", 409);
-        item.ReservedMinor = input.AmountMinor; Audit("ReservationUpdated", id); return new(id);
+        var previous = item.ReservedMinor;
+        Rules.Require(previous != input.AmountMinor, "NO_CHANGE", "Choose a changed reservation amount.");
+        item.ReservedMinor = input.AmountMinor;
+        store.Add(new AuditEvent { UserId = user.Id, Action = input.AmountMinor == 0 ? "ReservationReleased" : "ReservationSet",
+            EntityId = id, CreatedAt = clock.GetUtcNow(),
+            DataJson = JsonSerializer.Serialize(new { previousMinor = previous, activeMinor = input.AmountMinor }) });
+        return new(id);
     }
     public async Task<ForecastResult> Forecast(DateOnly end, CancellationToken ct)
     {
