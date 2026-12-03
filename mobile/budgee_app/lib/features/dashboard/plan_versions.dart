@@ -197,7 +197,9 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
                 ),
                 Text('Version ${accepted['id']}'),
                 if (accepted['status'] == 'stale')
-                  const Text('This accepted plan is stale. Create an updated plan before changing funding.'),
+                  const Text(
+                    'This accepted plan is stale. Create an updated plan before changing funding.',
+                  ),
                 const Text(
                   'Refresh and create a new version after your money or commitments change.',
                 ),
@@ -205,7 +207,9 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
                     in (accepted['snapshot']['funding'] as List<dynamic>? ??
                         []))
                   ListTile(
-                    title: Text('${item['dueOn']} · ${item['obligationId']}'),
+                    title: Text(
+                      '${item['dueOn']} · ${_name(accepted, item['obligationId'] as String)}',
+                    ),
                     subtitle: Text(
                       'Confirmed ${formatMinor(item['confirmedMinor'] as int)} · '
                       'Shortfall ${formatMinor(item['shortfallMinor'] as int)}',
@@ -230,5 +234,13 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
         ),
       ],
     );
+  }
+
+  String _name(Map<String, dynamic> accepted, String id) {
+    final lines = accepted['snapshot']['timeline'] as List<dynamic>? ?? [];
+    for (final line in lines) {
+      if (line['id'] == id) return line['name'] as String;
+    }
+    return 'Planned payment';
   }
 }
