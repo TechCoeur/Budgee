@@ -216,6 +216,10 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var payment = await Write(client, $"/obligations/{id}/pay", new { amountMinor = 1000, principalMinor = 1000 });
         payment.EnsureSuccessStatusCode();
         var paymentId = (await Json(payment)).GetProperty("id").GetGuid();
+        var scheduled = (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations")).EnumerateArray()
+            .First(x => x.GetProperty("id").GetGuid() != id && x.GetProperty("debtId").GetGuid() == debtId);
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client, $"/obligations/{scheduled.GetProperty("id").GetGuid()}/reservation",
+            new { amountMinor = 100 }, method: HttpMethod.Put)).StatusCode);
         var settled = await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current");
         Assert.DoesNotContain(settled.GetProperty("timeline").EnumerateArray(), x =>
             x.GetProperty("debtId").ValueKind != JsonValueKind.Null && x.GetProperty("debtId").GetGuid() == debtId);
