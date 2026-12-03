@@ -17,6 +17,8 @@ class MoneyHome extends ConsumerStatefulWidget {
 
 class _MoneyHomeState extends ConsumerState<MoneyHome> {
   int _tab = 0;
+  String? _lastCalculatedAt;
+  String? _lastUserId;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -65,11 +67,23 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               .watch(forecastProvider)
               .when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, s) => ErrorNotice(
-                  e,
-                  retry: () => ref.invalidate(forecastProvider),
+                error: (e, s) => Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (_lastCalculatedAt != null &&
+                        _lastUserId == ref.read(authenticationProvider).session?.user.id)
+                      Text('Plan unavailable. Last calculated $_lastCalculatedAt. Refresh before acting.'),
+                    ErrorNotice(
+                      e,
+                      retry: () => ref.invalidate(forecastProvider),
+                    ),
+                  ],
                 ),
-                data: (plan) => _plan(context, plan),
+                data: (plan) {
+                  _lastUserId = ref.read(authenticationProvider).session?.user.id;
+                  _lastCalculatedAt = plan['calculatedAt'] as String?;
+                  return _plan(context, plan);
+                },
               ),
   );
   Widget _more(BuildContext context) => ListView(
