@@ -46,6 +46,7 @@ public sealed class PlanService(IBudgetStore store, BudgetService budget, ICurre
         var accepted = (await Records(ct)).Where(x => x.Action == "PlanAccepted").LastOrDefault();
         if (accepted is null) return null;
         var version = Read(accepted);
+        if (version.Snapshot.HorizonEnd < budget.Today) return version with { Status = "stale" };
         var current = await budget.Forecast(version.Snapshot.HorizonEnd, ct);
         return Hash(current) == version.InputHash ? version : version with { Status = "stale" };
     }
@@ -68,6 +69,7 @@ public sealed class PlanService(IBudgetStore store, BudgetService budget, ICurre
             "STALE_PLAN", "A newer plan was accepted. Create a new proposal.", 409);
         var saved = Read(proposal!);
         Rules.Require(saved.InputHash == input.InputHash, "STALE_PLAN", "Plan version does not match the preview.", 409);
+        Rules.Require(saved.Snapshot.HorizonEnd >= budget.Today, "STALE_PLAN", "The proposal has expired. Refresh the plan.", 409);
         var current = await budget.Forecast(saved.Snapshot.HorizonEnd, ct);
         Rules.Require(Hash(current) == saved.InputHash, "STALE_PLAN", "Money or commitments changed. Refresh the plan.", 409);
         var accepted = new PlanVersion(Guid.NewGuid(), "accepted", saved.InputHash, clock.GetUtcNow(), saved.Snapshot, saved.Id);
