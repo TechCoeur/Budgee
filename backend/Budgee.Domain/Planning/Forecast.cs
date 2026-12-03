@@ -81,30 +81,29 @@ public static class Forecast
         // and expected income is only eligible after its calendar date's obligations.
         var reservedPool = outstanding.Sum(o => o.ReservedMinor);
         var confirmedPool = Math.Max(0, checked(input.AvailableMinor - reservedPool));
-        var expectedPool = new Queue<(Guid Id, long Remaining)>();
+        var expectedPool = income.OrderBy(i => i.ExpectedOn).ThenBy(i => i.Id)
+            .Select(i => new { i.Id, i.ExpectedOn, Remaining = i.AmountMinor }).ToList();
         var funding = new List<FundingAllocation>();
-        foreach (var date in obligations.Select(o => o.DueOn < input.Today ? input.Today : o.DueOn)
-                     .Concat(income.Select(i => i.ExpectedOn)).Distinct().OrderBy(d => d))
+        // Protect essentials and required minimums before optional outflows. Within
+        // each priority, earlier deadlines and then stable IDs take precedence.
+        foreach (var item in obligations.OrderBy(o => (int)o.Kind).ThenBy(o => o.DueOn).ThenBy(o => o.Id))
         {
-            foreach (var item in obligations.Where(o => (o.DueOn < input.Today ? input.Today : o.DueOn) == date)
-                         .OrderBy(o => (int)o.Kind).ThenBy(o => o.Id))
+            var need = item.RemainingMinor - item.ReservedMinor;
+            var confirmedPart = Math.Min(need, confirmedPool);
+            confirmedPool -= confirmedPart; need -= confirmedPart;
+            var sources = new List<FundingSource>();
+            var due = item.DueOn < input.Today ? input.Today : item.DueOn;
+            for (var index = 0; index < expectedPool.Count && need > 0; index++)
             {
-                var need = item.RemainingMinor - item.ReservedMinor;
-                var confirmedPart = Math.Min(need, confirmedPool);
-                confirmedPool -= confirmedPart; need -= confirmedPart;
-                var sources = new List<FundingSource>();
-                while (need > 0 && expectedPool.Count > 0)
-                {
-                    var source = expectedPool.Dequeue();
-                    var used = Math.Min(need, source.Remaining);
-                    sources.Add(new(source.Id, used)); need -= used;
-                    if (source.Remaining > used) expectedPool.Enqueue((source.Id, source.Remaining - used));
-                }
-                funding.Add(new(item.Id, item.DueOn, item.ReservedMinor, confirmedPart, sources, need));
+                var source = expectedPool[index];
+                if (source.ExpectedOn >= due || source.Remaining == 0) continue;
+                var used = Math.Min(need, source.Remaining);
+                sources.Add(new(source.Id, used)); need -= used;
+                expectedPool[index] = new { source.Id, source.ExpectedOn, Remaining = source.Remaining - used };
             }
-            foreach (var source in income.Where(i => i.ExpectedOn == date).OrderBy(i => i.Id))
-                expectedPool.Enqueue((source.Id, source.AmountMinor));
+            funding.Add(new(item.Id, item.DueOn, item.ReservedMinor, confirmedPart, sources, need));
         }
+        funding = funding.OrderBy(x => x.DueOn).ThenBy(x => x.ObligationId).ToList();
         // Do not recommend extra savings if any due-date shortage occurs or protected funds are needed.
         var savings = shortages.Count > 0 ? 0 : Math.Min(safe, Math.Max(0, lowest - input.BufferMinor - input.PlannedSavingsMinor));
         return new("PHP", input.Today, input.HorizonEnd, input.AvailableMinor, safe, lowest, savings,
