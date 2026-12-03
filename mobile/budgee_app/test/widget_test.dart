@@ -69,6 +69,28 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('failed refresh hides stale cash and dates the unavailable plan', (tester) async {
+    var connected = true;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          forecastProvider.overrideWith((_) async {
+            if (!connected) throw const ApiFailure('Could not connect.');
+            return {...plan, 'calculatedAt': '2026-10-10T01:00:00Z'};
+          }),
+        ],
+        child: MaterialApp(theme: budgeeTheme(), home: const MoneyHome()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('₱7,000.00'), findsOneWidget);
+    connected = false;
+    await tester.tap(find.byTooltip('Refresh money plan'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Plan unavailable. Last calculated 2026-10-10'), findsOneWidget);
+    expect(find.text('₱7,000.00'), findsNothing);
+    expect(find.text('Could not connect.'), findsOneWidget);
+  });
   testWidgets('Plan labels confirmed, expected and shortfall funding', (
     tester,
   ) async {
