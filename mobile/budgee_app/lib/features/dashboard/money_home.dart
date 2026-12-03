@@ -71,8 +71,11 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     if (_lastCalculatedAt != null &&
-                        _lastUserId == ref.read(authenticationProvider).session?.user.id)
-                      Text('Plan unavailable. Last calculated $_lastCalculatedAt. Refresh before acting.'),
+                        _lastUserId ==
+                            ref.read(authenticationProvider).session?.user.id)
+                      Text(
+                        'Plan unavailable. Last calculated $_lastCalculatedAt. Refresh before acting.',
+                      ),
                     ErrorNotice(
                       e,
                       retry: () => ref.invalidate(forecastProvider),
@@ -80,7 +83,11 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   ],
                 ),
                 data: (plan) {
-                  _lastUserId = ref.read(authenticationProvider).session?.user.id;
+                  _lastUserId = ref
+                      .read(authenticationProvider)
+                      .session
+                      ?.user
+                      .id;
                   _lastCalculatedAt = plan['calculatedAt'] as String?;
                   return _plan(context, plan);
                 },
