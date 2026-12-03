@@ -134,13 +134,32 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Confirm funding change?'),
-          content: Text(
-            'Confirmed funding: ${formatMinor(preview['before']['confirmedMinor'] as int)} '
-            '→ ${formatMinor(preview['after']['confirmedMinor'] as int)}. '
-            'Shortfall after: ${formatMinor(preview['after']['shortfallMinor'] as int)}. '
-            '${affected.length} other item(s) affected. '
-            '${preview['createsShortfall'] == true ? 'A shortfall remains. ' : ''}'
-            'This changes your plan only; it does not pay a creditor.',
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Confirmed funding: ${formatMinor(preview['before']['confirmedMinor'] as int)} '
+                  '→ ${formatMinor(preview['after']['confirmedMinor'] as int)}.',
+                ),
+                Text(
+                  'Shortfall after: ${formatMinor(preview['after']['shortfallMinor'] as int)}.',
+                ),
+                for (final item in affected)
+                  Text(
+                    '${_name(accepted, item['obligationId'] as String)} · ${item['dueOn']}: '
+                    '${formatMinor(item['shortfallMinor'] as int)} short after this change',
+                  ),
+                if (preview['createsShortfall'] == true)
+                  const Text(
+                    'A funding shortfall remains. Review your due dates and discretionary commitments.',
+                  ),
+                const Text(
+                  'This changes your plan only; creditor amounts and payment status stay unchanged.',
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(

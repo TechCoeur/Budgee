@@ -97,18 +97,19 @@ public sealed class PlanService(IBudgetStore store, BudgetService budget, ICurre
         var others = funding.Where(x => x.ObligationId != input.ObligationId).ToList();
         if (delta > 0)
         {
-            // Available cash may be moved only from optional allocations. Never take
-            // confirmed funding from essentials or minimum debt payments.
-            var optional = others.Where(x => active.Snapshot.Timeline.Any(t => t.Id == x.ObligationId &&
-                (t.Kind == "OtherExpense" || t.Kind == "DebtAdditional")))
-                .OrderByDescending(x => x.DueOn).ThenByDescending(x => x.ObligationId).ToList();
+            // Use unassigned cash, then optional allocations, then protected ones.
+            // A user-requested risky override is previewed with explicit affected
+            // essentials/minimums and remaining shortages before confirmation.
+            var donors = others.OrderBy(x => active.Snapshot.Timeline.Any(t => t.Id == x.ObligationId &&
+                (t.Kind == "OtherExpense" || t.Kind == "DebtAdditional")) ? 0 : 1)
+                .ThenByDescending(x => x.DueOn).ThenByDescending(x => x.ObligationId).ToList();
             var free = Math.Max(0, active.Snapshot.ConfirmedAvailableMinor - active.Snapshot.Breakdown.ReservedMinor
                 - active.Snapshot.Breakdown.BufferMinor - active.Snapshot.Breakdown.PlannedSavingsMinor
                 - funding.Sum(x => x.ConfirmedMinor));
-            Rules.Require(delta <= free + optional.Sum(x => x.ConfirmedMinor), "PROTECTED_CASH",
-                "The change would take money protected for essentials or debt minimums.", 409);
+            Rules.Require(delta <= free + donors.Sum(x => x.ConfirmedMinor), "INSUFFICIENT_CASH",
+                "The requested funding exceeds available confirmed allocations.", 409);
             var remaining = delta - Math.Min(delta, free);
-            foreach (var donor in optional.Where(x => remaining > 0))
+            foreach (var donor in donors.Where(x => remaining > 0))
             {
                 var taken = Math.Min(remaining, donor.ConfirmedMinor);
                 var pos = others.FindIndex(x => x.ObligationId == donor.ObligationId);
