@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Budgee.Api.Endpoints;
 using Budgee.Api.Security;
+using Budgee.Application.Account;
 using Budgee.Application.Planning;
 using Budgee.Application.Shared;
 using Budgee.Domain.Shared;
@@ -77,6 +78,7 @@ builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o
     .UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Budgee"))
     .AddInterceptors(new RuntimeSecurityInterceptor()));
 builder.Services.AddScoped<IBudgetStore, BudgetStore>();
+builder.Services.AddScoped<AccountExportService>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<PlanService>();
 builder.Services.AddScoped<Budgee.Application.Savings.SavingsService>();

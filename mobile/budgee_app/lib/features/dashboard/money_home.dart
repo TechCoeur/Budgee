@@ -159,6 +159,11 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
   Widget _plan(BuildContext context, Map<String, dynamic> plan) {
     final shortages = plan['shortages'] as List<dynamic>;
     final timeline = plan['timeline'] as List<dynamic>;
+    final obligationNames = <String, String>{
+      for (final item in timeline)
+        if (item['kind'] != 'ExpectedIncome')
+          item['id'] as String: item['name'] as String,
+    };
     final breakdown = plan['breakdown'] as Map<String, dynamic>;
     final paydays = timeline.where((item) => item['kind'] == 'ExpectedIncome');
     final funding = <String, Map<String, dynamic>>{
@@ -268,7 +273,8 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                     ),
                     for (final s in shortages)
                       Text(
-                        '${s['on']}: ${formatMinor(s['amountMinor'] as int)} short',
+                        '${s['on']}: ${obligationNames[s['obligationId']] ?? 'Available cash'} '
+                        'is ${formatMinor(s['amountMinor'] as int)} short',
                       ),
                     const SizedBox(height: 8),
                     const Text(
@@ -316,9 +322,12 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   title: Text(item['name'] as String),
                   subtitle: Text(
                     '${item['on']} · ${item['kind'] == 'ExpectedIncome' ? 'Expected income' : 'Planned payment'}\nProjected after: ${formatMinor(item['projectedBalanceMinor'] as int)}'
-                    '${funding[item['id']] == null ? '' : _fundingLabel(funding[item['id']]!)}',
+                    '${funding[item['id']] == null ? '' : _fundingLabel(funding[item['id']]!)}'
+                    '${MediaQuery.textScalerOf(context).scale(14) >= 28 ? '\nAmount: ${formatMinor(item['amountMinor'] as int)}' : ''}',
                   ),
-                  trailing: Text(formatMinor(item['amountMinor'] as int)),
+                  trailing: MediaQuery.textScalerOf(context).scale(14) >= 28
+                      ? null
+                      : Text(formatMinor(item['amountMinor'] as int)),
                   onTap: item['kind'] == 'ExpectedIncome'
                       ? () => Navigator.push(
                           context,
