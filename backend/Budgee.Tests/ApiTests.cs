@@ -204,6 +204,31 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Empty((await bob.GetFromJsonAsync<JsonElement>("/api/v1/debt-balance-corrections")).EnumerateArray());
     }
     [Fact]
+    public async Task SettledDebtStopsForecastingMinimumsAndReappearsAfterReversal()
+    {
+        using var client = fixture.Client(Guid.NewGuid()); await Setup(client, 10000);
+        (await Write(client, "/debts", new { name = "Loan", balanceMinor = 1000, minimumMinor = 1000, annualRateBps = (int?)null,
+            dueOn = Future, type = "Loan", frequency = "Monthly" })).EnsureSuccessStatusCode();
+        var obligation = (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations")).EnumerateArray()
+            .OrderBy(x => x.GetProperty("dueOn").GetString()).First();
+        var id = obligation.GetProperty("id").GetGuid();
+        var debtId = obligation.GetProperty("debtId").GetGuid();
+        var payment = await Write(client, $"/obligations/{id}/pay", new { amountMinor = 1000, principalMinor = 1000 });
+        payment.EnsureSuccessStatusCode();
+        var paymentId = (await Json(payment)).GetProperty("id").GetGuid();
+        var scheduled = (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations")).EnumerateArray()
+            .First(x => x.GetProperty("id").GetGuid() != id && x.GetProperty("debtId").GetGuid() == debtId);
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client, $"/obligations/{scheduled.GetProperty("id").GetGuid()}/reservation",
+            new { amountMinor = 100 }, method: HttpMethod.Put)).StatusCode);
+        var settled = await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current");
+        Assert.DoesNotContain(settled.GetProperty("timeline").EnumerateArray(), x =>
+            x.GetProperty("debtId").ValueKind != JsonValueKind.Null && x.GetProperty("debtId").GetGuid() == debtId);
+        (await Write(client, $"/payments/{paymentId}/reverse", new { reason = "Creditor reversed payment" })).EnsureSuccessStatusCode();
+        var restored = await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current");
+        Assert.Contains(restored.GetProperty("timeline").EnumerateArray(), x =>
+            x.GetProperty("debtId").ValueKind != JsonValueKind.Null && x.GetProperty("debtId").GetGuid() == debtId);
+    }
+    [Fact]
     public async Task DebtFutureEditKeepsConfirmedHistory()
     {
         using var client = fixture.Client(Guid.NewGuid()); await Setup(client, 100000);

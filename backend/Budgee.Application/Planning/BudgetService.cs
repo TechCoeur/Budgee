@@ -339,6 +339,11 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         var wallet = await Wallet(ct); Rules.Money(input.AmountMinor);
         var item = await store.Find<Obligation>(id, ct) ?? throw Missing();
         Rules.Require(!item.IsCancelled, "CANCELLED", "This expense was cancelled.", 409);
+        if (item.DebtId is { } debtId && input.AmountMinor > 0)
+        {
+            var debt = await store.Find<Debt>(debtId, ct) ?? throw Missing();
+            Rules.Require(debt.BalanceMinor > 0, "SETTLED_DEBT", "This debt has no recorded balance to reserve.", 409);
+        }
         Rules.Require(input.AmountMinor <= item.RemainingMinor, "EXCESS_RESERVATION", "Reservation exceeds the unpaid amount.", 409);
         var totalOthers = (await store.List<Obligation>(o => o.Id != id, ct)).Sum(o => o.ReservedMinor);
         Rules.Require(checked(totalOthers + input.AmountMinor) <= wallet.AvailableMinor, "INSUFFICIENT_CASH", "Reservations exceed confirmed cash.", 409);
@@ -347,9 +352,15 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
     public async Task<ForecastResult> Forecast(DateOnly end, CancellationToken ct)
     {
         var wallet = await Wallet(ct);
+        var debts = await store.List<Debt>(ct: ct);
+        var openDebtIds = debts.Where(d => d.BalanceMinor > 0).Select(d => d.Id).ToHashSet();
+        var obligations = await store.List<Obligation>(o => !o.IsCancelled && (o.DueOn <= end || o.ReservedMinor > 0) && o.PaidMinor < o.AmountMinor, ct);
+        // A zero recorded balance has no remaining minimum to protect. Keep the scheduled
+        // records intact so a later statement correction or payment reversal can restore them.
+        obligations = obligations.Where(o => o.DebtId is null || openDebtIds.Contains(o.DebtId.Value)).ToList();
         return Domain.Planning.Forecast.Calculate(new(wallet.AvailableMinor, wallet.BufferMinor, wallet.PlannedSavingsMinor, Today, end,
             await store.List<IncomeEvent>(i => i.ConfirmedAt == null && i.CancelledAt == null && i.ExpectedOn >= Today && i.ExpectedOn <= end, ct),
-            await store.List<Obligation>(o => !o.IsCancelled && (o.DueOn <= end || o.ReservedMinor > 0) && o.PaidMinor < o.AmountMinor, ct)));
+            obligations));
     }
     private static RuleViolation Missing() => new("NOT_FOUND", "Record not found.", 404);
 }
