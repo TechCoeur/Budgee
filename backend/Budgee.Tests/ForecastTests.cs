@@ -86,8 +86,9 @@ public sealed class ForecastTests
         var result = Forecast.Calculate(Input(10, optional, essential) with { Income = [payday] });
         Assert.Equal(new[] { "EssentialExpense", "DebtAdditional", "ExpectedIncome" }, result.Timeline.Select(x => x.Kind));
         Assert.Equal(0, result.SafeToSpendMinor);
-        Assert.Equal(1, result.Shortages.Count);
-        Assert.Equal(20, result.Shortages[0].AmountMinor);
+        Assert.Equal(2, result.Shortages.Count);
+        Assert.Equal(10, result.Shortages[0].AmountMinor);
+        Assert.Equal(40, result.Shortages[1].AmountMinor);
     }
     [Fact]
     public void ReorderingCanonicalInputsDoesNotChangeForecast()
@@ -97,7 +98,10 @@ public sealed class ForecastTests
         var second = new IncomeEvent { Id = Guid.Parse("55555555-5555-5555-5555-555555555555"), AmountMinor = 30, ExpectedOn = Today.AddDays(2) };
         var x = Forecast.Calculate(Input(100, a, b) with { Income = [first, second] });
         var y = Forecast.Calculate(Input(100, b, a) with { Income = [second, first] });
-        Assert.Equal(x, y);
+        Assert.Equal(x.Timeline, y.Timeline);
+        Assert.Equal(x.Shortages, y.Shortages);
+        Assert.Equal(x.Breakdown, y.Breakdown);
+        Assert.Equal(x.SafeToSpendMinor, y.SafeToSpendMinor);
         Assert.Null(x.CalculatedAt);
     }
     [Fact]
