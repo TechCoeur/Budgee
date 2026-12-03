@@ -16,18 +16,19 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var id = goal.GetProperty("id").GetGuid();
         Assert.Equal(9700, (await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current"))
             .GetProperty("safeToSpendMinor").GetInt64());
+        (await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 1000 })).EnsureSuccessStatusCode();
         var key = Guid.NewGuid();
-        var first = await Json(await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 1000 }, key));
-        var retry = await Json(await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 1000 }, key));
+        var first = await Json(await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 500 }, key));
+        var retry = await Json(await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 500 }, key));
         Assert.Equal(first.GetProperty("savedMinor").GetInt64(), retry.GetProperty("savedMinor").GetInt64());
-        Assert.Equal(1000, first.GetProperty("savedMinor").GetInt64());
+        Assert.Equal(1500, first.GetProperty("savedMinor").GetInt64());
         Assert.Equal(0, first.GetProperty("plannedMinor").GetInt64());
-        Assert.Equal(9000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me"))
+        Assert.Equal(8500, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me"))
             .GetProperty("availableMinor").GetInt64());
         var ledger = await client.GetFromJsonAsync<JsonElement>($"/api/v1/savings-goals/{id}/contributions");
-        Assert.Equal(1, ledger.GetArrayLength());
+        Assert.Equal(2, ledger.GetArrayLength());
         Assert.Equal(300, ledger[0].GetProperty("plannedConsumedMinor").GetInt64());
-        Assert.Equal(9000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current"))
+        Assert.Equal(8500, (await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current"))
             .GetProperty("safeToSpendMinor").GetInt64());
     }
     [Fact]
