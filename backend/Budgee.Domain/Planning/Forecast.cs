@@ -13,7 +13,7 @@ public sealed record ForecastBreakdown(long ReservedMinor, long EssentialsMinor,
 public sealed record ForecastResult(string Currency, DateOnly AsOf, DateOnly HorizonEnd,
     long ConfirmedAvailableMinor, long SafeToSpendMinor, long LowestProjectedBalanceMinor,
     long SuggestedSavingsMinor, ForecastBreakdown Breakdown, IReadOnlyList<ForecastLine> Timeline,
-    IReadOnlyList<Shortage> Shortages, IReadOnlyList<string> Assumptions);
+    IReadOnlyList<Shortage> Shortages, IReadOnlyList<string> Assumptions, DateTimeOffset? CalculatedAt = null);
 
 public static class Forecast
 {
@@ -38,7 +38,7 @@ public static class Forecast
         long Unreserved(ObligationKind kind) => obligations.Where(o => o.Kind == kind).Sum(o => o.RemainingMinor - o.ReservedMinor);
         var essentials = Unreserved(ObligationKind.EssentialExpense);
         var debt = Unreserved(ObligationKind.DebtMinimum);
-        var other = Unreserved(ObligationKind.OtherExpense);
+        var other = checked(Unreserved(ObligationKind.OtherExpense) + Unreserved(ObligationKind.DebtAdditional));
         var protectedTotal = checked(reserved + essentials + debt + other + input.BufferMinor + input.PlannedSavingsMinor);
         // Conservative: protect every planned obligation in this horizon. Expected money is never spendable today.
         var safe = Math.Max(0, checked(input.AvailableMinor - protectedTotal));
@@ -60,7 +60,7 @@ public static class Forecast
             o.DebtId,
             Kind = o.Kind.ToString()
         })
-            .Concat(income.Select(i => new { i.Id, i.Name, On = i.ExpectedOn, Rank = 3, Amount = i.AmountMinor, Reserved = 0L, DebtId = (Guid?)null, Kind = "ExpectedIncome" }))
+            .Concat(income.Select(i => new { i.Id, i.Name, On = i.ExpectedOn, Rank = 4, Amount = i.AmountMinor, Reserved = 0L, DebtId = (Guid?)null, Kind = "ExpectedIncome" }))
             .OrderBy(e => e.On).ThenBy(e => e.Rank).ThenBy(e => e.Id);
         foreach (var e in events)
         {
