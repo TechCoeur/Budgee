@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Budgee.Application.Planning;
+using Budgee.Application.Account;
 using Budgee.Application.Shared;
 using Budgee.Application.Savings;
 using Budgee.Domain.Audit;
@@ -20,6 +21,14 @@ public static class BudgetEndpoints
     public static void MapBudget(this WebApplication app)
     {
         var api = app.MapGroup("/api/v1").RequireAuthorization().RequireRateLimiting("user");
+        api.MapGet("/me/export", async (AccountExportService export, BudgeeDbContext db, CancellationToken ct) =>
+        {
+            // Keep all pages in one database snapshot so concurrent writes cannot split the export.
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            var snapshot = await export.Generate(ct);
+            await transaction.CommitAsync(ct);
+            return Results.Json(snapshot, statusCode: 200, contentType: "application/json");
+        });
         api.MapGet("/me", async (IBudgetStore store, CancellationToken ct) =>
         {
             var wallet = (await store.List<Wallet>(ct: ct)).SingleOrDefault();
