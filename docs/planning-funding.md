@@ -9,3 +9,7 @@ The `GET /api/v1/plans/current` response is a fresh, read-only calculation. `cal
 `funding` is a suggestion for each unpaid obligation in the horizon. `reservedMinor` and `confirmedMinor` identify portions covered by current cash; `expectedIncome` lists proposed sources and amounts dated before the obligation's due date; `shortfallMinor` is the remainder. The allocation protects essentials and required minimums before optional outflows, then earlier deadlines and IDs. Same-day income is not treated as available before a same-day obligation. None of these fields confirms a payment, reserves funds, initiates a transfer, or guarantees income will arrive.
 
 Funding suggestions are recalculated on each read after financial changes. Draft overrides, accepted versions, and durable snapshots belong to BG-23 and BG-25. Reservation history and richer status transitions belong to BG-24. The Home/Plan journey in BG-26 consumes this context and needs further stale/offline and retry coverage.
+
+## Reservation event history (BG-24 groundwork)
+
+`GET /api/v1/obligations/{id}/reservation-history` returns immutable tenant-scoped audit events for setting, releasing and consuming a reservation. Each event records its active balance; payment consumption records the consumed amount and any released remainder. Reservation changes leave confirmed cash unchanged, while explicit payment confirmation decreases cash once. This endpoint is a history view, not a bank transfer or payment confirmation. Richer obligation status and reversal behavior are still under BG-24 review.
