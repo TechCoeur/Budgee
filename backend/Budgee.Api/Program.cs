@@ -79,6 +79,7 @@ builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o
 builder.Services.AddScoped<IBudgetStore, BudgetStore>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<PlanService>();
+builder.Services.AddScoped<Budgee.Application.Savings.SavingsService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRateLimiter(o =>
 {

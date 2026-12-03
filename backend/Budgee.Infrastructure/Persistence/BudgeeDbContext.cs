@@ -4,6 +4,7 @@ using Budgee.Domain.Identity;
 using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
 using Budgee.Domain.Shared;
+using Budgee.Domain.Savings;
 using Microsoft.EntityFrameworkCore;
 namespace Budgee.Infrastructure.Persistence;
 
@@ -21,6 +22,13 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         Owned<Wallet>(b, "wallets"); Owned<IncomeEvent>(b, "income_events"); Owned<Debt>(b, "debts");
         Owned<DebtBalanceCorrection>(b, "debt_balance_corrections");
         Owned<Obligation>(b, "obligations"); Owned<Payment>(b, "payments"); Owned<PaymentCorrection>(b, "payment_corrections"); Owned<AuditEvent>(b, "audit_events"); Owned<MutationReceipt>(b, "mutation_receipts");
+        Owned<SavingsGoal>(b, "savings_goals"); Owned<SavingsContribution>(b, "savings_contributions");
+        b.Entity<SavingsGoal>().Property(x => x.Name).HasMaxLength(100);
+        b.Entity<SavingsGoal>().ToTable(t => t.HasCheckConstraint("savings_goal_amounts", "\"TargetMinor\" > 0 AND \"PlannedMinor\" >= 0 AND \"PlannedMinor\" <= \"TargetMinor\""));
+        b.Entity<SavingsContribution>().HasOne<SavingsGoal>().WithMany().HasForeignKey(x => new { x.UserId, x.GoalId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<SavingsContribution>().HasOne<SavingsContribution>().WithMany().HasForeignKey(x => new { x.UserId, x.OriginalContributionId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<SavingsContribution>().Property(x => x.Reason).HasMaxLength(300);
+        b.Entity<SavingsContribution>().ToTable(t => t.HasCheckConstraint("savings_contribution_amounts", "\"AmountMinor\" <> 0 AND \"PlannedConsumedMinor\" >= 0 AND \"PlannedConsumedMinor\" <= abs(\"AmountMinor\")"));
         b.Entity<Wallet>().HasIndex(x => x.UserId).IsUnique();
         b.Entity<Wallet>().Property(x => x.Currency).HasMaxLength(3);
         b.Entity<Wallet>().Property(x => x.Timezone).HasMaxLength(64);
@@ -84,7 +92,7 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
             Rules.Require(UserId != Guid.Empty && entry.Entity.UserId == UserId, "FORBIDDEN", "Record ownership mismatch.", 403);
             if (entry.State != EntityState.Added)
                 Rules.Require(entry.Property(x => x.UserId).OriginalValue == UserId, "FORBIDDEN", "Record ownership cannot change.", 403);
-            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt)
+            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt or SavingsContribution)
                 Rules.Require(entry.State == EntityState.Added, "IMMUTABLE_RECORD", "Financial confirmations and audit records are immutable.", 409);
         }
     }

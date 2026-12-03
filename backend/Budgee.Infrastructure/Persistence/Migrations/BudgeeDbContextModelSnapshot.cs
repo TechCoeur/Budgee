@@ -439,6 +439,88 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Budgee.Domain.Savings.SavingsContribution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GoalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OriginalContributionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("PlannedConsumedMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "GoalId");
+
+                    b.HasIndex("UserId", "OriginalContributionId");
+
+                    b.ToTable("savings_contributions", "budgee", t =>
+                        {
+                            t.HasCheckConstraint("savings_contribution_amounts", "\"AmountMinor\" <> 0 AND \"PlannedConsumedMinor\" >= 0 AND \"PlannedConsumedMinor\" <= abs(\"AmountMinor\")");
+                        });
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Savings.SavingsGoal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<long>("PlannedMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("TargetMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly?>("TargetOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("savings_goals", "budgee", t =>
+                        {
+                            t.HasCheckConstraint("savings_goal_amounts", "\"TargetMinor\" > 0 AND \"PlannedMinor\" >= 0 AND \"PlannedMinor\" <= \"TargetMinor\"");
+                        });
+                });
+
             modelBuilder.Entity("Budgee.Domain.Obligations.DebtBalanceCorrection", b =>
                 {
                     b.HasOne("Budgee.Domain.Obligations.Debt", null)
@@ -476,6 +558,22 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("UserId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Savings.SavingsContribution", b =>
+                {
+                    b.HasOne("Budgee.Domain.Savings.SavingsGoal", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "GoalId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Budgee.Domain.Savings.SavingsContribution", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "OriginalContributionId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

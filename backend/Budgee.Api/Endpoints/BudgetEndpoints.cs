@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Budgee.Application.Planning;
 using Budgee.Application.Shared;
+using Budgee.Application.Savings;
 using Budgee.Domain.Audit;
 using Budgee.Domain.Identity;
 using Budgee.Domain.Income;
@@ -122,6 +123,18 @@ public static class BudgetEndpoints
             return version is null ? Results.NotFound() : Results.Ok(version);
         });
         api.MapGet("/plans/history", (PlanService plans, CancellationToken ct) => plans.History(ct));
+        api.MapGet("/savings-goals", (SavingsService savings, CancellationToken ct) => savings.Goals(ct));
+        api.MapGet("/savings-goals/{id:guid}", (Guid id, SavingsService savings, CancellationToken ct) => savings.Goal(id, ct));
+        api.MapGet("/savings-goals/{id:guid}/contributions", (Guid id, SavingsService savings, CancellationToken ct) => savings.History(id, ct));
+        api.MapGet("/savings-goals/{id:guid}/suspend-preview", (Guid id, SavingsService savings, CancellationToken ct) => savings.PreviewSuspension(id, ct));
+        api.MapPost("/savings-goals", (CreateSavingsGoal input, SavingsService savings, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => savings.Create(input, ct), ct));
+        api.MapPut("/savings-goals/{id:guid}", (Guid id, EditSavingsGoal input, SavingsService savings, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => savings.Edit(id, input, ct), ct));
+        api.MapPost("/savings-goals/{id:guid}/contributions", (Guid id, RecordSavingsContribution input, SavingsService savings, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => savings.Contribute(id, input, ct), ct));
+        api.MapPost("/savings-contributions/{id:guid}/correct", (Guid id, CorrectSavingsContribution input, SavingsService savings, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => savings.Correct(id, input, ct), ct));
         api.MapPost("/plans/proposals", (DateOnly horizonEnd, PlanService plans, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { horizonEnd }, () => plans.Propose(horizonEnd, ct), ct));
         api.MapPost("/plans/accept", (AcceptPlan input, PlanService plans, IBudgetStore store, HttpContext context, CancellationToken ct) =>
