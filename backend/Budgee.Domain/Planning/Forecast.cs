@@ -8,12 +8,16 @@ public sealed record ForecastInput(long AvailableMinor, long BufferMinor, long P
 public sealed record ForecastLine(Guid Id, string Name, DateOnly On, string Kind, long AmountMinor,
     long ProjectedBalanceMinor, long ConfirmedOnlyBalanceMinor, long ReservedMinor, Guid? DebtId);
 public sealed record Shortage(Guid ObligationId, DateOnly On, long AmountMinor);
+public sealed record FundingSource(Guid IncomeId, long AmountMinor);
+public sealed record FundingAllocation(Guid ObligationId, DateOnly DueOn, long ReservedMinor,
+    long ConfirmedMinor, IReadOnlyList<FundingSource> ExpectedIncome, long ShortfallMinor);
 public sealed record ForecastBreakdown(long ReservedMinor, long EssentialsMinor, long DebtMinimumsMinor,
     long OtherExpensesMinor, long BufferMinor, long PlannedSavingsMinor);
 public sealed record ForecastResult(string Currency, DateOnly AsOf, DateOnly HorizonEnd,
     long ConfirmedAvailableMinor, long SafeToSpendMinor, long LowestProjectedBalanceMinor,
     long SuggestedSavingsMinor, ForecastBreakdown Breakdown, IReadOnlyList<ForecastLine> Timeline,
-    IReadOnlyList<Shortage> Shortages, IReadOnlyList<string> Assumptions, DateTimeOffset? CalculatedAt = null);
+    IReadOnlyList<Shortage> Shortages, IReadOnlyList<string> Assumptions, DateTimeOffset? CalculatedAt = null,
+    IReadOnlyList<FundingAllocation>? Funding = null);
 
 public static class Forecast
 {
@@ -73,12 +77,41 @@ public static class Forecast
             lowest = Math.Min(lowest, projected);
             timeline.Add(new(e.Id, e.Name, e.On, e.Kind, e.Amount, projected, confirmed, e.Reserved, e.DebtId));
         }
+        // Funding suggestions are virtual. A reservation is already part of its obligation,
+        // and expected income is only eligible after its calendar date's obligations.
+        var reservedPool = outstanding.Sum(o => o.ReservedMinor);
+        var confirmedPool = Math.Max(0, checked(input.AvailableMinor - reservedPool));
+        var expectedPool = new Queue<(Guid Id, long Remaining)>();
+        var funding = new List<FundingAllocation>();
+        foreach (var date in obligations.Select(o => o.DueOn < input.Today ? input.Today : o.DueOn)
+                     .Concat(income.Select(i => i.ExpectedOn)).Distinct().OrderBy(d => d))
+        {
+            foreach (var item in obligations.Where(o => (o.DueOn < input.Today ? input.Today : o.DueOn) == date)
+                         .OrderBy(o => (int)o.Kind).ThenBy(o => o.Id))
+            {
+                var need = item.RemainingMinor - item.ReservedMinor;
+                var confirmedPart = Math.Min(need, confirmedPool);
+                confirmedPool -= confirmedPart; need -= confirmedPart;
+                var sources = new List<FundingSource>();
+                while (need > 0 && expectedPool.Count > 0)
+                {
+                    var source = expectedPool.Dequeue();
+                    var used = Math.Min(need, source.Remaining);
+                    sources.Add(new(source.Id, used)); need -= used;
+                    if (source.Remaining > used) expectedPool.Enqueue((source.Id, source.Remaining - used));
+                }
+                funding.Add(new(item.Id, item.DueOn, item.ReservedMinor, confirmedPart, sources, need));
+            }
+            foreach (var source in income.Where(i => i.ExpectedOn == date).OrderBy(i => i.Id))
+                expectedPool.Enqueue((source.Id, source.AmountMinor));
+        }
         // Do not recommend extra savings if any due-date shortage occurs or protected funds are needed.
         var savings = shortages.Count > 0 ? 0 : Math.Min(safe, Math.Max(0, lowest - input.BufferMinor - input.PlannedSavingsMinor));
         return new("PHP", input.Today, input.HorizonEnd, input.AvailableMinor, safe, lowest, savings,
             new(reserved, essentials, debt, other, input.BufferMinor, input.PlannedSavingsMinor), timeline, shortages,
             ["Expected income is projected, never confirmed cash.", "Same-day obligations precede expected income.",
              "Reservations earmark an obligation and are not a second cash outflow.", "Overdue unpaid obligations are considered due today.",
-             "Safe-to-spend protects all obligations in this horizon; projections are estimates."]);
+             "Safe-to-spend protects all obligations in this horizon; projections are estimates."],
+            Funding: funding);
     }
 }
