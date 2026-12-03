@@ -69,7 +69,9 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('Plan labels confirmed, expected and shortfall funding', (tester) async {
+  testWidgets('Plan labels confirmed, expected and shortfall funding', (
+    tester,
+  ) async {
     final fundedPlan = <String, dynamic>{
       ...plan,
       'calculatedAt': '2026-10-10T01:00:00Z',
@@ -89,7 +91,10 @@ void main() {
           'confirmedMinor': 100000,
           'reservedMinor': 50000,
           'expectedIncome': [
-            {'incomeId': '22222222-2222-2222-2222-222222222222', 'amountMinor': 100000},
+            {
+              'incomeId': '22222222-2222-2222-2222-222222222222',
+              'amountMinor': 100000,
+            },
           ],
           'shortfallMinor': 50000,
         },
