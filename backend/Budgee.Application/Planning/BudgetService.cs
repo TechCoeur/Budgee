@@ -347,9 +347,15 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
     public async Task<ForecastResult> Forecast(DateOnly end, CancellationToken ct)
     {
         var wallet = await Wallet(ct);
+        var debts = await store.List<Debt>(ct: ct);
+        var openDebtIds = debts.Where(d => d.BalanceMinor > 0).Select(d => d.Id).ToHashSet();
+        var obligations = await store.List<Obligation>(o => !o.IsCancelled && (o.DueOn <= end || o.ReservedMinor > 0) && o.PaidMinor < o.AmountMinor, ct);
+        // A zero recorded balance has no remaining minimum to protect. Keep the scheduled
+        // records intact so a later statement correction or payment reversal can restore them.
+        obligations = obligations.Where(o => o.DebtId is null || openDebtIds.Contains(o.DebtId.Value)).ToList();
         return Domain.Planning.Forecast.Calculate(new(wallet.AvailableMinor, wallet.BufferMinor, wallet.PlannedSavingsMinor, Today, end,
             await store.List<IncomeEvent>(i => i.ConfirmedAt == null && i.CancelledAt == null && i.ExpectedOn >= Today && i.ExpectedOn <= end, ct),
-            await store.List<Obligation>(o => !o.IsCancelled && (o.DueOn <= end || o.ReservedMinor > 0) && o.PaidMinor < o.AmountMinor, ct)));
+            obligations));
     }
     private static RuleViolation Missing() => new("NOT_FOUND", "Record not found.", 404);
 }
