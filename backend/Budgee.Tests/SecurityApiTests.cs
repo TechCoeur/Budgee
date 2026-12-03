@@ -107,7 +107,8 @@ public sealed class SecurityApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
         (await Write(alice, "/expenses", new { userId = other, name = "Private expense marker", amountMinor = 1000, firstOn = Due, frequency = "Once", essential = true })).EnsureSuccessStatusCode();
         var obligations = await alice.GetFromJsonAsync<JsonElement>("/api/v1/obligations");
         var income = (await alice.GetFromJsonAsync<JsonElement>("/api/v1/income-events"))[0].GetProperty("id").GetGuid();
-        (await Write(alice, $"/obligations/{obligations[0].GetProperty("id").GetGuid()}/pay", new { amountMinor = 100 })).EnsureSuccessStatusCode();
+        var expense = obligations.EnumerateArray().Single(item => item.GetProperty("debtId").ValueKind == JsonValueKind.Null);
+        (await Write(alice, $"/obligations/{expense.GetProperty("id").GetGuid()}/pay", new { amountMinor = 100 })).EnsureSuccessStatusCode();
         var aliceBefore = await Snapshot(alice); var bobBefore = await Snapshot(bob);
         var counts = await fixture.ChangeRecordCounts(other);
         foreach (var item in obligations.EnumerateArray())

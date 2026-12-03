@@ -2,4 +2,4 @@
 -- Reapply safely; never grant ownership, CREATE, DELETE, TRUNCATE or role membership.
 GRANT USAGE ON SCHEMA budgee TO budgee_api;
 GRANT SELECT, INSERT, UPDATE ON budgee.wallets, budgee.income_events, budgee.debts, budgee.obligations TO budgee_api;
-GRANT SELECT, INSERT ON budgee.payments, budgee.audit_events, budgee.mutation_receipts TO budgee_api;
+GRANT SELECT, INSERT ON budgee.payments, budgee.payment_corrections, budgee.debt_balance_corrections, budgee.audit_events, budgee.mutation_receipts TO budgee_api;

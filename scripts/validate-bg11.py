@@ -316,7 +316,7 @@ class Validation:
         item = next(o for o in self.ok(session, "/obligations") if o["id"] == fixture["expense"])
         remaining = item["amountMinor"] - item["paidMinor"]
         self.ok(session, path, "POST", {"amountMinor": remaining})
-        self.ok(session, f"/obligations/{fixture['debt_obligation']}/pay", "POST", {"amountMinor": 1000})
+        self.ok(session, f"/obligations/{fixture['debt_obligation']}/pay", "POST", {"amountMinor": 1000, "principalMinor": 1000})
         require(self.ok(session, "/me")["availableMinor"] == baseline_cash, "Synthetic income/payments did not return cash to its baseline.")
         fixture_payments = [p for p in self.ok(session, "/payments") if p["obligationId"] in (fixture["expense"], fixture["debt_obligation"])]
         require(sum(p["amountMinor"] for p in fixture_payments) == 2000, "Payment persistence did not match synthetic cash changes.")

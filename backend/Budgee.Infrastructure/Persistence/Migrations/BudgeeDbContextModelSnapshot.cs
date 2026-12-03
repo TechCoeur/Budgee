@@ -129,7 +129,7 @@ namespace Budgee.Infrastructure.Persistence.Migrations
 
                     b.ToTable("wallets", "budgee", t =>
                         {
-                            t.HasCheckConstraint("wallet_amounts", "\"AvailableMinor\" >= 0 AND \"BufferMinor\" >= 0 AND \"PlannedSavingsMinor\" >= 0");
+                            t.HasCheckConstraint("wallet_amounts", "\"AvailableMinor\" >= -1000000000000 AND \"AvailableMinor\" <= 1000000000000 AND \"BufferMinor\" >= 0 AND \"PlannedSavingsMinor\" >= 0");
                         });
                 });
 
@@ -139,10 +139,10 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<long>("AmountMinor")
+                    b.Property<long?>("ActualAmountMinor")
                         .HasColumnType("bigint");
 
-                    b.Property<long?>("ActualAmountMinor")
+                    b.Property<long>("AmountMinor")
                         .HasColumnType("bigint");
 
                     b.Property<DateOnly>("AnchorOn")
@@ -165,14 +165,14 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<Guid>("SourceId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateOnly?>("ReceivedOn")
                         .HasColumnType("date");
 
                     b.Property<bool>("SourceActive")
                         .HasColumnType("boolean");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -188,8 +188,10 @@ namespace Budgee.Infrastructure.Persistence.Migrations
 
                     b.ToTable("income_events", "budgee", t =>
                         {
-                            t.HasCheckConstraint("income_amount", "\"AmountMinor\" > 0");
                             t.HasCheckConstraint("income_actual_amount", "\"ActualAmountMinor\" IS NULL OR \"ActualAmountMinor\" > 0");
+
+                            t.HasCheckConstraint("income_amount", "\"AmountMinor\" > 0");
+
                             t.HasCheckConstraint("income_receipt_facts", "\"ConfirmedAt\" IS NULL OR \"ActualAmountMinor\" IS NOT NULL");
                         });
                 });
@@ -200,16 +202,27 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<int>("AnnualRateBps")
+                    b.Property<int?>("AnnualRateBps")
                         .HasColumnType("integer");
 
                     b.Property<long>("BalanceMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("Frequency")
+                        .HasColumnType("integer");
+
                     b.Property<long>("MinimumMinor")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly>("NextDueOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -223,7 +236,47 @@ namespace Budgee.Infrastructure.Persistence.Migrations
 
                     b.ToTable("debts", "budgee", t =>
                         {
-                            t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND \"MinimumMinor\" > 0 AND \"AnnualRateBps\" >= 0");
+                            t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND \"MinimumMinor\" > 0 AND (\"AnnualRateBps\" IS NULL OR \"AnnualRateBps\" >= 0)");
+                        });
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Obligations.DebtBalanceCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DebtId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("NewBalanceMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PreviousBalanceMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("UserId", "Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "DebtId");
+
+                    b.ToTable("debt_balance_corrections", "budgee", t =>
+                        {
+                            t.HasCheckConstraint("debt_balance_correction_amounts", "\"PreviousBalanceMinor\" >= 0 AND \"NewBalanceMinor\" >= 0");
                         });
                 });
 
@@ -236,11 +289,22 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.Property<long>("AmountMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<Guid?>("DebtId")
                         .HasColumnType("uuid");
 
                     b.Property<DateOnly>("DueOn")
                         .HasColumnType("date");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsVariable")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
@@ -249,6 +313,9 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<long?>("OriginalEstimateMinor")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("PaidMinor")
                         .HasColumnType("bigint");
@@ -283,14 +350,77 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly>("ActualOn")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("AllocationUnknown")
+                        .HasColumnType("boolean");
+
                     b.Property<long>("AmountMinor")
                         .HasColumnType("bigint");
 
                     b.Property<DateTimeOffset>("ConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("FeesMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("InterestMinor")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid>("ObligationId")
                         .HasColumnType("uuid");
+
+                    b.Property<long?>("PrincipalMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "ObligationId");
+
+                    b.ToTable("payments", "budgee", t =>
+                        {
+                            t.HasCheckConstraint("payment_allocation", "(\"PrincipalMinor\" IS NULL OR \"PrincipalMinor\" >= 0) AND (\"InterestMinor\" IS NULL OR \"InterestMinor\" >= 0) AND (\"FeesMinor\" IS NULL OR \"FeesMinor\" >= 0)");
+
+                            t.HasCheckConstraint("payment_amount", "\"AmountMinor\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Obligations.PaymentCorrection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OriginalPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("PrincipalMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -301,12 +431,22 @@ namespace Budgee.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.HasIndex("UserId", "ObligationId");
+                    b.HasIndex("UserId", "OriginalPaymentId");
 
-                    b.ToTable("payments", "budgee", t =>
+                    b.ToTable("payment_corrections", "budgee", t =>
                         {
-                            t.HasCheckConstraint("payment_amount", "\"AmountMinor\" > 0");
+                            t.HasCheckConstraint("payment_correction_amounts", "\"AmountMinor\" > 0 AND (\"PrincipalMinor\" IS NULL OR (\"PrincipalMinor\" >= 0 AND \"PrincipalMinor\" <= \"AmountMinor\"))");
                         });
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Obligations.DebtBalanceCorrection", b =>
+                {
+                    b.HasOne("Budgee.Domain.Obligations.Debt", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "DebtId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Budgee.Domain.Obligations.Obligation", b =>
@@ -323,6 +463,16 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.HasOne("Budgee.Domain.Obligations.Obligation", null)
                         .WithMany()
                         .HasForeignKey("UserId", "ObligationId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Obligations.PaymentCorrection", b =>
+                {
+                    b.HasOne("Budgee.Domain.Obligations.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "OriginalPaymentId")
                         .HasPrincipalKey("UserId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

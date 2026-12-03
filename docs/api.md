@@ -23,13 +23,23 @@ All writes require a nonempty UUID `Idempotency-Key`. Keep it when retrying iden
 | GET | `/debts` | Recorded balances, minimums, APR basis points |
 | GET | `/debts/page?limit=100&afterId=UUID` | Stable tenant-scoped debt page |
 | POST | `/debts` | Create debt and next minimum-payment obligation |
+| PUT | `/debts/{id}/future` | Change future debt terms and unpaid schedule |
+| POST | `/debts/{id}/balance-correction` | Record a reasoned principal-balance correction |
+| GET | `/debts/{id}/extra-payment-guidance` | 90-day protected optional repayment amount |
+| GET | `/debt-balance-corrections`, `/debt-balance-corrections/page` | Immutable correction history |
 | POST | `/expenses` | Create one-off/recurring expense obligations |
+| PUT | `/expenses/{id}/future` | Edit this and later eligible expense occurrences |
+| POST | `/expenses/{id}/cancel-future` | Cancel unpaid future expense occurrences |
 | GET | `/obligations` | Dated debt/expense obligations, paid and reserved amounts |
 | GET | `/obligations/page?limit=100&afterId=UUID` | Stable tenant-scoped obligation page |
 | POST | `/obligations/{id}/pay` | Immutable partial/full payment and confirmed cash reduction |
+| POST | `/debts/{id}/extra-payment` | Additional debt repayment subject to safe-to-spend check |
 | PUT | `/obligations/{id}/reservation` | Replace virtual reserved amount; zero releases it |
 | GET | `/payments` | Recorded payment confirmations |
 | GET | `/payments/page?limit=100&afterId=UUID` | Stable tenant-scoped payment page |
+| GET | `/payment-corrections`, `/payment-corrections/page` | Immutable payment-correction history |
+| POST | `/payments/{id}/reverse` | Fully reverse an untouched payment |
+| POST | `/payments/{id}/correct` | Record a partial refund or adjustment |
 | GET | `/plans/current?horizonEnd=YYYY-MM-DD` | Consistent forecast snapshot, defaults to today + 30 days; max 90 days |
 
 `GET /health/live` and `/health/ready` are anonymous, expose no financial data, and return minimal status. Readiness checks the migrated wallet table and actual restricted-role/FORCE RLS/policy/grant configuration. Unsafe database permissions or policies return 503 on readiness and a sanitized 500 on financial requests; the API does not change privileges to repair them.
@@ -65,7 +75,7 @@ Payment (`POST /obligations/{id}/pay`) and reservation (`PUT /obligations/{id}/r
 { "amountMinor": 500000 }
 ```
 
-Payment must be positive, within unpaid scheduled amount and confirmed cash. Reservation may be zero and cannot exceed the unpaid amount or total confirmed cash. Payment dates are the server confirmation instant in this slice; historical/backdated corrections await a ledger design.
+Payment must be positive and normally within the unpaid scheduled amount and confirmed cash. Debt payments require an explicit principal/interest/fees split summing to the payment, or `allocationUnknown: true`; only stated principal reduces the debt balance. An expense may instead use `reportedActual: true` with a reason to close at its actual total, including an overrun that records negative cash. `actualOn` records the user's local payment date; the server retains the UTC confirmation instant. Reservation may be zero and cannot exceed the unpaid amount or total confirmed cash. See [financial records](financial-records-release1.md) for correction and variance behavior.
 
 The paged list routes return `{ "items": [...], "nextCursor": "UUID-or-null" }`. Cursors are the last returned record ID, ordered by UUID, scoped by the authenticated tenant and valid only for that list. Use `nextCursor` as `afterId`; page sizes are 1–200. For a quiescent dataset, walking the cursor returns every row once. Concurrent inserts are not part of a snapshot; reload from the first page to observe them. The mobile records screen walks every page rather than truncating its list. Forecast input still fails visibly above its supported 5,000-record ceiling; it never computes from a partial list.
 
