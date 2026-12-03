@@ -46,9 +46,12 @@ public sealed class SavingsService(IBudgetStore store, BudgetService budget, ICu
     }
     public async Task<SavingsGoalView> Create(CreateSavingsGoal input, CancellationToken ct)
     {
-        await budget.Wallet(ct);
+        var wallet = await budget.Wallet(ct);
         var name = Rules.Name(input.Name); Rules.Money(input.TargetMinor, true); Rules.Money(input.PlannedMinor);
         Rules.Require(input.PlannedMinor <= input.TargetMinor, "INVALID_ALLOCATION", "Planned savings exceed the target.");
+        var active = await store.List<SavingsGoal>(g => g.Status == SavingsGoalStatus.Active, ct);
+        Rules.Require(checked(wallet.PlannedSavingsMinor + active.Sum(g => g.PlannedMinor) + input.PlannedMinor) <= Rules.MaximumAmount,
+            "INVALID_ALLOCATION", "Total planned savings exceed the supported amount.");
         ValidateDate(input.TargetOn);
         var goal = new SavingsGoal { UserId = user.Id, Name = name, TargetMinor = input.TargetMinor,
             TargetOn = input.TargetOn, PlannedMinor = input.PlannedMinor, CreatedAt = clock.GetUtcNow() };
@@ -63,6 +66,13 @@ public sealed class SavingsService(IBudgetStore store, BudgetService budget, ICu
         Rules.Require(Enum.IsDefined(input.Status), "INVALID_STATUS", "Choose active, suspended, or archived.");
         Rules.Require(input.TargetMinor >= saved && input.PlannedMinor <= input.TargetMinor - saved,
             "INVALID_ALLOCATION", "Target and planned savings must cover recorded progress.", 409);
+        if (input.Status == SavingsGoalStatus.Active)
+        {
+            var wallet = await budget.Wallet(ct);
+            var others = await store.List<SavingsGoal>(g => g.Id != id && g.Status == SavingsGoalStatus.Active, ct);
+            Rules.Require(checked(wallet.PlannedSavingsMinor + others.Sum(g => g.PlannedMinor) + input.PlannedMinor) <= Rules.MaximumAmount,
+                "INVALID_ALLOCATION", "Total planned savings exceed the supported amount.");
+        }
         ValidateDate(input.TargetOn);
         var before = View(goal, saved);
         goal.Name = name; goal.TargetMinor = input.TargetMinor; goal.TargetOn = input.TargetOn;

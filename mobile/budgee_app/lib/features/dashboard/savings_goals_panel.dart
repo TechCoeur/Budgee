@@ -151,8 +151,9 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
       );
       if (submit != true || !mounted) return;
       final minor = parseMinor(amount.text);
-      if (minor == 0)
+      if (minor == 0) {
         throw const FormatException('Enter an amount above zero.');
+      }
       await _write('/savings-goals/${goal['id']}/contributions', {
         'amountMinor': minor,
       });
