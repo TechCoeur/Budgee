@@ -129,6 +129,27 @@ public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal(2, (await client.GetFromJsonAsync<JsonElement>("/api/v1/payment-corrections")).GetArrayLength());
     }
     [Fact]
+    public async Task ReservationHistoryIsTenantScopedAndConsumptionIsAtomic()
+    {
+        using var owner = fixture.Client(Guid.NewGuid()); using var stranger = fixture.Client(Guid.NewGuid());
+        await Setup(owner, 10000); await Setup(stranger);
+        (await Write(owner, "/expenses", new { name = "Bill", amountMinor = 2000, firstOn = Future, frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+        var id = (await owner.GetFromJsonAsync<JsonElement>("/api/v1/obligations"))[0].GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync($"/api/v1/obligations/{id}/reservation-history")).StatusCode);
+        (await Write(owner, $"/obligations/{id}/reservation", new { amountMinor = 1500 }, method: HttpMethod.Put)).EnsureSuccessStatusCode();
+        Assert.Equal(10000, (await owner.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        (await Write(owner, $"/obligations/{id}/pay", new { amountMinor = 500 })).EnsureSuccessStatusCode();
+        var item = (await owner.GetFromJsonAsync<JsonElement>("/api/v1/obligations"))[0];
+        Assert.Equal(1000, item.GetProperty("reservedMinor").GetInt64());
+        Assert.Equal(500, item.GetProperty("paidMinor").GetInt64());
+        Assert.Equal(9500, (await owner.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        var history = await owner.GetFromJsonAsync<JsonElement>($"/api/v1/obligations/{id}/reservation-history");
+        Assert.Equal(2, history.GetArrayLength());
+        Assert.Equal("ReservationSet", history[0].GetProperty("action").GetString());
+        Assert.Equal("ReservationConsumed", history[1].GetProperty("action").GetString());
+        Assert.Equal(500, JsonDocument.Parse(history[1].GetProperty("dataJson").GetString()!).RootElement.GetProperty("consumedMinor").GetInt64());
+    }
+    [Fact]
     public async Task ExtraDebtPaymentCannotSpendProtectedMoney()
     {
         using var client = fixture.Client(Guid.NewGuid()); await Setup(client, 10000);
