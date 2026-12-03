@@ -120,6 +120,18 @@ public sealed class ForecastTests
         Assert.Equal(0, plan.SafeToSpendMinor);
     }
     [Fact]
+    public void FutureEssentialRetainsPriorityOverEarlierOptionalOutflow()
+    {
+        var optional = Item(100, ObligationKind.OtherExpense, days: 1);
+        var essential = Item(100, days: 3); essential.Id = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var plan = Forecast.Calculate(Input(100, optional, essential));
+        var funded = plan.Funding!.Single(x => x.ObligationId == essential.Id);
+        var atRisk = plan.Funding!.Single(x => x.ObligationId == optional.Id);
+        Assert.Equal(100, funded.ConfirmedMinor);
+        Assert.Equal(0, funded.ShortfallMinor);
+        Assert.Equal(100, atRisk.ShortfallMinor);
+    }
+    [Fact]
     public void FundingShowsPartialShortfallAndNeverUsesIncomeAfterDueDate()
     {
         var due = Item(300_000, ObligationKind.DebtMinimum, days: 1);
