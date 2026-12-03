@@ -9,6 +9,7 @@ import '../payments/obligation_actions.dart';
 import '../records/records_screen.dart';
 import '../onboarding/wallet_settings_screen.dart';
 import 'plan_versions.dart';
+import 'savings_goals_panel.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -241,14 +242,17 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
             MoneyCard(
               'Planned savings protected',
               formatMinor(breakdown['plannedSavingsMinor'] as int),
-              'Set during your starting balance setup.',
+              'Wallet preference plus active goal allocations. These are virtual protections.',
             ),
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                'Savings goals and progress tracking are coming next. Budgee does not transfer money.',
+                'Additional savings is guidance after protected commitments and earlier shortages. '
+                'Only an explicit recorded contribution changes available cash or goal progress. '
+                'Budgee does not transfer money.',
               ),
             ),
+            const SavingsGoalsPanel(),
           ],
           if (shortages.isNotEmpty)
             Card(

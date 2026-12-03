@@ -544,6 +544,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          goalsProvider.overrideWith((_) async => []),
           forecastProvider.overrideWith(
             (_) async => {
               ...plan,
@@ -565,6 +566,43 @@ void main() {
     await tester.tap(find.text('Goals'));
     await tester.pumpAndSettle();
     expect(find.text('₱0.00'), findsOneWidget);
+  });
+  testWidgets('recorded goal progress is distinct from guidance', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          forecastProvider.overrideWith(
+            (_) async => {...plan, 'suggestedSavingsMinor': 50000},
+          ),
+          goalsProvider.overrideWith(
+            (_) async => [
+              {
+                'id': 'goal-id',
+                'name': 'Emergency fund',
+                'targetMinor': 500000,
+                'savedMinor': 150000,
+                'plannedMinor': 30000,
+                'targetOn': null,
+                'status': 'Active',
+              },
+            ],
+          ),
+        ],
+        child: MaterialApp(theme: budgeeTheme(), home: const MoneyHome()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Goals'));
+    await tester.pumpAndSettle();
+    expect(find.text('₱500.00'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Emergency fund'), 100);
+    expect(
+      find.textContaining('₱1,500.00 of ₱5,000.00 recorded'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 }
 

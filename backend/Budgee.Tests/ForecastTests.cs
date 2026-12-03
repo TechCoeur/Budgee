@@ -6,6 +6,28 @@ namespace Budgee.Tests;
 
 public sealed class ForecastTests
 {
+    [Fact]
+    public void SavingsNeverUsesLaterIncomeToCoverEarlierShortage()
+    {
+        var today = new DateOnly(2026, 10, 10);
+        var bill = new Obligation { AmountMinor = 200_000, Kind = ObligationKind.EssentialExpense, DueOn = today };
+        var payday = new IncomeEvent { AmountMinor = 500_000, ExpectedOn = today.AddDays(1) };
+        var plan = Forecast.Calculate(new(100_000, 0, 0, today, today.AddDays(30), [payday], [bill]));
+        Assert.Equal(100_000, Assert.Single(plan.Shortages).AmountMinor);
+        Assert.Equal(0, plan.SuggestedSavingsMinor);
+        Assert.Equal(400_000, plan.Timeline.Last().ProjectedBalanceMinor);
+    }
+    [Fact]
+    public void SavingsIsBoundedByConfirmedCashAndLowestProtectedProjection()
+    {
+        var today = new DateOnly(2026, 10, 10);
+        var bill = new Obligation { AmountMinor = 50_000, Kind = ObligationKind.EssentialExpense, DueOn = today.AddDays(1) };
+        var payday = new IncomeEvent { AmountMinor = 900_000, ExpectedOn = today.AddDays(2) };
+        var plan = Forecast.Calculate(new(100_000, 0, 0, today, today.AddDays(30), [payday], [bill]));
+        Assert.Equal(50_000, plan.SafeToSpendMinor);
+        Assert.Equal(50_000, plan.SuggestedSavingsMinor);
+        Assert.Equal(50_000, plan.LowestProjectedBalanceMinor);
+    }
     private static readonly DateOnly Today = new(2026, 10, 10);
     private static Obligation Item(long amount, ObligationKind kind = ObligationKind.EssentialExpense, int days = 1, long reserved = 0, long paid = 0) =>
         new() { Id = Guid.Parse("11111111-1111-1111-1111-111111111111"), AmountMinor = amount, Kind = kind, DueOn = Today.AddDays(days), ReservedMinor = reserved, PaidMinor = paid };

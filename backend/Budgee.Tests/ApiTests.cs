@@ -6,6 +6,87 @@ namespace Budgee.Tests;
 public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 {
     [Fact]
+    public async Task GoalContributionRetryConsumesPlannedProtectionOnce()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        await Setup(client, 10000);
+        var goal = await Json(await Write(client, "/savings-goals", new {
+            name = "Emergency fund", targetMinor = 5000, plannedMinor = 300
+        }));
+        var id = goal.GetProperty("id").GetGuid();
+        Assert.Equal(9700, (await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current"))
+            .GetProperty("safeToSpendMinor").GetInt64());
+        (await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 1000 })).EnsureSuccessStatusCode();
+        var key = Guid.NewGuid();
+        var first = await Json(await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 500 }, key));
+        var retry = await Json(await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 500 }, key));
+        Assert.Equal(first.GetProperty("savedMinor").GetInt64(), retry.GetProperty("savedMinor").GetInt64());
+        Assert.Equal(1500, first.GetProperty("savedMinor").GetInt64());
+        Assert.Equal(0, first.GetProperty("plannedMinor").GetInt64());
+        Assert.Equal(8500, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me"))
+            .GetProperty("availableMinor").GetInt64());
+        var ledger = await client.GetFromJsonAsync<JsonElement>($"/api/v1/savings-goals/{id}/contributions");
+        Assert.Equal(2, ledger.GetArrayLength());
+        Assert.Equal(300, ledger[0].GetProperty("plannedConsumedMinor").GetInt64());
+        Assert.Equal(8500, (await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current"))
+            .GetProperty("safeToSpendMinor").GetInt64());
+    }
+    [Fact]
+    public async Task SuspendingGoalReleasesProtectionButKeepsProgressAndHistory()
+    {
+        using var client = fixture.Client(Guid.NewGuid()); await Setup(client, 10000);
+        var goal = await Json(await Write(client, "/savings-goals", new {
+            name = "Trip", targetMinor = 5000, plannedMinor = 300
+        }));
+        var id = goal.GetProperty("id").GetGuid();
+        (await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 100 })).EnsureSuccessStatusCode();
+        var preview = await client.GetFromJsonAsync<JsonElement>($"/api/v1/savings-goals/{id}/suspend-preview");
+        Assert.Equal(200, preview.GetProperty("releasedProtectionMinor").GetInt64());
+        var updated = await Json(await Write(client, $"/savings-goals/{id}", new {
+            name = "Trip", targetMinor = 5000, plannedMinor = 200, status = "Suspended"
+        }, method: HttpMethod.Put));
+        Assert.Equal(100, updated.GetProperty("savedMinor").GetInt64());
+        Assert.Equal(9900, (await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/current"))
+            .GetProperty("safeToSpendMinor").GetInt64());
+        Assert.Single((await client.GetFromJsonAsync<JsonElement>($"/api/v1/savings-goals/{id}/contributions")).EnumerateArray());
+    }
+    [Fact]
+    public async Task OtherUserCannotReadOrMutateSavingsGoal()
+    {
+        using var owner = fixture.Client(Guid.NewGuid()); using var stranger = fixture.Client(Guid.NewGuid());
+        await Setup(owner, 10000); await Setup(stranger, 10000);
+        var goal = await Json(await Write(owner, "/savings-goals", new { name = "Private", targetMinor = 5000 }));
+        var id = goal.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync($"/api/v1/savings-goals/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Write(stranger, $"/savings-goals/{id}/contributions", new { amountMinor = 100 })).StatusCode);
+        Assert.Empty((await stranger.GetFromJsonAsync<JsonElement>("/api/v1/savings-goals")).EnumerateArray());
+    }
+    [Fact]
+    public async Task SavingsCorrectionsAreImmutableAndCannotExceedOriginal()
+    {
+        using var client = fixture.Client(Guid.NewGuid()); await Setup(client, 10000);
+        var goal = await Json(await Write(client, "/savings-goals", new {
+            name = "Buffer", targetMinor = 5000, plannedMinor = 500
+        }));
+        var id = goal.GetProperty("id").GetGuid();
+        (await Write(client, $"/savings-goals/{id}/contributions", new { amountMinor = 500 })).EnsureSuccessStatusCode();
+        var ledger = await client.GetFromJsonAsync<JsonElement>($"/api/v1/savings-goals/{id}/contributions");
+        var contributionId = ledger[0].GetProperty("id").GetGuid();
+        var corrected = await Json(await Write(client, $"/savings-contributions/{contributionId}/correct", new {
+            amountMinor = 200, reason = "Recorded too much"
+        }));
+        Assert.Equal(300, corrected.GetProperty("savedMinor").GetInt64());
+        Assert.Equal(200, corrected.GetProperty("plannedMinor").GetInt64());
+        Assert.Equal(9700, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client, $"/savings-contributions/{contributionId}/correct", new {
+            amountMinor = 400, reason = "Excess correction"
+        })).StatusCode);
+        Assert.Equal(2, (await client.GetFromJsonAsync<JsonElement>($"/api/v1/savings-goals/{id}/contributions")).GetArrayLength());
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client, $"/savings-goals/{id}/contributions", new {
+            amountMinor = 5000
+        })).StatusCode);
+    }
+    [Fact]
     public async Task PlanVersionsRejectStaleAcceptanceAndKeepOverrideHistory()
     {
         using var client = fixture.Client(Guid.NewGuid());

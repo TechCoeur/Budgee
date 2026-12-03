@@ -1,0 +1,15 @@
+# Savings guidance and goals (BG-27–28)
+
+Budgee uses integer centavos, PHP, Asia/Manila target dates and UTC confirmation instants. Savings guidance is a suggestion, not a balance, transfer or contribution. The forecast recommends zero additional savings if any dated shortage remains. Otherwise its recommendation is bounded by confirmed safe-to-spend and the lowest projected surplus after obligations, buffer and planned savings. Expected income never becomes spendable cash until explicitly confirmed.
+
+## Cash accounting
+
+Goal contributions are **outside the available wallet**. Recording a contribution explicitly decreases confirmed available cash once and adds one immutable positive ledger entry to goal progress. It does not initiate a bank transfer. A goal's `plannedMinor` is outstanding virtual protection, not money already saved. If a contribution consumes that allocation, the same amount is removed from `plannedMinor` as cash is debited. This avoids protecting the same money twice. The legacy wallet-level planned savings preference remains independent; it is not assigned to a goal and is not consumed by goal contributions.
+
+The forecast protects the wallet preference plus active goal allocations. Suspended or archived goal allocations are excluded; their recorded contributions and history remain. The suspension preview shows before/after safe-to-spend and guidance, but cannot confirm a transfer. Contributions are rejected if they exceed the remaining target or cash available after protected commitments and an earlier shortage. A correction adds a separate negative immutable ledger entry, restores the corresponding cash, and restores outstanding protection only while the goal remains active and within the target. Progress is the signed sum of ledger entries; no old contribution is edited or deleted. Archiving is the deletion policy for goals with history.
+
+## API
+
+`GET /api/v1/savings-goals`, `GET /api/v1/savings-goals/{id}` and `GET /api/v1/savings-goals/{id}/contributions` return tenant-scoped progress and history. `GET /api/v1/savings-goals/{id}/suspend-preview` shows the effect of releasing future protection. `POST /api/v1/savings-goals` creates a named target, optional target date and planned allocation. `PUT /api/v1/savings-goals/{id}` edits target and allocation or sets `Active`, `Suspended` or `Archived`. `POST /api/v1/savings-goals/{id}/contributions` records a contribution; `POST /api/v1/savings-contributions/{id}/correct` creates a reasoned correction. All writes require a UUID `Idempotency-Key` and run in the user's serialized transaction. Goal and contribution records use tenant filters, composite tenant foreign keys and forced PostgreSQL row-level security.
+
+The Goals tab separates forecast guidance, virtual planned protection and recorded progress. It offers explicit confirmation for contributions and suspension, shows contribution history and corrections, and refreshes authoritative cash and forecasts after a successful write. Failed or offline requests show an error and retain their request identity for a retry.

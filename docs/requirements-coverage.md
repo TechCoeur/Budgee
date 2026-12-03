@@ -8,7 +8,7 @@ The technical specification proposed NestJS/Fastify; the approved Flutter + C#/.
 
 Figma provides 14 designed states, Home / Plan / Goals / More navigation, Budgee logos, Nunito, teal #28584F, sage #83B9A0, mint #B8DDC1, coral #F49A82, ivory #FFFCF6, charcoal #263B38 and restrained red #D64545. This implementation follows those tokens and hierarchy, with responsive Flutter layout rather than fixed 390×844 coordinates.
 
-The prototype uses sample USD amounts and a monthly residual balance, whereas the BRD requires confirmed-cash safe-to-spend with date-aware shortages. PHP fixtures and separate confirmed/projected amounts resolve this discrepancy. Prototype forms navigate without persistence; implemented forms call the API. Authentication, opening cash, shortage, confirmation and reservation states are necessary additions. Reports, reminders, achievements and full savings goals in Figma are deferred by the BRD's release sequencing.
+The prototype uses sample USD amounts and a monthly residual balance, whereas the BRD requires confirmed-cash safe-to-spend with date-aware shortages. PHP fixtures and separate confirmed/projected amounts resolve this discrepancy. Prototype forms navigate without persistence; implemented forms call the API. Authentication, opening cash, shortage, confirmation and reservation states are necessary additions. Reports, reminders and achievements remain deferred by the BRD's release sequencing; savings goals are implemented in BG-28.
 
 ## Coverage of the first slice
 
@@ -16,12 +16,12 @@ The prototype uses sample USD amounts and a monthly residual balance, whereas th
 |---|---|---|
 | BR-001–005 | Multiple income schedules, recurrence expansion, expected/confirmed distinction, actual receipt amount/date, future event/source editing and cancellation, idempotent horizon extension, irregular dated events | Legacy receipt dates remain unknown where they were never captured; mobile does not yet expose source-level editing or horizon maintenance |
 | BR-006–009 | Debt balance and type, nullable APR, recurring minimum schedule, explicit or unknown payment allocation, balance corrections and protected additional repayments | Creditor statement import and automatic interest accrual |
-| BR-010–011 | Due-date timeline and deterministic category order | Payday funding allocation recommendations, editable priorities/plan overrides |
+| BR-010–011 | Due-date timeline, deterministic order, payday funding and versioned allocation override previews | Provider/device review |
 | BR-014–018 | Essential/discretionary and fixed/variable expense metadata, editable future estimates, series cancellation and partial confirmations | Richer merchant/category management |
 | BR-019 | Reported actual expense outflow can exceed its estimate, with original estimate, variance and negative-cash shortage preserved | Guided recovery plan |
-| BR-020,023,025–028 | Date-aware forecast, shortage warnings, reservations/release, safe-to-spend, refresh after changes, unpaid/paid/reserved values | Accepted/versioned plans, snapshot hash, richer scheduled/status UI |
-| BR-021–024 | Due-date forecast and basic shortage explanation | Funding context for each obligation and interactive adjustments |
-| BR-029–033 | Protected savings and conservative additional savings guidance (BR-031) | Goal CRUD, contributions, progress, suspension and allocation editing |
+| BR-020,023,025–028 | Date-aware forecast, shortage warnings, reservation lifecycle, accepted snapshots, safe-to-spend and refresh | Provider/device review |
+| BR-021–024 | Due-date forecast, per-obligation funding and previewed adjustments | Provider/device review |
+| BR-029–033 | Protected savings guidance, tenant-owned goals, explicit contribution/correction ledger, progress and suspendable allocations | Provider/device review |
 | BR-034–043 | Deferred extension points | FCM reminders, weekly reports, safe motivational achievements |
 | Security/privacy | Supabase JWT, secure mobile session, tenant filters, FORCE RLS, atomic receipts/audits | [BG-10](bg-10-validation.md) implements PKCE recovery, session rejection and account isolation. Live iOS email recovery/sign-in, sign-out/restart, a second account and unsaved-draft restart passed; Android emulator secure-storage persistence/isolation passed. Real provider expiry/revocation, unchanged financial snapshots, cold recovery and safe expired-link rejection also passed on iOS. Android sign-in, signed-in/signed-out restart, cold recovery/recovery restart, password update and account-switch checks also passed by operator observation. Android live revoked-session expiry also returned to sign-in and discarded the draft; expired-email rejection passed. Physical-device/release checks (BG-13), export/deletion, retention and human review remain. Scoped real-provider API checks passed in BG-9/BG-11 |
 
