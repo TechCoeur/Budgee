@@ -16,4 +16,4 @@ Funding suggestions are recalculated on each read after financial changes. Draft
 
 ## Unavailable plan display (BG-26 groundwork)
 
-After a successful plan response, the Home/Plan screen remembers only its calculation timestamp. If a later refresh fails, it hides the previous cash figures and shows an unavailable message with that timestamp. The timestamp is scoped to the signed-in account. A retry requests fresh server data; no failed request is displayed as a successful payment.
+After a successful plan response, the Home/Plan screen remembers only its calculation timestamp. If a later refresh fails, it hides the previous cash figures and shows an unavailable message with that timestamp. The dashboard state is recreated when the signed-in account changes, so the timestamp does not carry between accounts. A retry requests fresh server data; no failed request is displayed as a successful payment.
