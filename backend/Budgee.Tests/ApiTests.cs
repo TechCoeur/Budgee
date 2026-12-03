@@ -6,6 +6,30 @@ namespace Budgee.Tests;
 public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 {
     [Fact]
+    public async Task ExportIncludesOwnedFinancialRecordsAndExcludesOtherTenant()
+    {
+        using var owner = fixture.Client(Guid.NewGuid());
+        using var other = fixture.Client(Guid.NewGuid());
+        await Setup(owner, 10000);
+        await Setup(other, 90000);
+        (await Write(owner, "/expenses", new { name = "Owner's rent", amountMinor = 3000,
+            firstOn = Future, frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+        (await Write(other, "/expenses", new { name = "Other tenant private debt", amountMinor = 7000,
+            firstOn = Future, frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+
+        using var response = await owner.GetAsync("/api/v1/me/export");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+        var raw = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Owner's rent", raw);
+        Assert.DoesNotContain("Other tenant private debt", raw);
+        var export = JsonDocument.Parse(raw).RootElement;
+        Assert.Equal(1, export.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(10000, export.GetProperty("wallets")[0].GetProperty("availableMinor").GetInt64());
+        Assert.Single(export.GetProperty("obligations").EnumerateArray());
+        Assert.NotEmpty(export.GetProperty("auditEvents").EnumerateArray());
+    }
+    [Fact]
     public async Task GoalContributionRetryConsumesPlannedProtectionOnce()
     {
         using var client = fixture.Client(Guid.NewGuid());
