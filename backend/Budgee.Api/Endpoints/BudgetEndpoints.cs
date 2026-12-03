@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Budgee.Application.Planning;
 using Budgee.Application.Shared;
+using Budgee.Domain.Audit;
 using Budgee.Domain.Identity;
 using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
