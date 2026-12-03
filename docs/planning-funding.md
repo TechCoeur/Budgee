@@ -13,3 +13,7 @@ Funding suggestions are recalculated on each read after financial changes. Draft
 ## Reservation event history (BG-24 groundwork)
 
 `GET /api/v1/obligations/{id}/reservation-history` returns immutable tenant-scoped audit events for setting, releasing and consuming a reservation. Each event records its active balance; payment consumption records the consumed amount and any released remainder. Reservation changes leave confirmed cash unchanged, while explicit payment confirmation decreases cash once. This endpoint is a history view, not a bank transfer or payment confirmation. Richer obligation status and reversal behavior are still under BG-24 review.
+
+## Unavailable plan display (BG-26 groundwork)
+
+After a successful plan response, the Home/Plan screen remembers only its calculation timestamp. If a later refresh fails, it hides the previous cash figures and shows an unavailable message with that timestamp. The timestamp is scoped to the signed-in account. A retry requests fresh server data; no failed request is displayed as a successful payment.
