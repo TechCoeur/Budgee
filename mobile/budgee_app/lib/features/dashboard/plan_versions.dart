@@ -1,0 +1,234 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api_client.dart';
+import '../../core/money.dart';
+import '../../core/providers.dart';
+import '../../core/widgets.dart';
+
+class PlanVersions extends ConsumerStatefulWidget {
+  const PlanVersions({required this.forecast, super.key});
+  final Map<String, dynamic> forecast;
+
+  @override
+  ConsumerState<PlanVersions> createState() => _PlanVersionsState();
+}
+
+class _PlanVersionsState extends ConsumerState<PlanVersions> {
+  bool busy = false;
+  String? error;
+
+  Future<void> _create() async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final api = ref.read(apiProvider);
+      final end = widget.forecast['horizonEnd'] as String;
+      final proposed = await api.write('/plans/proposals?horizonEnd=$end', {});
+      if (!mounted) return;
+      final snapshot = proposed['snapshot'] as Map<String, dynamic>;
+      final accept = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Accept this money plan?'),
+          content: Text(
+            'Safe to spend: ${formatMinor(snapshot['safeToSpendMinor'] as int)}. '
+            'Review upcoming commitments and shortages before accepting. '
+            'Expected income is still unconfirmed.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Review later'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Accept plan'),
+            ),
+          ],
+        ),
+      );
+      if (accept == true) {
+        await api.write('/plans/accept', {
+          'proposalId': proposed['id'],
+          'inputHash': proposed['inputHash'],
+        });
+        ref.invalidate(acceptedPlanProvider);
+      }
+    } on ApiFailure catch (e) {
+      if (mounted) setState(() => error = e.message);
+      ref.invalidate(forecastProvider);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _override(
+    Map<String, dynamic> accepted,
+    Map<String, dynamic> allocation,
+  ) async {
+    final controller = TextEditingController();
+    final reason = TextEditingController();
+    try {
+      final submitted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Change confirmed funding'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Currently ${formatMinor(allocation['confirmedMinor'] as int)} confirmed.',
+              ),
+              TextField(
+                controller: controller,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'New amount in PHP',
+                ),
+              ),
+              TextField(
+                controller: reason,
+                decoration: const InputDecoration(labelText: 'Reason'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Preview'),
+            ),
+          ],
+        ),
+      );
+      if (submitted != true || !mounted) return;
+      final amount = (double.tryParse(controller.text.trim()) ?? -1) * 100;
+      if (amount < 0 || amount != amount.roundToDouble()) {
+        setState(() => error = 'Enter a valid amount in PHP.');
+        return;
+      }
+      final input = {
+        'acceptedId': accepted['id'],
+        'inputHash': accepted['inputHash'],
+        'obligationId': allocation['obligationId'],
+        'confirmedMinor': amount.toInt(),
+        'reason': reason.text.trim(),
+      };
+      setState(() {
+        busy = true;
+        error = null;
+      });
+      final api = ref.read(apiProvider);
+      final preview = await api.write('/plans/override-preview', input);
+      if (!mounted) return;
+      final affected = preview['affected'] as List<dynamic>;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Confirm funding change?'),
+          content: Text(
+            'Confirmed funding: ${formatMinor(preview['before']['confirmedMinor'] as int)} '
+            '→ ${formatMinor(preview['after']['confirmedMinor'] as int)}. '
+            'Shortfall after: ${formatMinor(preview['after']['shortfallMinor'] as int)}. '
+            '${affected.length} other item(s) affected. '
+            '${preview['createsShortfall'] == true ? 'A shortfall remains. ' : ''}'
+            'This changes your plan only; it does not pay a creditor.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Confirm change'),
+            ),
+          ],
+        ),
+      );
+      if (confirm == true) {
+        await api.write('/plans/override-confirm', input);
+        ref.invalidate(acceptedPlanProvider);
+      }
+    } on ApiFailure catch (e) {
+      if (mounted) setState(() => error = e.message);
+      ref.invalidate(forecastProvider);
+    } finally {
+      controller.dispose();
+      reason.dispose();
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(acceptedPlanProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (error != null)
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        state.when(
+          loading: () => const LinearProgressIndicator(),
+          error: (e, _) =>
+              ErrorNotice(e, retry: () => ref.invalidate(acceptedPlanProvider)),
+          data: (accepted) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (accepted == null)
+                const Text(
+                  'No accepted plan yet. Review the forecast and accept a version.',
+                ),
+              if (accepted != null) ...[
+                Text(
+                  'Accepted ${accepted['createdAt']}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text('Version ${accepted['id']}'),
+                if (accepted['status'] == 'stale')
+                  const Text('This accepted plan is stale. Create an updated plan before changing funding.'),
+                const Text(
+                  'Refresh and create a new version after your money or commitments change.',
+                ),
+                for (final item
+                    in (accepted['snapshot']['funding'] as List<dynamic>? ??
+                        []))
+                  ListTile(
+                    title: Text('${item['dueOn']} · ${item['obligationId']}'),
+                    subtitle: Text(
+                      'Confirmed ${formatMinor(item['confirmedMinor'] as int)} · '
+                      'Shortfall ${formatMinor(item['shortfallMinor'] as int)}',
+                    ),
+                    trailing: const Icon(Icons.edit_outlined),
+                    onTap: busy || accepted['status'] == 'stale'
+                        ? null
+                        : () =>
+                              _override(accepted, item as Map<String, dynamic>),
+                  ),
+              ],
+              FilledButton(
+                onPressed: busy ? null : _create,
+                child: Text(
+                  accepted == null
+                      ? 'Review and accept plan'
+                      : 'Create updated plan',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

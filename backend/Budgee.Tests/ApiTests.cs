@@ -5,6 +5,38 @@ namespace Budgee.Tests;
 
 public sealed class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 {
+    [Fact]
+    public async Task PlanVersionsRejectStaleAcceptanceAndKeepOverrideHistory()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        await Setup(client, 1000);
+        (await Write(client, "/expenses", new { name = "Rent", amountMinor = 300, firstOn = Future,
+            frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+        (await Write(client, "/expenses", new { name = "Dining", amountMinor = 200, firstOn = Future,
+            frequency = "Once", essential = false })).EnsureSuccessStatusCode();
+        var first = await Json(await Write(client, "/plans/proposals?horizonEnd=" + Future, new { }));
+        var proposalId = first.GetProperty("id").GetGuid();
+        var hash = first.GetProperty("inputHash").GetString();
+        var accepted = await Json(await Write(client, "/plans/accept", new { proposalId, inputHash = hash }));
+        var acceptedId = accepted.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client, "/plans/accept", new { proposalId, inputHash = hash })).StatusCode);
+        var obligations = await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations");
+        var optionalId = obligations.EnumerateArray().Single(x => x.GetProperty("name").GetString() == "Dining")
+            .GetProperty("id").GetGuid();
+        var overrideInput = new { acceptedId, inputHash = hash, obligationId = optionalId, confirmedMinor = 100, reason = "Save for rent" };
+        var preview = await client.PostAsJsonAsync("/api/v1/plans/override-preview", overrideInput);
+        preview.EnsureSuccessStatusCode();
+        Assert.Equal(200, (await Json(preview)).GetProperty("before").GetProperty("confirmedMinor").GetInt64());
+        var changed = await Json(await Write(client, "/plans/override-confirm", overrideInput));
+        Assert.Equal(100, changed.GetProperty("snapshot").GetProperty("funding").EnumerateArray()
+            .Single(x => x.GetProperty("obligationId").GetGuid() == optionalId).GetProperty("confirmedMinor").GetInt64());
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client, "/plans/override-confirm", overrideInput)).StatusCode);
+        var history = await client.GetFromJsonAsync<JsonElement>("/api/v1/plans/history");
+        Assert.Equal(new[] { "proposed", "superseded", "accepted" }, history.EnumerateArray()
+            .Select(x => x.GetProperty("status").GetString()));
+        Assert.Equal(0, obligations.EnumerateArray().Single(x => x.GetProperty("id").GetGuid() == optionalId)
+            .GetProperty("paidMinor").GetInt64());
+    }
     private static async Task<HttpResponseMessage> Write(HttpClient client, string path, object body, Guid? key = null, HttpMethod? method = null)
     {
         using var request = new HttpRequestMessage(method ?? HttpMethod.Post, "/api/v1" + path) { Content = JsonContent.Create(body) };

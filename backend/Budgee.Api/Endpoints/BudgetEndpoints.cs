@@ -78,6 +78,13 @@ public static class BudgetEndpoints
         api.MapPost("/expenses/{id:guid}/cancel-future", (Guid id, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id }, () => service.CancelExpense(id, ct), ct));
         api.MapGet("/obligations", (IBudgetStore store, CancellationToken ct) => store.List<Obligation>(ct: ct));
+        api.MapGet("/obligations/statuses", async (IBudgetStore store, BudgetService service, CancellationToken ct) =>
+            Results.Ok((await store.List<Obligation>(ct: ct)).Select(o => new {
+                o.Id, o.DueOn, o.AmountMinor, o.PaidMinor, o.ReservedMinor,
+                status = o.IsCancelled ? "cancelled" : o.PaidMinor >= o.AmountMinor ? "paid" :
+                    o.DueOn < service.Today ? "overdue" : o.ReservedMinor == o.RemainingMinor ? "reserved" :
+                    o.PaidMinor > 0 || o.ReservedMinor > 0 ? "partially_funded" : "scheduled"
+            })));
         api.MapGet("/obligations/page", (Guid? afterId, int? limit, IBudgetStore store, CancellationToken ct) => store.Page<Obligation>(afterId, limit ?? 100, ct));
         api.MapPost("/obligations/{id:guid}/pay", (Guid id, ConfirmPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.Pay(id, input, ct), ct));
@@ -109,11 +116,24 @@ public static class BudgetEndpoints
             var forecast = await service.Forecast(horizonEnd ?? service.Today.AddDays(30), ct);
             await tx.CommitAsync(ct); return Results.Ok(forecast);
         });
+        api.MapGet("/plans/accepted", async (PlanService plans, CancellationToken ct) =>
+        {
+            var version = await plans.Current(ct);
+            return version is null ? Results.NotFound() : Results.Ok(version);
+        });
+        api.MapGet("/plans/history", (PlanService plans, CancellationToken ct) => plans.History(ct));
+        api.MapPost("/plans/proposals", (DateOnly horizonEnd, PlanService plans, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { horizonEnd }, () => plans.Propose(horizonEnd, ct), ct));
+        api.MapPost("/plans/accept", (AcceptPlan input, PlanService plans, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => plans.Accept(input, ct), ct));
+        api.MapPost("/plans/override-preview", (OverridePlan input, PlanService plans, CancellationToken ct) => plans.Preview(input, ct));
+        api.MapPost("/plans/override-confirm", (OverridePlan input, PlanService plans, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => plans.ConfirmOverride(input, ct), ct));
     }
-    private static Task<MutationResult> Write<T>(HttpContext context, IBudgetStore store, T input, Func<Task<MutationResult>> action, CancellationToken ct)
+    private static Task<TResult> Write<T, TResult>(HttpContext context, IBudgetStore store, T input, Func<Task<TResult>> action, CancellationToken ct)
     {
         Rules.Require(Guid.TryParse(context.Request.Headers["Idempotency-Key"], out var key), "IDEMPOTENCY_REQUIRED", "Provide a UUID Idempotency-Key header.");
-        var data = context.Request.Method + " " + context.Request.Path + " " + JsonSerializer.Serialize(input);
+        var data = context.Request.Method + " " + context.Request.Path + context.Request.QueryString + " " + JsonSerializer.Serialize(input);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data)));
         return store.Mutate(key, fingerprint, action, ct);
     }

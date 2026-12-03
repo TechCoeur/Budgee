@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../payments/obligation_actions.dart';
 import '../records/records_screen.dart';
 import '../onboarding/wallet_settings_screen.dart';
+import 'plan_versions.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -219,6 +220,10 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   ),
                 ),
               ),
+          ],
+          if (_tab == 1) ...[
+            const SizedBox(height: 8),
+            PlanVersions(forecast: plan),
           ],
           if (_tab == 2) ...[
             MoneyCard(
