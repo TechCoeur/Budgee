@@ -339,6 +339,11 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         var wallet = await Wallet(ct); Rules.Money(input.AmountMinor);
         var item = await store.Find<Obligation>(id, ct) ?? throw Missing();
         Rules.Require(!item.IsCancelled, "CANCELLED", "This expense was cancelled.", 409);
+        if (item.DebtId is { } debtId && input.AmountMinor > 0)
+        {
+            var debt = await store.Find<Debt>(debtId, ct) ?? throw Missing();
+            Rules.Require(debt.BalanceMinor > 0, "SETTLED_DEBT", "This debt has no recorded balance to reserve.", 409);
+        }
         Rules.Require(input.AmountMinor <= item.RemainingMinor, "EXCESS_RESERVATION", "Reservation exceeds the unpaid amount.", 409);
         var totalOthers = (await store.List<Obligation>(o => o.Id != id, ct)).Sum(o => o.ReservedMinor);
         Rules.Require(checked(totalOthers + input.AmountMinor) <= wallet.AvailableMinor, "INSUFFICIENT_CASH", "Reservations exceed confirmed cash.", 409);
