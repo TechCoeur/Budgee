@@ -358,9 +358,10 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         // A zero recorded balance has no remaining minimum to protect. Keep the scheduled
         // records intact so a later statement correction or payment reversal can restore them.
         obligations = obligations.Where(o => o.DebtId is null || openDebtIds.Contains(o.DebtId.Value)).ToList();
-        return Domain.Planning.Forecast.Calculate(new(wallet.AvailableMinor, wallet.BufferMinor, wallet.PlannedSavingsMinor, Today, end,
+        var result = Domain.Planning.Forecast.Calculate(new(wallet.AvailableMinor, wallet.BufferMinor, wallet.PlannedSavingsMinor, Today, end,
             await store.List<IncomeEvent>(i => i.ConfirmedAt == null && i.CancelledAt == null && i.ExpectedOn >= Today && i.ExpectedOn <= end, ct),
             obligations));
+        return result with { CalculatedAt = clock.GetUtcNow() };
     }
     private static RuleViolation Missing() => new("NOT_FOUND", "Record not found.", 404);
 }
