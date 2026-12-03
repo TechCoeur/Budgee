@@ -78,6 +78,29 @@ public sealed class ForecastTests
         Assert.Equal(a.Timeline, b.Timeline); Assert.Equal(70, a.SafeToSpendMinor);
     }
     [Fact]
+    public void ExpectedIncomeFollowsEverySameDayObligationIncludingOptionalDebt()
+    {
+        var optional = Item(30, ObligationKind.DebtAdditional, days: 0);
+        var essential = Item(20, days: 0); essential.Id = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var payday = new IncomeEvent { Id = Guid.Empty, AmountMinor = 100, ExpectedOn = Today };
+        var result = Forecast.Calculate(Input(10, optional, essential) with { Income = [payday] });
+        Assert.Equal(new[] { "EssentialExpense", "DebtAdditional", "ExpectedIncome" }, result.Timeline.Select(x => x.Kind));
+        Assert.Equal(0, result.SafeToSpendMinor);
+        Assert.Equal(1, result.Shortages.Count);
+        Assert.Equal(20, result.Shortages[0].AmountMinor);
+    }
+    [Fact]
+    public void ReorderingCanonicalInputsDoesNotChangeForecast()
+    {
+        var a = Item(50); var b = Item(20, ObligationKind.DebtMinimum); b.Id = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var first = new IncomeEvent { Id = Guid.Parse("44444444-4444-4444-4444-444444444444"), AmountMinor = 20, ExpectedOn = Today.AddDays(2) };
+        var second = new IncomeEvent { Id = Guid.Parse("55555555-5555-5555-5555-555555555555"), AmountMinor = 30, ExpectedOn = Today.AddDays(2) };
+        var x = Forecast.Calculate(Input(100, a, b) with { Income = [first, second] });
+        var y = Forecast.Calculate(Input(100, b, a) with { Income = [second, first] });
+        Assert.Equal(x, y);
+        Assert.Null(x.CalculatedAt);
+    }
+    [Fact]
     public void GeneratedDatasetsNeverSpendProtectedOrExpectedMoney()
     {
         var random = new Random(7);
