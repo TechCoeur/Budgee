@@ -9,7 +9,10 @@ using Budgee.Domain.Shared;
 namespace Budgee.Application.Planning;
 
 public sealed record PlanVersion(Guid Id, string Status, string InputHash, DateTimeOffset CreatedAt,
-    ForecastResult Snapshot, Guid? BasedOn = null, string? Reason = null);
+    ForecastResult Snapshot, Guid? BasedOn = null, string? Reason = null)
+{
+    public int CalculationVersion { get; init; } = 1;
+}
 public sealed record AcceptPlan(Guid ProposalId, string InputHash);
 public sealed record OverridePlan(Guid AcceptedId, string InputHash, Guid ObligationId, long ConfirmedMinor, string Reason);
 public sealed record OverridePreview(FundingAllocation Before, FundingAllocation After,
