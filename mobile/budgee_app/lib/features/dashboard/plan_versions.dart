@@ -110,8 +110,10 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
         ),
       );
       if (submitted != true || !mounted) return;
-      final amount = (double.tryParse(controller.text.trim()) ?? -1) * 100;
-      if (amount < 0 || amount != amount.roundToDouble()) {
+      int amount;
+      try {
+        amount = parseMinor(controller.text);
+      } on FormatException {
         setState(() => error = 'Enter a valid amount in PHP.');
         return;
       }
@@ -119,7 +121,7 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
         'acceptedId': accepted['id'],
         'inputHash': accepted['inputHash'],
         'obligationId': allocation['obligationId'],
-        'confirmedMinor': amount.toInt(),
+        'confirmedMinor': amount,
         'reason': reason.text.trim(),
       };
       setState(() {
