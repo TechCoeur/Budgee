@@ -78,6 +78,72 @@ public sealed class ForecastTests
         Assert.Equal(a.Timeline, b.Timeline); Assert.Equal(70, a.SafeToSpendMinor);
     }
     [Fact]
+    public void ExpectedIncomeFollowsEverySameDayObligationIncludingOptionalDebt()
+    {
+        var optional = Item(30, ObligationKind.DebtAdditional, days: 0);
+        var essential = Item(20, days: 0); essential.Id = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var payday = new IncomeEvent { Id = Guid.Empty, AmountMinor = 100, ExpectedOn = Today };
+        var result = Forecast.Calculate(Input(10, optional, essential) with { Income = [payday] });
+        Assert.Equal(new[] { "EssentialExpense", "DebtAdditional", "ExpectedIncome" }, result.Timeline.Select(x => x.Kind));
+        Assert.Equal(0, result.SafeToSpendMinor);
+        Assert.Equal(2, result.Shortages.Count);
+        Assert.Equal(10, result.Shortages[0].AmountMinor);
+        Assert.Equal(40, result.Shortages[1].AmountMinor);
+    }
+    [Fact]
+    public void ReorderingCanonicalInputsDoesNotChangeForecast()
+    {
+        var a = Item(50); var b = Item(20, ObligationKind.DebtMinimum); b.Id = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var first = new IncomeEvent { Id = Guid.Parse("44444444-4444-4444-4444-444444444444"), AmountMinor = 20, ExpectedOn = Today.AddDays(2) };
+        var second = new IncomeEvent { Id = Guid.Parse("55555555-5555-5555-5555-555555555555"), AmountMinor = 30, ExpectedOn = Today.AddDays(2) };
+        var x = Forecast.Calculate(Input(100, a, b) with { Income = [first, second] });
+        var y = Forecast.Calculate(Input(100, b, a) with { Income = [second, first] });
+        Assert.Equal(x.Timeline, y.Timeline);
+        Assert.Equal(x.Shortages, y.Shortages);
+        Assert.Equal(x.Breakdown, y.Breakdown);
+        Assert.Equal(x.SafeToSpendMinor, y.SafeToSpendMinor);
+        Assert.Null(x.CalculatedAt);
+    }
+    [Fact]
+    public void FundingUsesConfirmedCashBeforeLaterPayday()
+    {
+        var essential = Item(300_000, days: 1);
+        var minimum = Item(200_000, ObligationKind.DebtMinimum, days: 3);
+        minimum.Id = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var payday = new IncomeEvent { Id = Guid.Parse("44444444-4444-4444-4444-444444444444"), AmountMinor = 200_000, ExpectedOn = Today.AddDays(2) };
+        var plan = Forecast.Calculate(Input(400_000, minimum, essential) with { Income = [payday] });
+        var funding = plan.Funding!;
+        Assert.Equal(300_000, funding[0].ConfirmedMinor);
+        Assert.Equal(100_000, funding[1].ConfirmedMinor);
+        Assert.Equal(100_000, funding[1].ExpectedIncome.Single().AmountMinor);
+        Assert.All(funding, x => Assert.Equal(0, x.ShortfallMinor));
+        Assert.Equal(0, plan.SafeToSpendMinor);
+    }
+    [Fact]
+    public void FutureEssentialRetainsPriorityOverEarlierOptionalOutflow()
+    {
+        var optional = Item(100, ObligationKind.OtherExpense, days: 1);
+        var essential = Item(100, days: 3); essential.Id = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var plan = Forecast.Calculate(Input(100, optional, essential));
+        var funded = plan.Funding!.Single(x => x.ObligationId == essential.Id);
+        var atRisk = plan.Funding!.Single(x => x.ObligationId == optional.Id);
+        Assert.Equal(100, funded.ConfirmedMinor);
+        Assert.Equal(0, funded.ShortfallMinor);
+        Assert.Equal(100, atRisk.ShortfallMinor);
+    }
+    [Fact]
+    public void FundingShowsPartialShortfallAndNeverUsesIncomeAfterDueDate()
+    {
+        var due = Item(300_000, ObligationKind.DebtMinimum, days: 1);
+        var later = new IncomeEvent { Id = Guid.NewGuid(), AmountMinor = 500_000, ExpectedOn = Today.AddDays(3) };
+        var plan = Forecast.Calculate(Input(100_000, due) with { Income = [later] });
+        var allocation = Assert.Single(plan.Funding!);
+        Assert.Equal(100_000, allocation.ConfirmedMinor);
+        Assert.Empty(allocation.ExpectedIncome);
+        Assert.Equal(200_000, allocation.ShortfallMinor);
+        Assert.Equal(0, due.PaidMinor);
+    }
+    [Fact]
     public void GeneratedDatasetsNeverSpendProtectedOrExpectedMoney()
     {
         var random = new Random(7);

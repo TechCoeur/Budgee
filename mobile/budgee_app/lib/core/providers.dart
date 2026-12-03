@@ -38,6 +38,17 @@ final forecastProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
       await ref.watch(apiProvider).get('/plans/current')
           as Map<String, dynamic>,
 );
+final acceptedPlanProvider = FutureProvider.autoDispose<Map<String, dynamic>?>((
+  ref,
+) async {
+  try {
+    return await ref.watch(apiProvider).get('/plans/accepted')
+        as Map<String, dynamic>;
+  } on ApiFailure catch (e) {
+    if (e.status == 404) return null;
+    rethrow;
+  }
+});
 final recordsProvider = FutureProvider.autoDispose
     .family<List<dynamic>, String>((ref, path) async {
       final api = ref.watch(apiProvider);
@@ -67,6 +78,7 @@ final incomeSourcesProvider = FutureProvider.autoDispose<List<dynamic>>(
 void refreshFinancials(WidgetRef ref) {
   ref.invalidate(walletProvider);
   ref.invalidate(forecastProvider);
+  ref.invalidate(acceptedPlanProvider);
   ref.invalidate(recordsProvider);
   ref.invalidate(incomeSourcesProvider);
 }

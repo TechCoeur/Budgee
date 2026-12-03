@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../payments/obligation_actions.dart';
 import '../records/records_screen.dart';
 import '../onboarding/wallet_settings_screen.dart';
+import 'plan_versions.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -17,6 +18,7 @@ class MoneyHome extends ConsumerStatefulWidget {
 
 class _MoneyHomeState extends ConsumerState<MoneyHome> {
   int _tab = 0;
+  String? _lastCalculatedAt;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -65,11 +67,23 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               .watch(forecastProvider)
               .when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, s) => ErrorNotice(
-                  e,
-                  retry: () => ref.invalidate(forecastProvider),
+                error: (e, s) => Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (_lastCalculatedAt != null)
+                      Text(
+                        'Plan unavailable. Last calculated $_lastCalculatedAt. Refresh before acting.',
+                      ),
+                    ErrorNotice(
+                      e,
+                      retry: () => ref.invalidate(forecastProvider),
+                    ),
+                  ],
                 ),
-                data: (plan) => _plan(context, plan),
+                data: (plan) {
+                  _lastCalculatedAt = plan['calculatedAt'] as String?;
+                  return _plan(context, plan);
+                },
               ),
   );
   Widget _more(BuildContext context) => ListView(
@@ -130,10 +144,26 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         ),
     ],
   );
+  String _fundingLabel(Map<String, dynamic> allocation) {
+    final expected = (allocation['expectedIncome'] as List<dynamic>).fold<int>(
+      0,
+      (sum, source) => sum + (source['amountMinor'] as int),
+    );
+    return '\nConfirmed: ${formatMinor(allocation['confirmedMinor'] as int)}'
+        ' · Reserved: ${formatMinor(allocation['reservedMinor'] as int)}'
+        ' · Expected payday: ${formatMinor(expected)}'
+        ' · Shortfall: ${formatMinor(allocation['shortfallMinor'] as int)}';
+  }
+
   Widget _plan(BuildContext context, Map<String, dynamic> plan) {
     final shortages = plan['shortages'] as List<dynamic>;
     final timeline = plan['timeline'] as List<dynamic>;
     final breakdown = plan['breakdown'] as Map<String, dynamic>;
+    final paydays = timeline.where((item) => item['kind'] == 'ExpectedIncome');
+    final funding = <String, Map<String, dynamic>>{
+      for (final entry in (plan['funding'] as List<dynamic>? ?? []))
+        (entry as Map<String, dynamic>)['obligationId'] as String: entry,
+    };
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(forecastProvider);
@@ -148,6 +178,11 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
             'Plan as of ${plan['asOf']} · through ${plan['horizonEnd']}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          if (plan['calculatedAt'] is String)
+            Text(
+              'Calculated ${plan['calculatedAt']}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           const SizedBox(height: 12),
           if (_tab == 0) ...[
             MoneyCard(
@@ -160,6 +195,12 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               formatMinor(plan['confirmedAvailableMinor'] as int),
               'Expected paydays are shown separately in your plan.',
             ),
+            if (paydays.isNotEmpty)
+              MoneyCard(
+                'Next expected payday',
+                formatMinor(paydays.first['amountMinor'] as int),
+                '${paydays.first['on']} · Expected, not confirmed cash.',
+              ),
             if (timeline.isEmpty)
               Card(
                 child: Padding(
@@ -186,6 +227,10 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   ),
                 ),
               ),
+          ],
+          if (_tab == 1) ...[
+            const SizedBox(height: 8),
+            PlanVersions(forecast: plan),
           ],
           if (_tab == 2) ...[
             MoneyCard(
@@ -266,7 +311,8 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   isThreeLine: true,
                   title: Text(item['name'] as String),
                   subtitle: Text(
-                    '${item['on']} · ${item['kind'] == 'ExpectedIncome' ? 'Expected income' : 'Planned payment'}\nProjected after: ${formatMinor(item['projectedBalanceMinor'] as int)}',
+                    '${item['on']} · ${item['kind'] == 'ExpectedIncome' ? 'Expected income' : 'Planned payment'}\nProjected after: ${formatMinor(item['projectedBalanceMinor'] as int)}'
+                    '${funding[item['id']] == null ? '' : _fundingLabel(funding[item['id']]!)}',
                   ),
                   trailing: Text(formatMinor(item['amountMinor'] as int)),
                   onTap: item['kind'] == 'ExpectedIncome'

@@ -69,6 +69,79 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'failed refresh hides stale cash and dates the unavailable plan',
+    (tester) async {
+      var connected = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            forecastProvider.overrideWith((_) async {
+              if (!connected) throw const ApiFailure('Could not connect.');
+              return {...plan, 'calculatedAt': '2026-10-10T01:00:00Z'};
+            }),
+          ],
+          child: MaterialApp(theme: budgeeTheme(), home: const MoneyHome()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('₱7,000.00'), findsOneWidget);
+      connected = false;
+      await tester.tap(find.byTooltip('Refresh money plan'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Plan unavailable. Last calculated 2026-10-10'),
+        findsOneWidget,
+      );
+      expect(find.text('₱7,000.00'), findsNothing);
+      expect(find.text('Could not connect.'), findsOneWidget);
+    },
+  );
+  testWidgets('Plan labels confirmed, expected and shortfall funding', (
+    tester,
+  ) async {
+    final fundedPlan = <String, dynamic>{
+      ...plan,
+      'calculatedAt': '2026-10-10T01:00:00Z',
+      'timeline': [
+        {
+          'id': '11111111-1111-1111-1111-111111111111',
+          'name': 'Rent',
+          'on': '2026-10-11',
+          'kind': 'EssentialExpense',
+          'projectedBalanceMinor': 200000,
+          'amountMinor': -300000,
+        },
+      ],
+      'funding': [
+        {
+          'obligationId': '11111111-1111-1111-1111-111111111111',
+          'confirmedMinor': 100000,
+          'reservedMinor': 50000,
+          'expectedIncome': [
+            {
+              'incomeId': '22222222-2222-2222-2222-222222222222',
+              'amountMinor': 100000,
+            },
+          ],
+          'shortfallMinor': 50000,
+        },
+      ],
+    };
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [forecastProvider.overrideWith((_) async => fundedPlan)],
+        child: MaterialApp(theme: budgeeTheme(), home: const MoneyHome()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plan'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Calculated 2026-10-10'), findsOneWidget);
+    expect(find.textContaining('Confirmed: ₱1,000.00'), findsOneWidget);
+    expect(find.textContaining('Expected payday: ₱1,000.00'), findsOneWidget);
+    expect(find.textContaining('Shortfall: ₱500.00'), findsOneWidget);
+  });
   testWidgets('first plan guide opens the Finance entry points', (
     tester,
   ) async {
