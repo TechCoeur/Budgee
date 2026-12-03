@@ -83,6 +83,14 @@ public static class BudgetEndpoints
         api.MapPost("/debts/{id:guid}/extra-payment", (Guid id, ConfirmExtraDebtPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.PayExtraDebt(id, input, ct), ct));
         api.MapGet("/debts/{id:guid}/extra-payment-guidance", (Guid id, BudgetService service, CancellationToken ct) => service.ExtraDebtGuidance(id, ct));
+        api.MapGet("/obligations/{id:guid}/reservation-history", async (Guid id, IBudgetStore store, CancellationToken ct) =>
+        {
+            var item = await store.Find<Obligation>(id, ct);
+            if (item is null) return Results.NotFound();
+            var events = await store.List<AuditEvent>(e => e.EntityId == id &&
+                (e.Action == "ReservationSet" || e.Action == "ReservationReleased" || e.Action == "ReservationConsumed"), ct);
+            return Results.Ok(events.OrderBy(e => e.CreatedAt).ThenBy(e => e.Id));
+        });
         api.MapPut("/obligations/{id:guid}/reservation", (Guid id, SetReservation input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.Reserve(id, input, ct), ct));
         api.MapGet("/payments", (IBudgetStore store, CancellationToken ct) => store.List<Payment>(ct: ct));
