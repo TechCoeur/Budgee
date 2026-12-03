@@ -130,10 +130,23 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         ),
     ],
   );
+  String _fundingLabel(Map<String, dynamic> allocation) {
+    final expected = (allocation['expectedIncome'] as List<dynamic>).fold<int>(
+      0, (sum, source) => sum + (source['amountMinor'] as int),
+    );
+    return '\nConfirmed: ${formatMinor(allocation['confirmedMinor'] as int)}'
+        ' · Reserved: ${formatMinor(allocation['reservedMinor'] as int)}'
+        ' · Expected payday: ${formatMinor(expected)}'
+        ' · Shortfall: ${formatMinor(allocation['shortfallMinor'] as int)}';
+  }
   Widget _plan(BuildContext context, Map<String, dynamic> plan) {
     final shortages = plan['shortages'] as List<dynamic>;
     final timeline = plan['timeline'] as List<dynamic>;
     final breakdown = plan['breakdown'] as Map<String, dynamic>;
+    final funding = <String, Map<String, dynamic>>{
+      for (final entry in (plan['funding'] as List<dynamic>? ?? []))
+        (entry as Map<String, dynamic>)['obligationId'] as String: entry,
+    };
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(forecastProvider);
@@ -148,6 +161,11 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
             'Plan as of ${plan['asOf']} · through ${plan['horizonEnd']}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          if (plan['calculatedAt'] is String)
+            Text(
+              'Calculated ${plan['calculatedAt']}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           const SizedBox(height: 12),
           if (_tab == 0) ...[
             MoneyCard(
@@ -266,7 +284,8 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   isThreeLine: true,
                   title: Text(item['name'] as String),
                   subtitle: Text(
-                    '${item['on']} · ${item['kind'] == 'ExpectedIncome' ? 'Expected income' : 'Planned payment'}\nProjected after: ${formatMinor(item['projectedBalanceMinor'] as int)}',
+                    '${item['on']} · ${item['kind'] == 'ExpectedIncome' ? 'Expected income' : 'Planned payment'}\nProjected after: ${formatMinor(item['projectedBalanceMinor'] as int)}'
+                    '${funding[item['id']] == null ? '' : _fundingLabel(funding[item['id']]!)}',
                   ),
                   trailing: Text(formatMinor(item['amountMinor'] as int)),
                   onTap: item['kind'] == 'ExpectedIncome'
