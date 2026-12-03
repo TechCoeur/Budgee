@@ -159,6 +159,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
     final shortages = plan['shortages'] as List<dynamic>;
     final timeline = plan['timeline'] as List<dynamic>;
     final breakdown = plan['breakdown'] as Map<String, dynamic>;
+    final paydays = timeline.where((item) => item['kind'] == 'ExpectedIncome');
     final funding = <String, Map<String, dynamic>>{
       for (final entry in (plan['funding'] as List<dynamic>? ?? []))
         (entry as Map<String, dynamic>)['obligationId'] as String: entry,
@@ -194,6 +195,12 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               formatMinor(plan['confirmedAvailableMinor'] as int),
               'Expected paydays are shown separately in your plan.',
             ),
+            if (paydays.isNotEmpty)
+              MoneyCard(
+                'Next expected payday',
+                formatMinor(paydays.first['amountMinor'] as int),
+                '${paydays.first['on']} · Expected, not confirmed cash.',
+              ),
             if (timeline.isEmpty)
               Card(
                 child: Padding(
