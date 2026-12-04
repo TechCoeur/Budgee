@@ -70,6 +70,10 @@ void main() {
       final api = CardApi();
       final credit = cardSummary('Credit', 'ok');
       (credit['card'] as Map<String, dynamic>)['kind'] = 'Credit';
+      (credit['card'] as Map<String, dynamic>)['dueDay'] = 5;
+      credit['outstandingMinor'] = 0;
+      credit['availableCreditMinor'] = 1000000;
+      credit['nextPaymentDueOn'] = '2026-12-05';
       api.cards = [credit];
       await tester.pumpWidget(
         ProviderScope(
