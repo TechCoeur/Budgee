@@ -84,6 +84,11 @@ bool isAuthCallback(Uri uri, {Uri? webOrigin}) {
   }
 }
 
+/// The reset request never reached the provider (offline or DNS failure).
+class ResetUnreachable implements Exception {
+  const ResetUnreachable();
+}
+
 class Authentication extends Notifier<AuthSnapshot> {
   static String get callbackUrl => kIsWeb
       ? Uri.base
@@ -91,7 +96,10 @@ class Authentication extends Notifier<AuthSnapshot> {
             .toString()
       : 'com.techcoeur.budgee://auth-callback';
   static const resetNotice =
-      'If an account can receive a reset email, a link will arrive shortly. Open it on this device.';
+      'If an account can receive a reset email, a link will arrive shortly. '
+      'Check Spam or All Mail if it is not in your inbox, then open it on this device.';
+  static const resetUnreachable =
+      'Could not reach the sign-in service. Check your connection and try again.';
   final _storage = const FlutterSecureStorage();
   late SupabaseClient _client;
   StreamSubscription<AuthState>? _subscription;
@@ -196,6 +204,11 @@ class Authentication extends Notifier<AuthSnapshot> {
   Future<void> requestReset(String email) async {
     try {
       await _client.auth.resetPasswordForEmail(email, redirectTo: callbackUrl);
+    } on AuthRetryableFetchException catch (error) {
+      // A request that never got a response says nothing about the account,
+      // so the user can safely be told to retry. Any provider response is
+      // treated as accepted below.
+      if (error.statusCode == null) throw const ResetUnreachable();
     } catch (_) {
       // Deliberately identical for unknown accounts, quotas and delivery errors.
     }

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/authentication.dart';
 import '../install/install_guide.dart';
+import 'auth_messages.dart';
+import 'password_field.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key, this.showInstallGuide = false});
@@ -52,10 +54,13 @@ class _LoginState extends ConsumerState<LoginScreen> {
       } else {
         await auth.signIn(_email.text.trim(), _password.text);
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
-          () => _notice = 'Could not sign in or create your account. Check your details, email confirmation and connection.',
+          () => _notice = authFailureMessage(
+            error,
+            register ? AuthAction.register : AuthAction.signIn,
+          ),
         );
       }
     } finally {
@@ -68,15 +73,23 @@ class _LoginState extends ConsumerState<LoginScreen> {
       setState(() => _notice = 'Enter your email to request a recovery link.');
       return;
     }
-    setState(() => _busy = true);
-    await ref
-        .read(authenticationProvider.notifier)
-        .requestReset(_email.text.trim());
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
+    String notice = Authentication.resetNotice;
+    try {
+      await ref
+          .read(authenticationProvider.notifier)
+          .requestReset(_email.text.trim());
+    } on ResetUnreachable {
+      notice = Authentication.resetUnreachable;
+    }
     if (mounted) {
       _password.clear();
       setState(() {
         _busy = false;
-        _notice = Authentication.resetNotice;
+        _notice = notice;
       });
     }
   }
@@ -112,14 +125,12 @@ class _LoginState extends ConsumerState<LoginScreen> {
                         : 'Enter your email.',
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
+                  PasswordField(
                     controller: _password,
                     enabled: !_busy,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
+                    label: 'Password',
                     autofillHints: const [AutofillHints.password],
-                    decoration: const InputDecoration(labelText: 'Password'),
+                    helperText: 'New accounts: $passwordPolicy',
                     validator: (v) => (v?.isNotEmpty ?? false)
                         ? null
                         : 'Enter your password.',
@@ -128,8 +139,11 @@ class _LoginState extends ConsumerState<LoginScreen> {
                       null)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
-                      child: Text(
-                        _notice ?? ref.watch(authenticationProvider).notice!,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _notice ?? ref.watch(authenticationProvider).notice!,
+                        ),
                       ),
                     ),
                   const SizedBox(height: 24),
