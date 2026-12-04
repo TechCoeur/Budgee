@@ -162,6 +162,19 @@ public static class BudgetEndpoints
             return version is null ? Results.NotFound() : Results.Ok(version);
         });
         api.MapGet("/plans/history", (PlanService plans, CancellationToken ct) => plans.History(ct));
+        api.MapGet("/notices", (Budgee.Application.Reminders.ReminderService reminders, CancellationToken ct) => reminders.Active(ct));
+        api.MapPost("/notices/{id:guid}/read", (Guid id, Budgee.Application.Reminders.ReminderService reminders, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id }, () => reminders.Mark(id, false, ct), ct));
+        api.MapPost("/notices/{id:guid}/dismiss", (Guid id, Budgee.Application.Reminders.ReminderService reminders, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id }, () => reminders.Mark(id, true, ct), ct));
+        api.MapGet("/reminder-settings", (Budgee.Application.Reminders.ReminderService reminders, CancellationToken ct) => reminders.Preferences(ct));
+        api.MapPut("/reminder-settings", (Budgee.Application.Reminders.ReminderPreferences input, Budgee.Application.Reminders.ReminderService reminders, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => reminders.Update(input, ct), ct));
+        api.MapGet("/reports/weekly", (Budgee.Application.Reports.WeeklyReportService reports, CancellationToken ct) => reports.History(ct));
+        api.MapGet("/reports/weekly/{id:guid}", (Guid id, Budgee.Application.Reports.WeeklyReportService reports, CancellationToken ct) => reports.Get(id, ct));
+        // Generates the last completed week now if the scheduled job has not yet; returns the existing snapshot otherwise.
+        api.MapPost("/reports/weekly/latest", (Budgee.Application.Reports.WeeklyReportService reports, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { }, () => reports.Generate(reports.LastCompletedWeek, ct), ct));
         api.MapGet("/savings-goals", (SavingsService savings, CancellationToken ct) => savings.Goals(ct));
         api.MapGet("/savings-goals/{id:guid}", (Guid id, SavingsService savings, CancellationToken ct) => savings.Goal(id, ct));
         api.MapGet("/savings-goals/{id:guid}/contributions", (Guid id, SavingsService savings, CancellationToken ct) => savings.History(id, ct));
