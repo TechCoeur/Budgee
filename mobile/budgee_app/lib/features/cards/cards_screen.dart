@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +8,7 @@ import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
 import '../../core/widgets.dart';
+import 'approval_slip_picker.dart';
 
 final cardSummariesProvider = FutureProvider.autoDispose<List<dynamic>>(
   (ref) async => await ref.watch(apiProvider).get('/cards') as List<dynamic>,
@@ -446,11 +450,6 @@ class _CardTile extends ConsumerWidget {
               subtitle: Text(
                 '${card['institution']} · ${credit ? 'Credit' : 'Debit'}${card['lastFour'] == null ? '' : ' · ••••${card['lastFour']}'}',
               ),
-              trailing: IconButton(
-                tooltip: 'Add transaction',
-                icon: const Icon(Icons.add_circle_outline),
-                onPressed: () => _addEntry(context, ref, card),
-              ),
             ),
             Text(
               '${formatMinor(summary['spentMinor'] as int)} spent of ${formatMinor(card['capMinor'] as int)} · ${formatMinor(summary['remainingMinor'] as int)} left',
@@ -492,6 +491,12 @@ class _CardTile extends ConsumerWidget {
               Text(
                 'Recorded wallet: ${formatMinor(summary['recordedCashMinor'] as int)} · Safe to spend: ${formatMinor(summary['safeToSpendMinor'] as int)}',
               ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => _addEntry(context, ref, card),
+              icon: const Icon(Icons.add),
+              label: const Text('Record activity'),
+            ),
             TextButton(
               onPressed: () => _settings(context, ref, card),
               child: const Text('Edit cap and warning'),
@@ -609,123 +614,414 @@ class _CardTile extends ConsumerWidget {
     WidgetRef ref,
     Map<String, dynamic> card,
   ) async {
-    final amount = TextEditingController();
-    final note = TextEditingController();
-    final now = DateTime.now().toUtc().add(const Duration(hours: 8));
-    final date = TextEditingController(
-      text:
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _RecordCardActivityDialog(card: card),
     );
-    final credit = card['kind'] == 'Credit';
-    var kind = 0;
-    ModalRoute<dynamic>? dialogRoute;
+    if (saved == true) {
+      ref.invalidate(cardSummariesProvider);
+      refreshFinancials(ref);
+    }
+  }
+}
+
+class _RecordCardActivityDialog extends ConsumerStatefulWidget {
+  const _RecordCardActivityDialog({required this.card});
+  final Map<String, dynamic> card;
+
+  @override
+  ConsumerState<_RecordCardActivityDialog> createState() =>
+      _RecordCardActivityDialogState();
+}
+
+class _RecordCardActivityDialogState
+    extends ConsumerState<_RecordCardActivityDialog> {
+  final _form = GlobalKey<FormState>();
+  final _amount = TextEditingController();
+  final _merchant = TextEditingController();
+  final _reference = TextEditingController();
+  final _months = TextEditingController();
+  final _interest = TextEditingController();
+  final _note = TextEditingController();
+  late final _date = TextEditingController(text: _today());
+  int _kind = 0;
+  bool _installments = false;
+  int _interestMode = 0;
+  bool _saving = false;
+  String? _error;
+  Map<String, dynamic>? _slip;
+  bool get _credit => widget.card['kind'] == 'Credit';
+
+  static String _today() {
+    final now = DateTime.now().toUtc().add(const Duration(hours: 8));
+    return '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _amount,
+      _merchant,
+      _reference,
+      _months,
+      _interest,
+      _note,
+      _date,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String? _validAmount(String? text, {bool allowZero = false}) {
     try {
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (dialog) {
-          dialogRoute = ModalRoute.of(dialog);
-          return StatefulBuilder(
-            builder: (context, setDialog) => AlertDialog(
-              title: Text('Record ${card['name']} activity'),
-              content: SizedBox(
-                width: 380,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DropdownButtonFormField<int>(
-                        initialValue: kind,
-                        decoration: const InputDecoration(
-                          labelText: 'Activity',
+      final minor = parseMinor(text ?? '');
+      if (minor > 0 || allowZero) return null;
+    } on FormatException {
+      // Show one consistent validation message.
+    }
+    return allowZero
+        ? 'Enter pesos with up to 2 decimals.'
+        : 'Enter an amount greater than zero.';
+  }
+
+  String? _validDate(String? value) {
+    final date = DateTime.tryParse(value ?? '');
+    if (date == null ||
+        value?.length != 10 ||
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}' !=
+            value) {
+      return 'Enter a valid date as YYYY-MM-DD.';
+    }
+    final today = DateTime.parse(_today());
+    if (date.isAfter(today) ||
+        date.isBefore(today.subtract(const Duration(days: 731)))) {
+      return 'Choose a date within the past two years.';
+    }
+    return null;
+  }
+
+  Future<void> _pickSlip() async {
+    try {
+      final slip = await pickApprovalSlip();
+      if (slip != null && mounted) {
+        setState(() {
+          _slip = slip;
+          _error = null;
+        });
+      }
+    } on FormatException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => _error = null);
+    if (!_form.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(apiProvider).write('/cards/${widget.card['id']}/entries', {
+        'kind': {0: 'Purchase', 4: 'DebitDeposit', 5: 'DebitWithdrawal'}[_kind],
+        'amountMinor': parseMinor(_amount.text),
+        'actualOn': _date.text,
+        'merchant': _kind == 0 && _merchant.text.trim().isNotEmpty
+            ? _merchant.text.trim()
+            : null,
+        'itemReference': _kind == 0 && _reference.text.trim().isNotEmpty
+            ? _reference.text.trim()
+            : null,
+        'paymentPlan': _credit && _kind == 0 && _installments
+            ? 'Installments'
+            : 'OneTime',
+        'installmentMonths': _credit && _kind == 0 && _installments
+            ? int.parse(_months.text)
+            : null,
+        'expectedInterestMinor':
+            _credit && _kind == 0 && _installments && _interestMode == 1
+            ? parseMinor(_interest.text)
+            : null,
+        'expectedInterestRateBps':
+            _credit && _kind == 0 && _installments && _interestMode == 2
+            ? parseMinor(_interest.text)
+            : null,
+        'approvalSlip': _credit && _kind == 0 ? _slip : null,
+        'note': _note.text.trim(),
+      });
+      if (mounted) Navigator.pop(context, true);
+    } on ApiFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520, maxHeight: 760),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Record card activity',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
+              child: Form(
+                key: _form,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'For ${widget.card['name']}. Enter activity manually; Budgee cannot see bank transactions.',
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<int>(
+                      initialValue: _kind,
+                      decoration: const InputDecoration(
+                        labelText: 'Activity type',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: 0,
+                          child: Text('Purchase'),
                         ),
-                        items: [
+                        if (!_credit)
                           const DropdownMenuItem(
-                            value: 0,
-                            child: Text('Purchase'),
+                            value: 4,
+                            child: Text('Debit deposit'),
                           ),
-                          if (!credit)
-                            const DropdownMenuItem(
-                              value: 4,
-                              child: Text('Debit deposit'),
-                            ),
-                          if (!credit)
-                            const DropdownMenuItem(
-                              value: 5,
-                              child: Text('Debit withdrawal'),
-                            ),
-                        ],
-                        onChanged: (v) => setDialog(() => kind = v!),
+                        if (!_credit)
+                          const DropdownMenuItem(
+                            value: 5,
+                            child: Text('Debit withdrawal'),
+                          ),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (value) => setState(() => _kind = value!),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _amount,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
-                      TextField(
-                        controller: amount,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
+                      decoration: const InputDecoration(
+                        labelText: 'Amount',
+                        prefixText: '₱ ',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: _validAmount,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _date,
+                      keyboardType: TextInputType.datetime,
+                      decoration: const InputDecoration(
+                        labelText: 'Transaction date',
+                        helperText: 'YYYY-MM-DD',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: _validDate,
+                    ),
+                    if (_kind == 0) ...[
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _merchant,
+                        maxLength: 100,
                         decoration: const InputDecoration(
-                          labelText: 'Amount (PHP)',
+                          labelText: 'Merchant (optional)',
+                          border: OutlineInputBorder(),
                         ),
                       ),
-                      TextField(
-                        controller: date,
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _reference,
+                        maxLength: 100,
                         decoration: const InputDecoration(
-                          labelText: 'Date (YYYY-MM-DD)',
-                        ),
-                      ),
-                      TextField(
-                        controller: note,
-                        decoration: const InputDecoration(
-                          labelText: 'Note (optional)',
+                          labelText: 'Item or receipt number (optional)',
+                          border: OutlineInputBorder(),
                         ),
                       ),
                     ],
-                  ),
+                    if (_credit && _kind == 0) ...[
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<bool>(
+                        initialValue: _installments,
+                        decoration: const InputDecoration(
+                          labelText: 'Payment terms',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: false,
+                            child: Text('One-time payment'),
+                          ),
+                          DropdownMenuItem(
+                            value: true,
+                            child: Text('Installments'),
+                          ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (v) => setState(() => _installments = v!),
+                      ),
+                      if (_installments) ...[
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _months,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Number of months',
+                            helperText: '2–60 months',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            final months = int.tryParse(value ?? '');
+                            return months != null && months >= 2 && months <= 60
+                                ? null
+                                : 'Enter 2 to 60 months.';
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        DropdownButtonFormField<int>(
+                          initialValue: _interestMode,
+                          decoration: const InputDecoration(
+                            labelText: 'Expected interest (optional)',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 0,
+                              child: Text('Not entered'),
+                            ),
+                            DropdownMenuItem(
+                              value: 1,
+                              child: Text('Total amount in pesos'),
+                            ),
+                            DropdownMenuItem(
+                              value: 2,
+                              child: Text('Rate in percent'),
+                            ),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (v) => setState(() => _interestMode = v!),
+                        ),
+                        if (_interestMode != 0) ...[
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _interest,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: _interestMode == 1
+                                  ? 'Total expected interest'
+                                  : 'Expected interest rate',
+                              prefixText: _interestMode == 1 ? '₱ ' : null,
+                              suffixText: _interestMode == 2 ? '%' : null,
+                              border: const OutlineInputBorder(),
+                            ),
+                            validator: (v) {
+                              final error = _validAmount(v, allowZero: true);
+                              if (error != null) return error;
+                              return _interestMode == 2 &&
+                                      parseMinor(v!) > 10000
+                                  ? 'Enter a rate from 0 to 100%.'
+                                  : null;
+                            },
+                          ),
+                        ],
+                      ],
+                      const SizedBox(height: 16),
+                      if (kIsWeb)
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _pickSlip,
+                          icon: const Icon(Icons.image_outlined),
+                          label: Text(
+                            _slip == null
+                                ? 'Add approval slip (optional)'
+                                : 'Slip: ${_slip!['fileName']}',
+                          ),
+                        )
+                      else
+                        const Text(
+                          'Approval slip upload is available on the web and PWA.',
+                        ),
+                      if (_slip != null)
+                        TextButton(
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() => _slip = null),
+                          child: const Text('Remove slip'),
+                        ),
+                      const Text(
+                        'JPEG or PNG, up to 2 MB. Avoid including your full card number or security code.',
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _note,
+                      maxLength: 300,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Other details (optional)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              actions: [
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
                 TextButton(
-                  onPressed: () => Navigator.pop(dialog, false),
+                  onPressed: _saving
+                      ? null
+                      : () => Navigator.pop(context, false),
                   child: const Text('Cancel'),
                 ),
+                const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: () => Navigator.pop(dialog, true),
-                  child: const Text('Record'),
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? 'Recording…' : 'Record activity'),
                 ),
               ],
             ),
-          );
-        },
-      );
-      if (saved != true) return;
-      final parsedDate = DateTime.tryParse(date.text);
-      if (parsedDate == null || date.text.length != 10) {
-        throw const ApiFailure('Enter a valid date as YYYY-MM-DD.');
-      }
-      await ref.read(apiProvider).write('/cards/${card['id']}/entries', {
-        'kind': {0: 'Purchase', 4: 'DebitDeposit', 5: 'DebitWithdrawal'}[kind],
-        'amountMinor': parseMinor(amount.text),
-        'actualOn': date.text,
-        'note': note.text,
-      });
-      ref.invalidate(cardSummariesProvider);
-      refreshFinancials(ref);
-    } on ApiFailure catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    } on FormatException {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Enter a valid amount.')));
-      }
-    } finally {
-      await dialogRoute?.completed;
-      amount.dispose();
-      note.dispose();
-      date.dispose();
-    }
-  }
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _CardHistory extends ConsumerStatefulWidget {
@@ -737,9 +1033,51 @@ class _CardHistory extends ConsumerStatefulWidget {
 
 class _CardHistoryState extends ConsumerState<_CardHistory> {
   late Future<List<dynamic>> entries = _load();
+  String _interestDescription(Map<String, dynamic> entry) {
+    if (entry['expectedInterestMinor'] != null) {
+      return formatMinor(entry['expectedInterestMinor'] as int);
+    }
+    if (entry['expectedInterestRateBps'] != null) {
+      return '${((entry['expectedInterestRateBps'] as int) / 100).toStringAsFixed(2)}%';
+    }
+    return 'not entered';
+  }
+
   Future<List<dynamic>> _load() async =>
       await ref.read(apiProvider).get('/cards/${widget.card['id']}/entries')
           as List<dynamic>;
+
+  Future<void> _viewSlip(Map<String, dynamic> entry) async {
+    try {
+      final result =
+          await ref
+                  .read(apiProvider)
+                  .get('/card-entries/${entry['id']}/approval-slip')
+              as Map<String, dynamic>;
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(result['fileName'] as String),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600, maxHeight: 600),
+            child: Image.memory(base64Decode(result['data'] as String)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } on ApiFailure catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
 
   Future<void> _linkPayment() async {
     try {
@@ -917,6 +1255,22 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
         final items = snapshot.data!.cast<Map<String, dynamic>>();
         return ListView(
           children: [
+            ListTile(
+              leading: const Icon(Icons.add_circle_outline),
+              title: const Text('Record activity'),
+              subtitle: const Text('Enter a purchase or card movement'),
+              onTap: () async {
+                final saved = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => _RecordCardActivityDialog(card: widget.card),
+                );
+                if (saved == true && mounted) {
+                  ref.invalidate(cardSummariesProvider);
+                  refreshFinancials(ref);
+                  setState(() => entries = _load());
+                }
+              },
+            ),
             const ListTile(
               title: Text('Card activity'),
               subtitle: Text(
@@ -936,10 +1290,29 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
                     (m) => '${m[1]} ${m[2]}',
                   ),
                 ),
-                subtitle: Text(
-                  entry['paymentId'] == null
-                      ? '${entry['actualOn']} · ${entry['note']}'
-                      : '${entry['actualOn']} · Linked payment; correct in Debts or Expenses',
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry['paymentId'] == null
+                          ? '${entry['actualOn']} · ${entry['note']}'
+                          : '${entry['actualOn']} · Linked payment; correct in Debts or Expenses',
+                    ),
+                    if (entry['merchant'] != null)
+                      Text('Merchant: ${entry['merchant']}'),
+                    if (entry['itemReference'] != null)
+                      Text('Item / receipt: ${entry['itemReference']}'),
+                    if (entry['paymentPlan'] == 'Installments')
+                      Text(
+                        '${entry['installmentMonths']} months · Expected interest: ${_interestDescription(entry)}',
+                      ),
+                    if (entry['hasApprovalSlip'] == true)
+                      TextButton.icon(
+                        onPressed: () => _viewSlip(entry),
+                        icon: const Icon(Icons.image_outlined),
+                        label: const Text('View approval slip'),
+                      ),
+                  ],
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,

@@ -13,7 +13,12 @@ public sealed record SaveCard(string Name, string Institution, string? LastFour,
     Guid? DebtId, CardPeriod Period, int? CutoffDay, int? DueDay, long CapMinor,
     int WarningPercent = 80, bool AlertsEnabled = true, long? CreditLimitMinor = null);
 public sealed record AddCardEntry(CardEntryKind Kind, long AmountMinor, DateOnly ActualOn,
-    string? Note = null, Guid? OriginalEntryId = null, Guid? PaymentId = null);
+    string? Note = null, Guid? OriginalEntryId = null, Guid? PaymentId = null,
+    string? Merchant = null, string? ItemReference = null,
+    CardPaymentPlan PaymentPlan = CardPaymentPlan.OneTime, int? InstallmentMonths = null,
+    long? ExpectedInterestMinor = null, int? ExpectedInterestRateBps = null,
+    ApprovalSlip? ApprovalSlip = null);
+public sealed record ApprovalSlip(string FileName, string ContentType, byte[] Data);
 public sealed record CorrectCardEntry(string Reason);
 public sealed record CardSummary(Card Card, DateOnly PeriodStart, DateOnly PeriodEnd,
     long SpentMinor, long RemainingMinor, long? OutstandingMinor, long? AvailableCreditMinor,
@@ -115,6 +120,37 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
         Rules.Require(input.ActualOn <= Today && input.ActualOn >= Today.AddYears(-2),
             "INVALID_DATE", "Enter a transaction date within the past two years.");
         Rules.Require(input.Note is null || input.Note.Length <= 300, "INVALID_NOTE", "Keep the note within 300 characters.");
+        Rules.Require(input.Merchant is null || input.Merchant.Trim().Length is >= 1 and <= 100,
+            "INVALID_MERCHANT", "Keep the merchant within 100 characters.");
+        Rules.Require(input.ItemReference is null || input.ItemReference.Trim().Length is >= 1 and <= 100,
+            "INVALID_REFERENCE", "Keep the item or receipt reference within 100 characters.");
+        Rules.Require(Enum.IsDefined(input.PaymentPlan), "INVALID_TERMS", "Choose one-time or installment terms.");
+        Rules.Require(input.ExpectedInterestMinor is null || input.ExpectedInterestMinor is >= 0 and <= Rules.MaximumAmount,
+            "INVALID_INTEREST", "Enter a valid total interest amount.");
+        Rules.Require(input.ExpectedInterestRateBps is null || input.ExpectedInterestRateBps is >= 0 and <= 10_000,
+            "INVALID_INTEREST", "Enter an interest rate from 0 to 100%. ");
+        Rules.Require(input.ExpectedInterestMinor is null || input.ExpectedInterestRateBps is null,
+            "INVALID_INTEREST", "Choose an interest amount or a rate, not both.");
+        Rules.Require(input.Kind == CardEntryKind.Purchase
+            ? input.PaymentPlan == CardPaymentPlan.OneTime
+                ? input.InstallmentMonths is null && input.ExpectedInterestMinor is null && input.ExpectedInterestRateBps is null
+                : card.Kind == CardKind.Credit && input.InstallmentMonths is >= 2 and <= 60
+            : input.PaymentPlan == CardPaymentPlan.OneTime && input.InstallmentMonths is null &&
+              input.ExpectedInterestMinor is null && input.ExpectedInterestRateBps is null &&
+              input.Merchant is null && input.ItemReference is null && input.ApprovalSlip is null,
+            "INVALID_TERMS", "Installments need a credit purchase and a term of 2 to 60 months.");
+        byte[]? slipData = input.ApprovalSlip?.Data;
+        if (input.ApprovalSlip is { } slip)
+        {
+            Rules.Require(card.Kind == CardKind.Credit && input.Kind == CardEntryKind.Purchase &&
+                slipData is { Length: >= 1 and <= 2_000_000 } &&
+                slip.FileName.Trim().Length is >= 1 and <= 100 &&
+                (slip.ContentType == "image/jpeg" && slipData.Length >= 3 &&
+                    slipData[0] == 0xFF && slipData[1] == 0xD8 && slipData[2] == 0xFF ||
+                 slip.ContentType == "image/png" && slipData.Length >= 8 &&
+                    slipData.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })),
+                "INVALID_SLIP", "Choose a JPEG or PNG approval slip under 2 MB.");
+        }
         Rules.Require(card.Kind == CardKind.Credit
                 ? input.Kind is CardEntryKind.Purchase or CardEntryKind.Refund or CardEntryKind.CreditPayment
                 : input.Kind is CardEntryKind.Purchase or CardEntryKind.Refund or CardEntryKind.DebitWithdrawal or CardEntryKind.DebitDeposit,
@@ -158,9 +194,24 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
         else if (input.PaymentId is null) wallet.AvailableMinor = Rules.Ledger(checked(wallet.AvailableMinor - impact));
         var entry = new CardEntry { UserId = user.Id, CardId = id, Kind = input.Kind,
             AmountMinor = input.AmountMinor, ActualOn = input.ActualOn, Note = input.Note?.Trim() ?? "",
+            Merchant = input.Merchant?.Trim(), ItemReference = input.ItemReference?.Trim(),
+            PaymentPlan = input.PaymentPlan, InstallmentMonths = input.InstallmentMonths,
+            ExpectedInterestMinor = input.ExpectedInterestMinor, ExpectedInterestRateBps = input.ExpectedInterestRateBps,
+            HasApprovalSlip = slipData is not null,
             OriginalEntryId = original?.Id, PaymentId = input.PaymentId, ConfirmedAt = clock.GetUtcNow() };
         store.Add(entry); card.UpdatedAt = clock.GetUtcNow(); Audit("CardEntryRecorded", entry.Id);
+        if (slipData is not null) store.Add(new CardEntryAttachment { UserId = user.Id, CardEntryId = entry.Id,
+            FileName = input.ApprovalSlip!.FileName.Trim(), ContentType = input.ApprovalSlip.ContentType, Data = slipData });
         return entry;
+    }
+
+    public async Task<CardEntryAttachment> Attachment(Guid entryId, CancellationToken ct)
+    {
+        var entry = await store.Find<CardEntry>(entryId, ct);
+        Rules.Require(entry is not null, "NOT_FOUND", "Approval slip not found.", 404);
+        var attachment = (await store.List<CardEntryAttachment>(x => x.CardEntryId == entryId, ct)).SingleOrDefault();
+        Rules.Require(attachment is not null, "NOT_FOUND", "Approval slip not found.", 404);
+        return attachment!;
     }
 
     public async Task<CardEntry> Correct(Guid entryId, CorrectCardEntry input, CancellationToken ct)

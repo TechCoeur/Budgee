@@ -65,6 +65,57 @@ Map<String, dynamic> cardSummary(
 
 void main() {
   testWidgets(
+    'record activity exposes purchase details and optional installment interest',
+    (tester) async {
+      final api = CardApi();
+      final credit = cardSummary('Credit', 'ok');
+      (credit['card'] as Map<String, dynamic>)['kind'] = 'Credit';
+      (credit['card'] as Map<String, dynamic>)['dueDay'] = 5;
+      credit['outstandingMinor'] = 0;
+      credit['availableCreditMinor'] = 1000000;
+      credit['nextPaymentDueOn'] = '2026-12-05';
+      api.cards = [credit];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWith((ref) => api)],
+          child: const MaterialApp(home: CardsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Record activity'));
+      await tester.pumpAndSettle();
+      expect(find.text('Item or receipt number (optional)'), findsOneWidget);
+      expect(find.text('Payment terms'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount'),
+        '120.00',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Item or receipt number (optional)'),
+        'Receipt 42',
+      );
+      await tester.ensureVisible(find.text('One-time payment'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('One-time payment'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Installments').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Number of months'),
+        '6',
+      );
+      await tester.ensureVisible(find.text('Record activity').last);
+      await tester.tap(find.text('Record activity').last);
+      await tester.pumpAndSettle();
+      expect(api.lastBody?['itemReference'], 'Receipt 42');
+      expect(api.lastBody?['paymentPlan'], 'Installments');
+      expect(api.lastBody?['installmentMonths'], 6);
+      expect(api.lastBody?['expectedInterestMinor'], null);
+      expect(api.lastBody?['expectedInterestRateBps'], null);
+    },
+  );
+
+  testWidgets(
     'narrow PWA shows manual-data warning, per-card cap and safe-to-spend',
     (tester) async {
       tester.view.physicalSize = const Size(360, 760);

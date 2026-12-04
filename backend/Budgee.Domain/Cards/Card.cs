@@ -5,6 +5,7 @@ namespace Budgee.Domain.Cards;
 public enum CardKind { Credit, Debit }
 public enum CardPeriod { StatementCycle, Weekly, Monthly }
 public enum CardEntryKind { Purchase, Refund, CreditPayment, DebitDeposit, DebitWithdrawal, Correction }
+public enum CardPaymentPlan { OneTime, Installments }
 
 public sealed class Card : OwnedRecord
 {
@@ -33,5 +34,21 @@ public sealed class CardEntry : OwnedRecord
     public long AmountMinor { get; set; }
     public DateOnly ActualOn { get; set; }
     public string Note { get; set; } = "";
+    public string? Merchant { get; set; }
+    public string? ItemReference { get; set; }
+    public CardPaymentPlan PaymentPlan { get; set; }
+    public int? InstallmentMonths { get; set; }
+    public long? ExpectedInterestMinor { get; set; }
+    public int? ExpectedInterestRateBps { get; set; }
+    public bool HasApprovalSlip { get; set; }
     public DateTimeOffset ConfirmedAt { get; set; }
+}
+
+// One private approval image per entry. The API never includes bytes in activity lists.
+public sealed class CardEntryAttachment : OwnedRecord
+{
+    public Guid CardEntryId { get; set; }
+    public string ContentType { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public byte[] Data { get; set; } = [];
 }
