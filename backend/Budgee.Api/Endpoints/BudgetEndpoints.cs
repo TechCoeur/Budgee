@@ -130,6 +130,14 @@ public static class BudgetEndpoints
             Write(context, store, new { id, input }, () => service.Pay(id, input, ct), ct));
         api.MapPost("/debts/{id:guid}/extra-payment", (Guid id, ConfirmExtraDebtPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.PayExtraDebt(id, input, ct), ct));
+        api.MapGet("/debts/strategy", async (DebtStrategyKind? strategy, long? monthlyExtraMinor, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
+        {
+            // Read-only guidance from one consistent snapshot; nothing is written.
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            var result = await service.DebtStrategy(strategy ?? DebtStrategyKind.Snowball, monthlyExtraMinor, ct);
+            await tx.RollbackAsync(ct);
+            return Results.Ok(result);
+        });
         api.MapGet("/debts/{id:guid}/extra-payment-guidance", (Guid id, BudgetService service, CancellationToken ct) => service.ExtraDebtGuidance(id, ct));
         api.MapGet("/obligations/{id:guid}/reservation-history", async (Guid id, IBudgetStore store, CancellationToken ct) =>
         {
