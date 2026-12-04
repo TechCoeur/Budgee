@@ -913,7 +913,7 @@ class _RecordCardActivityDialogState
                             ),
                             DropdownMenuItem(
                               value: 2,
-                              child: Text('Rate in percent'),
+                              child: Text('Rate per month (%)'),
                             ),
                           ],
                           onChanged: _saving
@@ -930,9 +930,14 @@ class _RecordCardActivityDialogState
                             decoration: InputDecoration(
                               labelText: _interestMode == 1
                                   ? 'Total expected interest'
-                                  : 'Expected interest rate',
+                                  : 'Interest rate per month',
                               prefixText: _interestMode == 1 ? '₱ ' : null,
-                              suffixText: _interestMode == 2 ? '%' : null,
+                              suffixText: _interestMode == 2
+                                  ? '% a month'
+                                  : null,
+                              helperText: _interestMode == 2
+                                  ? 'Charged on the original purchase each month'
+                                  : null,
                               border: const OutlineInputBorder(),
                             ),
                             validator: (v) {

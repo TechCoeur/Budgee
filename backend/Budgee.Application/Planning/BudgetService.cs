@@ -156,10 +156,11 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             "INVALID_DEBT", "Check the annual interest rate.");
         var debt = await store.Find<Debt>(id, ct) ?? throw Missing();
         Rules.Require(input.MinimumMinor <= debt.BalanceMinor, "INVALID_DEBT", "Minimum payment exceeds the recorded balance.");
-        var old = await store.List<Obligation>(o => o.DebtId == id && o.DueOn >= Today && !o.IsCancelled, ct);
+        // Card purchase dues belong to their purchases, not to the debt's minimum schedule.
+        var old = await store.List<Obligation>(o => o.DebtId == id && o.DueOn >= Today && !o.IsCancelled && o.Category != CardDueCategory, ct);
         Rules.Require(old.All(o => o.ReservedMinor == 0), "PROTECTED_DEBT", "Release future debt reservations before rescheduling.", 409);
         var dates = Recurrence.Expand(input.DueOn, input.Frequency, Today.AddDays(366));
-        var historical = await store.List<Obligation>(o => o.DebtId == id, ct);
+        var historical = await store.List<Obligation>(o => o.DebtId == id && o.Category != CardDueCategory, ct);
         foreach (var item in old.Where(o => o.PaidMinor == 0)) item.IsCancelled = true;
         debt.MinimumMinor = input.MinimumMinor; debt.AnnualRateBps = input.AnnualRateBps; debt.Type = type;
         debt.NextDueOn = input.DueOn; debt.Frequency = input.Frequency;
@@ -380,5 +381,6 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             obligations));
         return result with { CalculatedAt = clock.GetUtcNow() };
     }
+    public const string CardDueCategory = "Credit card";
     private static RuleViolation Missing() => new("NOT_FOUND", "Record not found.", 404);
 }

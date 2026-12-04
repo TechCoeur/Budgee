@@ -92,6 +92,8 @@ public static class BudgetEndpoints
             Write(context, store, new { id, input }, () => cards.Edit(id, input, ct), ct));
         api.MapPost("/cards/{id:guid}/entries", (Guid id, AddCardEntry input, CardService cards, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => cards.Add(id, input, ct), ct));
+        api.MapGet("/card-entries", async (IBudgetStore store, CancellationToken ct) =>
+            (await store.List<CardEntry>(ct: ct)).OrderByDescending(e => e.ActualOn).ThenByDescending(e => e.ConfirmedAt));
         api.MapGet("/card-entries/{id:guid}/approval-slip", async (Guid id, CardService cards, HttpContext context, CancellationToken ct) =>
         {
             var slip = await cards.Attachment(id, ct);

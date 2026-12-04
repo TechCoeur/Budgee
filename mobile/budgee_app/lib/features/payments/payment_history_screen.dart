@@ -5,6 +5,37 @@ import '../../core/money.dart';
 import '../../core/providers.dart';
 import 'obligation_actions.dart';
 
+/// Card purchases, refunds and corrections, newest first, with card names.
+final cardSpendingProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+      final api = ref.watch(apiProvider);
+      final entries = await api.get('/card-entries') as List<dynamic>;
+      final cards = await api.get('/cards') as List<dynamic>;
+      final names = <String, String>{
+        for (final summary in cards.cast<Map<String, dynamic>>())
+          if (summary['card'] case final Map<String, dynamic> card)
+            card['id'] as String: card['name'] as String,
+      };
+      return [
+        for (final entry in entries.cast<Map<String, dynamic>>())
+          {...entry, 'cardName': names[entry['cardId']] ?? 'Card'},
+      ];
+    });
+
+String _cardEntryTitle(Map<String, dynamic> entry) {
+  final merchant = entry['merchant'] as String?;
+  final kind = switch (entry['kind']) {
+    'Purchase' => 'Purchase',
+    'Refund' => 'Refund',
+    'CreditPayment' => 'Card payment',
+    'DebitDeposit' => 'Deposit',
+    'DebitWithdrawal' => 'Withdrawal',
+    'Correction' => 'Correction',
+    final other => '$other',
+  };
+  return merchant == null || merchant.isEmpty ? kind : '$kind · $merchant';
+}
+
 class PaymentHistoryScreen extends ConsumerWidget {
   const PaymentHistoryScreen({super.key});
 
@@ -13,6 +44,7 @@ class PaymentHistoryScreen extends ConsumerWidget {
     final payments = ref.watch(recordsProvider('/payments'));
     final obligations = ref.watch(recordsProvider('/obligations'));
     final corrections = ref.watch(recordsProvider('/payment-corrections'));
+    final cardSpending = ref.watch(cardSpendingProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Payment history')),
       body: payments.when(
@@ -35,47 +67,47 @@ class PaymentHistoryScreen extends ConsumerWidget {
                     a['confirmedAt'] as String,
                   ),
                 );
-              if (history.isEmpty) {
-                return const Center(child: Text('No confirmed payments yet.'));
-              }
-              return ListView.builder(
-                itemCount: history.length,
-                itemBuilder: (context, index) {
-                  final payment = history[index];
-                  final item = byId[payment['obligationId']];
-                  if (item == null) return const SizedBox.shrink();
-                  final corrected = events
-                      .cast<Map<String, dynamic>>()
-                      .where(
-                        (event) => event['originalPaymentId'] == payment['id'],
-                      )
-                      .fold<int>(
-                        0,
-                        (sum, event) => sum + (event['amountMinor'] as int),
-                      );
-                  final net = (payment['amountMinor'] as int) - corrected;
-                  return ListTile(
-                    title: Text(item['name'] as String),
-                    subtitle: Text(
-                      'Paid ${payment['actualOn']} · ${corrected == 0 ? 'No correction' : 'Corrected ${formatMinor(corrected)}'}',
-                    ),
-                    trailing: Text(formatMinor(net)),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => ObligationActions({
-                          'id': item['id'],
-                          'name': item['name'],
-                          'on': item['dueOn'],
-                          'kind': item['kind'],
-                          'debtId': item['debtId'],
-                          'amountMinor': 0,
-                          'reservedMinor': item['reservedMinor'],
-                        }),
+              final paymentTiles = <Widget>[
+                for (final payment in history)
+                  if (byId[payment['obligationId']] case final item?)
+                    _paymentTile(context, payment, item, events),
+              ];
+              final card = cardSpending.asData?.value ?? const [];
+              final corrected = {
+                for (final entry in card)
+                  if (entry['kind'] == 'Correction')
+                    entry['originalEntryId'] as String?,
+              };
+              final cardTiles = <Widget>[
+                for (final entry in card)
+                  if (entry['kind'] != 'Correction')
+                    ListTile(
+                      title: Text(_cardEntryTitle(entry)),
+                      subtitle: Text(
+                        '${entry['cardName']} · ${entry['actualOn']}'
+                        '${entry['paymentPlan'] == 'Installments' ? ' · ${entry['installmentMonths']} months' : ''}'
+                        '${corrected.contains(entry['id']) ? ' · Corrected' : ''}',
+                      ),
+                      trailing: Text(
+                        '${entry['kind'] == 'Refund' || entry['kind'] == 'DebitDeposit' ? '−' : ''}'
+                        '${formatMinor(entry['amountMinor'] as int)}',
                       ),
                     ),
-                  );
-                },
+              ];
+              if (paymentTiles.isEmpty && cardTiles.isEmpty) {
+                return const Center(child: Text('No confirmed payments yet.'));
+              }
+              return ListView(
+                children: [
+                  if (paymentTiles.isNotEmpty) ...[
+                    const _Heading('Payments'),
+                    ...paymentTiles,
+                  ],
+                  if (cardTiles.isNotEmpty) ...[
+                    const _Heading('Card spending'),
+                    ...cardTiles,
+                  ],
+                ],
               );
             },
           ),
@@ -83,4 +115,49 @@ class PaymentHistoryScreen extends ConsumerWidget {
       ),
     );
   }
+
+  Widget _paymentTile(
+    BuildContext context,
+    Map<String, dynamic> payment,
+    Map<String, dynamic> item,
+    List<dynamic> events,
+  ) {
+    final corrected = events
+        .cast<Map<String, dynamic>>()
+        .where((event) => event['originalPaymentId'] == payment['id'])
+        .fold<int>(0, (sum, event) => sum + (event['amountMinor'] as int));
+    final net = (payment['amountMinor'] as int) - corrected;
+    return ListTile(
+      title: Text(item['name'] as String),
+      subtitle: Text(
+        'Paid ${payment['actualOn']} · ${corrected == 0 ? 'No correction' : 'Corrected ${formatMinor(corrected)}'}',
+      ),
+      trailing: Text(formatMinor(net)),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ObligationActions({
+            'id': item['id'],
+            'name': item['name'],
+            'on': item['dueOn'],
+            'kind': item['kind'],
+            'debtId': item['debtId'],
+            'amountMinor': 0,
+            'reservedMinor': item['reservedMinor'],
+          }),
+        ),
+      ),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+  );
 }
