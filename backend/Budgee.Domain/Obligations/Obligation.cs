@@ -48,7 +48,18 @@ public sealed class Payment : OwnedRecord
     public bool AllocationUnknown { get; set; }
     public DateOnly ActualOn { get; set; }
     public string Reason { get; set; } = "";
+    // BG-56: optional creditor transaction/reference number and private receipt image.
+    public string? Reference { get; set; }
+    public bool HasReceipt { get; set; }
     public DateTimeOffset ConfirmedAt { get; set; }
+}
+// One private receipt image per payment. The API never includes bytes in history lists.
+public sealed class PaymentReceipt : OwnedRecord
+{
+    public Guid PaymentId { get; set; }
+    public string ContentType { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public byte[] Data { get; set; } = [];
 }
 public enum CorrectionKind { Reversal, Refund, Adjustment }
 public sealed class PaymentCorrection : OwnedRecord

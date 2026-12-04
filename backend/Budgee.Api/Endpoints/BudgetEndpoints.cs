@@ -64,7 +64,7 @@ public static class BudgetEndpoints
                 var frequency = first.Frequency == Frequency.Once
                     ? Recurrence.Infer(first.AnchorOn, group.Select(x => x.ExpectedOn).ToList())
                     : first.Frequency;
-                return new { id = group.Key, current.Name, current.AmountMinor, first.AnchorOn, frequency, active };
+                return new { id = group.Key, current.Name, current.AmountMinor, first.AnchorOn, frequency, active, current.IsPayday };
             }).OrderBy(x => x.Name));
         });
         api.MapPost("/income-sources", (CreateIncome input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
@@ -130,6 +130,18 @@ public static class BudgetEndpoints
             Write(context, store, new { id, input }, () => service.Pay(id, input, ct), ct));
         api.MapPost("/debts/{id:guid}/extra-payment", (Guid id, ConfirmExtraDebtPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.PayExtraDebt(id, input, ct), ct));
+        // BG-56: record and review payments inside a specific debt. Receipts are private and never listed with bytes.
+        api.MapPost("/debts/{id:guid}/payments", (Guid id, RecordDebtPayment input, DebtPaymentService payments, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => payments.Record(id, input, ct), ct));
+        api.MapGet("/debts/{id:guid}/payments", (Guid id, DebtPaymentService payments, CancellationToken ct) => payments.History(id, ct));
+        api.MapGet("/debts/{id:guid}/report", (Guid id, DateOnly? from, DateOnly? to, DebtPaymentService payments, CancellationToken ct) =>
+            payments.Report(id, from, to, ct));
+        api.MapGet("/payments/{id:guid}/receipt", async (Guid id, DebtPaymentService payments, HttpContext context, CancellationToken ct) =>
+        {
+            var receipt = await payments.Receipt(id, ct);
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { receipt.ContentType, receipt.FileName, receipt.Data });
+        });
         api.MapGet("/debts/strategy", async (DebtStrategyKind? strategy, long? monthlyExtraMinor, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
         {
             // Read-only guidance from one consistent snapshot; nothing is written.
@@ -163,6 +175,13 @@ public static class BudgetEndpoints
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
             var forecast = await service.Forecast(horizonEnd ?? service.Today.AddDays(30), ct);
             await tx.CommitAsync(ct); return Results.Ok(forecast);
+        });
+        // BG-55: read-only payday intervals. Same consistent snapshot as /plans/current.
+        api.MapGet("/plans/paydays", async (DateOnly? horizonEnd, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            var plan = await service.PaydayPlan(horizonEnd ?? service.Today.AddDays(62), ct);
+            await tx.CommitAsync(ct); return Results.Ok(plan);
         });
         // BG-37: read-only "Can I afford this?" preview. No Idempotency-Key because nothing is written;
         // a stricter per-user limit applies because each call runs a full forecast twice.

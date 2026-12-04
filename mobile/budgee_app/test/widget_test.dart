@@ -131,7 +131,16 @@ void main() {
     };
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [forecastProvider.overrideWith((_) async => fundedPlan)],
+        overrides: [
+          forecastProvider.overrideWith((_) async => fundedPlan),
+          paydayPlanProvider.overrideWith(
+            (_) async => {
+              'confirmedAvailableMinor': 0,
+              'paydays': <String>[],
+              'intervals': <dynamic>[],
+            },
+          ),
+        ],
         child: MaterialApp(theme: budgeeTheme(), home: const MoneyHome()),
       ),
     );
@@ -139,6 +148,12 @@ void main() {
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Calculated 10 Oct'), findsOneWidget);
+    expect(find.text('By payday'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('Confirmed: ₱1,000.00'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('Confirmed: ₱1,000.00'), findsOneWidget);
     expect(find.textContaining('Expected payday: ₱1,000.00'), findsOneWidget);
     expect(find.textContaining('Shortfall: ₱500.00'), findsOneWidget);

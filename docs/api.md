@@ -32,7 +32,7 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | POST | `/income-events/{id}/receive` | Record actual received amount and local receipt date |
 | PUT | `/income-events/{id}` | Edit a future, unconfirmed event |
 | DELETE | `/income-events/{id}` | Soft-cancel a future, unconfirmed event |
-| PUT | `/income-sources/{id}` | Edit upcoming source amount/name or cancel its future events |
+| PUT | `/income-sources/{id}` | Edit upcoming source amount/name, cancel its future events, or set `isPayday` for future events |
 | POST | `/income-sources/{id}/extend` | Idempotently extend recurring events to the supported horizon |
 | GET | `/debts` | Recorded balances, minimums, APR basis points |
 | GET | `/debts/page?limit=100&afterId=UUID` | Stable tenant-scoped debt page |
@@ -49,6 +49,10 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | GET | `/obligations/page?limit=100&afterId=UUID` | Stable tenant-scoped obligation page |
 | POST | `/obligations/{id}/pay` | Immutable partial/full payment and confirmed cash reduction |
 | POST | `/debts/{id}/extra-payment` | Additional debt repayment subject to safe-to-spend check |
+| POST | `/debts/{id}/payments` | BG-56 record a payment already made on this debt, optionally against one of its scheduled payments, with reference and private receipt. See [debt payments](debt-payments.md) |
+| GET | `/debts/{id}/payments` | BG-56 payment history for one debt, with linked corrections; never includes receipt bytes |
+| GET | `/debts/{id}/report?from=YYYY-MM-DD&to=YYYY-MM-DD` | BG-56 deterministic period report; defaults to the current month to date; up to one year |
+| GET | `/payments/{id}/receipt` | BG-56 owner-only receipt image (`no-store`); 404 for anyone else |
 | PUT | `/obligations/{id}/reservation` | Replace virtual reserved amount; zero releases it |
 | GET | `/payments` | Recorded payment confirmations |
 | GET | `/payments/page?limit=100&afterId=UUID` | Stable tenant-scoped payment page |
@@ -56,6 +60,7 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | POST | `/payments/{id}/reverse` | Fully reverse an untouched payment |
 | POST | `/payments/{id}/correct` | Record a partial refund or adjustment |
 | GET | `/plans/current?horizonEnd=YYYY-MM-DD` | Consistent forecast snapshot, defaults to today + 30 days; max 90 days |
+| GET | `/plans/paydays?horizonEnd=YYYY-MM-DD` | BG-55 read-only payday intervals, defaults to today + 62 days; max 90 days. See [planning](planning-funding.md#payday-intervals-bg-55) |
 | GET | `/milestones` | BG-38 progress counts, earned milestones (hidden when turned off), pause status and rules. See [milestones](milestones.md) |
 | POST | `/milestones/evaluate` | Idempotent evaluation from verified records; returns `{awarded, restored, withdrawn, paused}` |
 | GET, PUT | `/milestone-settings` | `{ "enabled": true }`; turns milestones on or off |
@@ -72,8 +77,10 @@ Opening wallet (`POST /me`):
 
 Income (`POST /income-sources`):
 ```json
-{ "name": "Salary", "amountMinor": 4000000, "firstOn": "2026-10-15", "frequency": "Semimonthly" }
+{ "name": "Salary", "amountMinor": 4000000, "firstOn": "2026-10-15", "frequency": "Semimonthly", "isPayday": true }
 ```
+
+`isPayday` defaults to `true`. Set it to `false` for side income that should count toward a payday period without starting a new one.
 
 Supported frequency: `Once`, `Weekly`, `Biweekly`, `Semimonthly`, `Monthly`. Semimonthly starts on the 15th or last day. Creation dates must be today through one year ahead. Examples use October 2026; replace with current dates when testing later.
 

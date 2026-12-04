@@ -9,6 +9,7 @@ import '../../core/widgets.dart';
 import 'record_form.dart';
 import 'income_sources_screen.dart';
 import '../payments/payment_history_screen.dart';
+import '../debts/debt_detail_screen.dart';
 
 class RecordsScreen extends ConsumerStatefulWidget {
   const RecordsScreen(this.kind, {super.key});
@@ -304,10 +305,14 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                 final incomeReceived =
                     widget.kind == 'income' && item['confirmedAt'] != null;
                 return ListTile(
-                  onTap:
-                      (widget.kind == 'expense' &&
-                              item['isCancelled'] != true) ||
-                          widget.kind == 'debt'
+                  onTap: widget.kind == 'debt'
+                      ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => DebtDetailScreen(item),
+                          ),
+                        )
+                      : widget.kind == 'expense' && item['isCancelled'] != true
                       ? () => Navigator.push(
                           context,
                           MaterialPageRoute<void>(

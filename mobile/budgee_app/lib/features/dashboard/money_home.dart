@@ -11,6 +11,7 @@ import '../records/records_screen.dart';
 import '../onboarding/wallet_settings_screen.dart';
 import '../privacy/privacy_screen.dart';
 import '../cards/cards_screen.dart';
+import 'payday_plan.dart';
 import 'plan_versions.dart';
 import 'savings_goals_panel.dart';
 import '../reports/weekly_reports_screen.dart';
@@ -338,6 +339,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
           ],
           if (_tab == 1) ...[
             const SizedBox(height: 8),
+            const PaydayPlanPanel(),
             PlanVersions(forecast: plan),
           ],
           if (_tab == 2) ...[

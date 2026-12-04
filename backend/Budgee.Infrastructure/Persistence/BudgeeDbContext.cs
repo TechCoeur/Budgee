@@ -98,6 +98,14 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<Obligation>().ToTable(t => t.HasCheckConstraint("obligation_amounts", "\"AmountMinor\" > 0 AND \"PaidMinor\" >= 0 AND \"PaidMinor\" <= \"AmountMinor\" AND \"ReservedMinor\" >= 0 AND \"ReservedMinor\" <= \"AmountMinor\" - \"PaidMinor\""));
         b.Entity<Payment>().HasOne<Obligation>().WithMany().HasForeignKey(x => new { x.UserId, x.ObligationId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Payment>().Property(x => x.Reason).HasMaxLength(200);
+        b.Entity<Payment>().Property(x => x.Reference).HasMaxLength(100);
+        Owned<PaymentReceipt>(b, "payment_receipts");
+        b.Entity<PaymentReceipt>().HasOne<Payment>().WithMany().HasForeignKey(x => new { x.UserId, x.PaymentId })
+            .HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<PaymentReceipt>().HasIndex(x => new { x.UserId, x.PaymentId }).IsUnique();
+        b.Entity<PaymentReceipt>().Property(x => x.FileName).HasMaxLength(100);
+        b.Entity<PaymentReceipt>().Property(x => x.ContentType).HasMaxLength(20);
+        b.Entity<PaymentReceipt>().ToTable(t => t.HasCheckConstraint("payment_receipt_size", "octet_length(\"Data\") BETWEEN 1 AND 2000000"));
         b.Entity<PaymentCorrection>().HasOne<Payment>().WithMany().HasForeignKey(x => new { x.UserId, x.OriginalPaymentId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<PaymentCorrection>().HasIndex(x => new { x.UserId, x.OriginalPaymentId });
         b.Entity<PaymentCorrection>().Property(x => x.Reason).HasMaxLength(100);

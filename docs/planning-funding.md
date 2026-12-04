@@ -17,3 +17,15 @@ All write operations run under a per-user serialized database transaction. Previ
 ## Reservations and statuses
 
 `GET /api/v1/obligations/{id}/reservation-history` exposes immutable tenant-scoped set, release, and consumption events. Payment consumes the reserved portion and records any released remainder in the same transaction as the cash deduction. `GET /api/v1/obligations/statuses` derives `scheduled`, `reserved`, `partially_funded`, `paid`, `overdue`, or `cancelled` from current obligations, without rewriting history. Confirming an actual payment is a separate user action. All amounts are integer centavos.
+
+## Payday intervals (BG-55)
+
+`GET /api/v1/plans/paydays?horizonEnd=YYYY-MM-DD` groups obligations by the payday that should cover them. It is read-only: it never confirms income, moves money or marks a payment paid.
+
+* A payday is any non-cancelled income event whose source is marked `isPayday` (the default). Mark side income `isPayday: false` so it counts toward a period without splitting it. For pay on the 10th and 25th, add two monthly income sources.
+* Each interval starts on a payday and ends the day before the next payday, so with paydays on the 10th and 25th, the 10th–24th belongs to the 10th and the 25th–9th belongs to the 25th across the month boundary. Monthly paydays anchored on the 29th–31st follow the existing recurrence rule (for example January 31 is followed by February 28).
+* The current interval starts on the latest payday on or before today, or is labelled "before your next payday" if there is none. An unpaid overdue obligation is due now and appears in the current interval with `overdue: true`.
+* Each interval lists its income with `status` `confirmed`, `expected` or `late` (past-dated and not received). Late income is shown but never counted. `expectedIncomeMinor` and `confirmedIncomeMinor` are reported separately from the wallet's `confirmedAvailableMinor`.
+* `totalDueMinor` covers everything due in the interval, including already-paid portions (`paidMinor`). `projectedRemainderMinor` is the interval's confirmed and expected income minus `totalDueMinor`; a negative value is a projected shortage.
+* Per-obligation `confirmedFundedMinor`, `expectedFundedMinor` and `shortfallMinor`, and the interval's dated `shortages`, come from the same funding allocation as `/plans/current`, so reservations, confirmed cash and earlier expected income are each used once. Income arriving after a due date never covers it.
+* Editing a source changes only future, unconfirmed events. Confirmed income, payments and accepted plan snapshots are unchanged, and the view is recalculated on every request.
