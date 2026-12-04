@@ -354,7 +354,7 @@ namespace Budgee.Infrastructure.Persistence.Migrations
 
                     b.ToTable("debts", "budgee", t =>
                         {
-                            t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND \"MinimumMinor\" > 0 AND (\"AnnualRateBps\" IS NULL OR \"AnnualRateBps\" >= 0)");
+                            t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND (\"MinimumMinor\" > 0 OR \"Type\" = 'CreditCard' AND \"MinimumMinor\" = 0) AND (\"AnnualRateBps\" IS NULL OR \"AnnualRateBps\" >= 0)");
                         });
                 });
 

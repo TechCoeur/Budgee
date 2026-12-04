@@ -29,7 +29,10 @@ class CardsScreen extends ConsumerWidget {
         context: context,
         builder: (_) => _AddCardDialog(creditDebts: creditDebts),
       );
-      if (saved == true) ref.invalidate(cardSummariesProvider);
+      if (saved == true) {
+        ref.invalidate(cardSummariesProvider);
+        refreshFinancials(ref);
+      }
     } on ApiFailure catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
@@ -274,46 +277,39 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                       ),
                       const SizedBox(height: 8),
                       if (_kind == 0) ...[
-                        if (widget.creditDebts.isEmpty)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: scheme.errorContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              'To add a credit card, first create a Credit Card debt in Finance → Debts. Then come back here. You can add a debit card now.',
-                              style: TextStyle(color: scheme.onErrorContainer),
-                            ),
-                          )
-                        else
+                        Text(
+                          'Saving this card also creates its Credit Card debt with a starting balance of ₱0.00. Purchases you record will increase that balance. Set a payment schedule in Finance when you need one.',
+                        ),
+                        if (widget.creditDebts.isNotEmpty) ...[
+                          const SizedBox(height: 16),
                           DropdownButtonFormField<String>(
                             initialValue: _debtId,
                             isExpanded: true,
                             decoration: const InputDecoration(
-                              labelText: 'Linked credit card debt',
+                              labelText: 'Link an existing debt (optional)',
                               border: OutlineInputBorder(),
-                              helperText: 'Choose the matching card in Finance → Debts.',
+                              helperText: 'Choose one only if this card is already in Finance.',
                             ),
-                            items: widget.creditDebts
-                                .map(
-                                  (d) => DropdownMenuItem(
-                                    value: d['id'] as String,
-                                    child: Text(
-                                      d['name'] as String,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                            items: [
+                              const DropdownMenuItem<String>(
+                                value: null,
+                                child: Text('Create a new debt'),
+                              ),
+                              ...widget.creditDebts.map(
+                                (d) => DropdownMenuItem(
+                                  value: d['id'] as String,
+                                  child: Text(
+                                    d['name'] as String,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                )
-                                .toList(),
+                                ),
+                              ),
+                            ],
                             onChanged: _saving
                                 ? null
                                 : (value) => setState(() => _debtId = value),
-                            validator: (value) => value == null
-                                ? 'Select a credit card debt.'
-                                : null,
                           ),
+                        ],
                         const SizedBox(height: 16),
                         TextFormField(
                           controller: _cutoff,
@@ -418,10 +414,7 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed:
-                        _saving || (_kind == 0 && widget.creditDebts.isEmpty)
-                        ? null
-                        : _save,
+                    onPressed: _saving ? null : _save,
                     child: Text(_saving ? 'Saving…' : 'Save card'),
                   ),
                 ],

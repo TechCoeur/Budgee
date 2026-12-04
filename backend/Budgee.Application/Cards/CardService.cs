@@ -4,6 +4,7 @@ using Budgee.Domain.Audit;
 using Budgee.Domain.Cards;
 using Budgee.Domain.Identity;
 using Budgee.Domain.Obligations;
+using Budgee.Domain.Planning;
 using Budgee.Domain.Shared;
 
 namespace Budgee.Application.Cards;
@@ -28,7 +29,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
     private async Task<Card> Get(Guid id, CancellationToken ct) =>
         await store.Find<Card>(id, ct) ?? throw new RuleViolation("NOT_FOUND", "Card not found.", 404);
 
-    private static void Validate(SaveCard input)
+    private static void Validate(SaveCard input, bool requireLinkedDebt = false)
     {
         Rules.Name(input.Name); Rules.Name(input.Institution); Rules.Money(input.CapMinor, true);
         Rules.Require(Enum.IsDefined(input.Kind) && Enum.IsDefined(input.Period) &&
@@ -40,7 +41,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
             : input.CreditLimitMinor is null,
             "INVALID_CARD", "Credit limit must be positive when known, and only applies to credit cards.");
         Rules.Require(input.Kind == CardKind.Credit
-            ? input.DebtId is not null && input.Period == CardPeriod.StatementCycle &&
+            ? (!requireLinkedDebt || input.DebtId is not null) && input.Period == CardPeriod.StatementCycle &&
               input.CutoffDay is >= 1 and <= 31 && input.DueDay is >= 1 and <= 31
             : input.DebtId is null && input.Period is CardPeriod.Weekly or CardPeriod.Monthly &&
               input.CutoffDay is null && input.DueDay is null,
@@ -51,17 +52,35 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
     {
         await budget.Wallet(ct);
         Validate(input);
-        if (input.DebtId is { } debtId)
+        var debtId = input.DebtId;
+        if (debtId is { } existingDebtId)
         {
-            var debt = await store.Find<Debt>(debtId, ct);
+            var debt = await store.Find<Debt>(existingDebtId, ct);
             Rules.Require(debt is not null && (debt.Type.Equals("CreditCard", StringComparison.OrdinalIgnoreCase) ||
                 debt.Type.Equals("Credit card", StringComparison.OrdinalIgnoreCase)),
                 "INVALID_DEBT", "Link an existing credit card debt.", 409);
-            Rules.Require(!(await store.List<Card>(x => x.DebtId == debtId, ct)).Any(),
+            Rules.Require(!(await store.List<Card>(x => x.DebtId == existingDebtId, ct)).Any(),
                 "CARD_ALREADY_LINKED", "This credit card debt is already linked.", 409);
         }
+        else if (input.Kind == CardKind.Credit)
+        {
+            // The card is the entry point. A zero-balance debt has no payment obligation yet;
+            // confirmed purchases update its balance and a schedule can be added in Finance.
+            var due = new DateOnly(Today.Year, Today.Month, Math.Min(input.DueDay!.Value,
+                DateTime.DaysInMonth(Today.Year, Today.Month)));
+            if (due < Today)
+            {
+                var nextMonth = new DateOnly(Today.Year, Today.Month, 1).AddMonths(1);
+                due = new DateOnly(nextMonth.Year, nextMonth.Month, Math.Min(input.DueDay.Value,
+                    DateTime.DaysInMonth(nextMonth.Year, nextMonth.Month)));
+            }
+            var debt = new Debt { UserId = user.Id, Name = input.Name.Trim(), Type = "CreditCard",
+                BalanceMinor = 0, MinimumMinor = 0, NextDueOn = due, Frequency = Frequency.Once };
+            store.Add(debt); Audit("DebtCreated", debt.Id);
+            debtId = debt.Id;
+        }
         var card = new Card { UserId = user.Id, Name = input.Name.Trim(), Institution = input.Institution.Trim(),
-            LastFour = input.LastFour, Kind = input.Kind, DebtId = input.DebtId, Period = input.Period,
+            LastFour = input.LastFour, Kind = input.Kind, DebtId = debtId, Period = input.Period,
             CutoffDay = input.CutoffDay, DueDay = input.DueDay, CapMinor = input.CapMinor,
             CreditLimitMinor = input.CreditLimitMinor,
             WarningPercent = input.WarningPercent, AlertsEnabled = input.AlertsEnabled, UpdatedAt = clock.GetUtcNow() };
@@ -71,7 +90,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
 
     public async Task<Card> Edit(Guid id, SaveCard input, CancellationToken ct)
     {
-        Validate(input);
+        Validate(input, requireLinkedDebt: true);
         var card = await Get(id, ct);
         Rules.Require(input.Kind == card.Kind && input.DebtId == card.DebtId,
             "CARD_IDENTITY_FIXED", "Card type and linked debt cannot change after setup.", 409);

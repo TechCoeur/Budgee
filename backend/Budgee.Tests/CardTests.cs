@@ -62,6 +62,31 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             period = "Monthly", capMinor = cap, warningPercent = threshold }));
 
     [Fact]
+    public async Task CreditCardCreatesLinkedZeroBalanceDebtExactlyOnce()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        await Read(await Write(client, "/me", new { availableMinor = 10000, bufferMinor = 0, plannedSavingsMinor = 0 }));
+        var input = new { name = "Everyday credit", institution = "Test", kind = "Credit",
+            period = "StatementCycle", cutoffDay = 15, dueDay = 5, capMinor = 20000,
+            creditLimitMinor = 50000, warningPercent = 80 };
+        var key = Guid.NewGuid();
+        var card = await Read(await Write(client, "/cards", input, key));
+        var retry = await Read(await Write(client, "/cards", input, key));
+        Assert.Equal(card.GetProperty("id").GetGuid(), retry.GetProperty("id").GetGuid());
+        var debtId = card.GetProperty("debtId").GetGuid();
+        var debts = await client.GetFromJsonAsync<JsonElement>("/api/v1/debts");
+        Assert.Single(debts.EnumerateArray());
+        Assert.Equal(debtId, debts[0].GetProperty("id").GetGuid());
+        Assert.Equal("CreditCard", debts[0].GetProperty("type").GetString());
+        Assert.Equal(0, debts[0].GetProperty("balanceMinor").GetInt64());
+        Assert.Empty((await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations")).EnumerateArray());
+        await Read(await Write(client, $"/cards/{card.GetProperty("id").GetGuid()}/entries",
+            new { kind = "Purchase", amountMinor = 1500, actualOn = Today }));
+        var updatedDebt = (await client.GetFromJsonAsync<JsonElement>("/api/v1/debts"))[0];
+        Assert.Equal(1500, updatedDebt.GetProperty("balanceMinor").GetInt64());
+    }
+
+    [Fact]
     public async Task DebitActivityReconcilesWalletOnceAndIsTenantPrivate()
     {
         using var owner = fixture.Client(Guid.NewGuid()); using var stranger = fixture.Client(Guid.NewGuid());
