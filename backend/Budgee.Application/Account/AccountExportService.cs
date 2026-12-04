@@ -19,6 +19,7 @@ public sealed record AccountExport(int SchemaVersion, DateTimeOffset GeneratedAt
     public PrivacyConsent? PrivacyConsent { get; init; }
     public IReadOnlyList<Card> Cards { get; init; } = [];
     public IReadOnlyList<CardEntry> CardEntries { get; init; } = [];
+    public IReadOnlyList<CardEntryAttachment> CardEntryAttachments { get; init; } = [];
 }
 
 public sealed record PrivacyConsent(string NoticeVersion, DateTimeOffset AcceptedAt);
@@ -51,7 +52,8 @@ public sealed class AccountExportService(IBudgetStore store, TimeProvider clock)
             await All<AuditEvent>(ct))
         {
             Cards = await All<Card>(ct),
-            CardEntries = await All<CardEntry>(ct)
+            CardEntries = await All<CardEntry>(ct),
+            CardEntryAttachments = await All<CardEntryAttachment>(ct)
         };
     }
 }

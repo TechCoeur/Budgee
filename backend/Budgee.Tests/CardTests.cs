@@ -62,6 +62,36 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             period = "Monthly", capMinor = cap, warningPercent = threshold }));
 
     [Fact]
+    public async Task InstallmentPurchaseKeepsPrivateSlipAndOptionalInterest()
+    {
+        using var owner = fixture.Client(Guid.NewGuid()); using var stranger = fixture.Client(Guid.NewGuid());
+        await Read(await Write(owner, "/me", new { availableMinor = 10000, bufferMinor = 0, plannedSavingsMinor = 0 }));
+        var card = await Read(await Write(owner, "/cards", new { name = "Credit", institution = "Test", kind = "Credit",
+            period = "StatementCycle", cutoffDay = 15, dueDay = 5, capMinor = 20000, warningPercent = 80 }));
+        var cardId = card.GetProperty("id").GetGuid();
+        var bytes = new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 };
+        var input = new { kind = "Purchase", amountMinor = 12000, actualOn = Today, merchant = "Shop",
+            itemReference = "Receipt 42", paymentPlan = "Installments", installmentMonths = 6,
+            expectedInterestRateBps = 0, note = "Six months interest free",
+            approvalSlip = new { fileName = "slip.jpg", contentType = "image/jpeg", data = bytes } };
+        var key = Guid.NewGuid();
+        var entry = await Read(await Write(owner, $"/cards/{cardId}/entries", input, key));
+        Assert.Equal(entry.GetProperty("id").GetGuid(), (await Read(await Write(owner, $"/cards/{cardId}/entries", input, key))).GetProperty("id").GetGuid());
+        Assert.Equal("Receipt 42", entry.GetProperty("itemReference").GetString());
+        Assert.Equal("Installments", entry.GetProperty("paymentPlan").GetString());
+        Assert.Equal(6, entry.GetProperty("installmentMonths").GetInt32());
+        Assert.True(entry.GetProperty("hasApprovalSlip").GetBoolean());
+        Assert.False(entry.TryGetProperty("data", out _));
+        var path = $"/api/v1/card-entries/{entry.GetProperty("id").GetGuid()}/approval-slip";
+        var slip = await owner.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(Convert.ToBase64String(bytes), slip.GetProperty("data").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(path)).StatusCode);
+        var invalid = await Write(owner, $"/cards/{cardId}/entries", new { kind = "Purchase", amountMinor = 100,
+            actualOn = Today, paymentPlan = "Installments", installmentMonths = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
     public async Task CreditCardCreatesLinkedZeroBalanceDebtExactlyOnce()
     {
         using var client = fixture.Client(Guid.NewGuid());

@@ -24,7 +24,7 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         Owned<DebtBalanceCorrection>(b, "debt_balance_corrections");
         Owned<Obligation>(b, "obligations"); Owned<Payment>(b, "payments"); Owned<PaymentCorrection>(b, "payment_corrections"); Owned<AuditEvent>(b, "audit_events"); Owned<MutationReceipt>(b, "mutation_receipts");
         Owned<SavingsGoal>(b, "savings_goals"); Owned<SavingsContribution>(b, "savings_contributions");
-        Owned<Card>(b, "cards"); Owned<CardEntry>(b, "card_entries");
+        Owned<Card>(b, "cards"); Owned<CardEntry>(b, "card_entries"); Owned<CardEntryAttachment>(b, "card_entry_attachments");
         b.Entity<Card>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<Card>().Property(x => x.Institution).HasMaxLength(100);
         b.Entity<Card>().Property(x => x.LastFour).HasMaxLength(4);
@@ -37,7 +37,15 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<CardEntry>().HasIndex(x => new { x.UserId, x.PaymentId }).IsUnique();
         b.Entity<CardEntry>().HasIndex(x => new { x.UserId, x.CardId, x.ActualOn });
         b.Entity<CardEntry>().Property(x => x.Note).HasMaxLength(300);
+        b.Entity<CardEntry>().Property(x => x.Merchant).HasMaxLength(100);
+        b.Entity<CardEntry>().Property(x => x.ItemReference).HasMaxLength(100);
         b.Entity<CardEntry>().ToTable(t => t.HasCheckConstraint("card_entry_amount", "\"AmountMinor\" > 0"));
+        b.Entity<CardEntryAttachment>().HasOne<CardEntry>().WithMany().HasForeignKey(x => new { x.UserId, x.CardEntryId })
+            .HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<CardEntryAttachment>().HasIndex(x => new { x.UserId, x.CardEntryId }).IsUnique();
+        b.Entity<CardEntryAttachment>().Property(x => x.FileName).HasMaxLength(100);
+        b.Entity<CardEntryAttachment>().Property(x => x.ContentType).HasMaxLength(20);
+        b.Entity<CardEntryAttachment>().ToTable(t => t.HasCheckConstraint("card_slip_size", "octet_length(\"Data\") BETWEEN 1 AND 2000000"));
         b.Entity<SavingsGoal>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<SavingsGoal>().ToTable(t => t.HasCheckConstraint("savings_goal_amounts", "\"TargetMinor\" > 0 AND \"PlannedMinor\" >= 0 AND \"PlannedMinor\" <= \"TargetMinor\""));
         b.Entity<SavingsContribution>().HasOne<SavingsGoal>().WithMany().HasForeignKey(x => new { x.UserId, x.GoalId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -107,7 +115,7 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
             Rules.Require(UserId != Guid.Empty && entry.Entity.UserId == UserId, "FORBIDDEN", "Record ownership mismatch.", 403);
             if (entry.State != EntityState.Added)
                 Rules.Require(entry.Property(x => x.UserId).OriginalValue == UserId, "FORBIDDEN", "Record ownership cannot change.", 403);
-            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt or SavingsContribution or CardEntry)
+            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt or SavingsContribution or CardEntry or CardEntryAttachment)
                 Rules.Require(entry.State == EntityState.Added, "IMMUTABLE_RECORD", "Financial confirmations and audit records are immutable.", 409);
         }
     }

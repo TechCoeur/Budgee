@@ -176,8 +176,28 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("ConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long?>("ExpectedInterestMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("ExpectedInterestRateBps")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("HasApprovalSlip")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("InstallmentMonths")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ItemReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Merchant")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("Note")
                         .IsRequired()
@@ -189,6 +209,9 @@ namespace Budgee.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("PaymentId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("PaymentPlan")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -207,6 +230,47 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.ToTable("card_entries", "budgee", t =>
                         {
                             t.HasCheckConstraint("card_entry_amount", "\"AmountMinor\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Cards.CardEntryAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CardEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("UserId", "Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "CardEntryId")
+                        .IsUnique();
+
+                    b.ToTable("card_entry_attachments", "budgee", t =>
+                        {
+                            t.HasCheckConstraint("card_slip_size", "octet_length(\"Data\") BETWEEN 1 AND 2000000");
                         });
                 });
 
@@ -668,6 +732,16 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId", "PaymentId")
                         .HasPrincipalKey("UserId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Cards.CardEntryAttachment", b =>
+                {
+                    b.HasOne("Budgee.Domain.Cards.CardEntry", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "CardEntryId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Budgee.Domain.Obligations.DebtBalanceCorrection", b =>
