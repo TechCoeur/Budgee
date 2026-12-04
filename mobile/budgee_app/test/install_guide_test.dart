@@ -37,10 +37,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     await openGuide(tester);
     expect(find.byType(QrCodeView), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('QR code for $stablePwaUrl'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('QR code for $stablePwaUrl'), findsOneWidget);
     expect(find.text(stablePwaUrl), findsOneWidget);
     expect(find.text('iPhone (Safari)'), findsOneWidget);
     expect(find.text('Android (Chrome)'), findsOneWidget);
