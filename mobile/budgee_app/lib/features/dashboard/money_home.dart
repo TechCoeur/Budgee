@@ -9,6 +9,7 @@ import '../payments/obligation_actions.dart';
 import '../records/records_screen.dart';
 import '../onboarding/wallet_settings_screen.dart';
 import '../privacy/privacy_screen.dart';
+import '../cards/cards_screen.dart';
 import 'plan_versions.dart';
 import 'savings_goals_panel.dart';
 
@@ -156,6 +157,19 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
             ),
           ),
         ),
+      Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: ListTile(
+          leading: const Icon(Icons.credit_score_outlined),
+          title: const Text('Card spending'),
+          subtitle: const Text('Personal caps for credit and debit cards'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const CardsScreen()),
+          ),
+        ),
+      ),
     ],
   );
   String _fundingLabel(Map<String, dynamic> allocation) {

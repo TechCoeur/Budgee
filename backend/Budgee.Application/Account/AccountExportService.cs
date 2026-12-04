@@ -1,5 +1,6 @@
 using Budgee.Application.Shared;
 using Budgee.Domain.Audit;
+using Budgee.Domain.Cards;
 using Budgee.Domain.Identity;
 using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
@@ -16,6 +17,8 @@ public sealed record AccountExport(int SchemaVersion, DateTimeOffset GeneratedAt
     IReadOnlyList<SavingsContribution> SavingsContributions, IReadOnlyList<AuditEvent> AuditEvents)
 {
     public PrivacyConsent? PrivacyConsent { get; init; }
+    public IReadOnlyList<Card> Cards { get; init; } = [];
+    public IReadOnlyList<CardEntry> CardEntries { get; init; } = [];
 }
 
 public sealed record PrivacyConsent(string NoticeVersion, DateTimeOffset AcceptedAt);
@@ -45,6 +48,10 @@ public sealed class AccountExportService(IBudgetStore store, TimeProvider clock)
             await All<DebtBalanceCorrection>(ct), await All<Obligation>(ct),
             await All<Payment>(ct), await All<PaymentCorrection>(ct),
             await All<SavingsGoal>(ct), await All<SavingsContribution>(ct),
-            await All<AuditEvent>(ct));
+            await All<AuditEvent>(ct))
+        {
+            Cards = await All<Card>(ct),
+            CardEntries = await All<CardEntry>(ct)
+        };
     }
 }
