@@ -14,6 +14,10 @@ class ErrorNotice extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          const ExcludeSemantics(
+            child: Icon(Icons.cloud_off_outlined, size: 40, color: inkMuted),
+          ),
+          const SizedBox(height: Space.sm + 4),
           Text(
             error is ApiFailure
                 ? (error as ApiFailure).message
@@ -121,4 +125,110 @@ class SectionHeading extends StatelessWidget {
     padding: const EdgeInsets.only(top: Space.lg, bottom: Space.sm),
     child: Text(text, style: Theme.of(context).textTheme.titleLarge),
   );
+}
+
+String isoDay(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// One date input style for every form: a field holding YYYY-MM-DD text
+/// with a calendar button. With [pickerOnly], typing is off and tapping
+/// the field opens the calendar.
+class DateField extends StatelessWidget {
+  const DateField({
+    required this.controller,
+    required this.label,
+    this.firstDate,
+    this.lastDate,
+    this.validator,
+    this.enabled = true,
+    this.pickerOnly = false,
+    this.onPicked,
+    super.key,
+  });
+  final TextEditingController controller;
+  final String label;
+  final DateTime? firstDate, lastDate;
+  final FormFieldValidator<String>? validator;
+  final bool enabled, pickerOnly;
+  final ValueChanged<DateTime>? onPicked;
+
+  Future<void> _pick(BuildContext context) async {
+    final first = firstDate ?? DateTime(2000);
+    final last = lastDate ?? DateTime(2100);
+    var initial = DateTime.tryParse(controller.text.trim()) ?? DateTime.now();
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked == null) return;
+    controller.text = isoDay(picked);
+    onPicked?.call(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: controller,
+    enabled: enabled,
+    readOnly: pickerOnly,
+    keyboardType: TextInputType.datetime,
+    onTap: pickerOnly ? () => _pick(context) : null,
+    validator: validator,
+    decoration: InputDecoration(
+      labelText: label,
+      helperText: pickerOnly ? null : 'YYYY-MM-DD',
+      suffixIcon: IconButton(
+        tooltip: 'Choose date',
+        icon: const Icon(Icons.calendar_today_outlined),
+        onPressed: enabled ? () => _pick(context) : null,
+      ),
+    ),
+  );
+}
+
+/// A friendly empty or no-results state with the Budgee symbol and an
+/// optional action.
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    required this.title,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+    super.key,
+  });
+  final String title, message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: Image.asset('assets/brand/budgee-symbol.png', height: 72),
+            ),
+            const SizedBox(height: Space.md),
+            Text(title, style: text.titleMedium, textAlign: TextAlign.center),
+            const SizedBox(height: Space.sm),
+            Text(
+              message,
+              style: text.bodyMedium!.copyWith(color: inkMuted),
+              textAlign: TextAlign.center,
+            ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: Space.lg),
+              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

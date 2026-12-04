@@ -88,9 +88,11 @@ class CardsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: Space.sm),
               if (cards.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('Add a card to set a personal spending cap.'),
+                EmptyState(
+                  title: 'No cards yet',
+                  message: 'Add a card to set a personal spending cap.',
+                  actionLabel: 'Add your first card',
+                  onAction: () => _addCard(context, ref),
                 ),
               for (final item in cards.cast<Map<String, dynamic>>())
                 _CardTile(item),
@@ -953,14 +955,9 @@ class _RecordCardActivityDialogState
                       validator: _validAmount,
                     ),
                     const SizedBox(height: 16),
-                    TextFormField(
+                    DateField(
                       controller: _date,
-                      keyboardType: TextInputType.datetime,
-                      decoration: const InputDecoration(
-                        labelText: 'Transaction date',
-                        helperText: 'YYYY-MM-DD',
-                        border: OutlineInputBorder(),
-                      ),
+                      label: 'Transaction date',
                       validator: _validDate,
                     ),
                     if (_kind == 0) ...[

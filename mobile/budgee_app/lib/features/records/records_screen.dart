@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'record_form.dart';
 import 'income_sources_screen.dart';
@@ -52,12 +53,8 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                 labelText: 'Actual amount (PHP)',
               ),
             ),
-            TextField(
-              controller: receivedOn,
-              decoration: const InputDecoration(
-                labelText: 'Received on (YYYY-MM-DD)',
-              ),
-            ),
+            const SizedBox(height: Space.md),
+            DateField(controller: receivedOn, label: 'Received on'),
           ],
         ),
         actions: [
@@ -129,12 +126,8 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                 labelText: 'Expected amount (PHP)',
               ),
             ),
-            TextField(
-              controller: expectedOn,
-              decoration: const InputDecoration(
-                labelText: 'Expected date (YYYY-MM-DD)',
-              ),
-            ),
+            const SizedBox(height: Space.md),
+            DateField(controller: expectedOn, label: 'Expected date'),
           ],
         ),
         actions: [
@@ -281,8 +274,23 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                 )
                 .toList();
             if (items.isEmpty) {
-              return const Center(
-                child: Text('Start with one item. Add it when you’re ready.'),
+              final noun = {
+                'income': 'expected income',
+                'debt': 'debt or loan',
+                'expense': 'expense',
+              }[widget.kind]!;
+              return EmptyState(
+                title: 'Start with one item',
+                message: 'Add it when you’re ready. Budgee uses it to plan your payments.',
+                actionLabel: 'Add your first $noun',
+                onAction: _busy
+                    ? null
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => RecordForm(widget.kind),
+                        ),
+                      ),
               );
             }
             return ListView.builder(

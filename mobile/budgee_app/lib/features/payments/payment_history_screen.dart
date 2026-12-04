@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
 import 'obligation_actions.dart';
 
 /// Card purchases, refunds and corrections, newest first, with card names.
@@ -46,17 +48,24 @@ class PaymentHistoryScreen extends ConsumerWidget {
     final obligations = ref.watch(recordsProvider('/obligations'));
     final corrections = ref.watch(recordsProvider('/payment-corrections'));
     final cardSpending = ref.watch(cardSpendingProvider);
+    void retry() {
+      ref.invalidate(recordsProvider('/payments'));
+      ref.invalidate(recordsProvider('/obligations'));
+      ref.invalidate(recordsProvider('/payment-corrections'));
+      ref.invalidate(cardSpendingProvider);
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Payment history')),
       body: payments.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('$error')),
+        error: (error, _) => ErrorNotice(error, retry: retry),
         data: (rows) => obligations.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Center(child: Text('$error')),
+          error: (error, _) => ErrorNotice(error, retry: retry),
           data: (items) => corrections.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => Center(child: Text('$error')),
+            error: (error, _) => ErrorNotice(error, retry: retry),
             data: (events) {
               final byId = {
                 for (final item in items.cast<Map<String, dynamic>>())
@@ -96,9 +105,13 @@ class PaymentHistoryScreen extends ConsumerWidget {
                     ),
               ];
               if (paymentTiles.isEmpty && cardTiles.isEmpty) {
-                return const Center(child: Text('No confirmed payments yet.'));
+                return const EmptyState(
+                  title: 'No confirmed payments yet.',
+                  message: 'Payments you confirm and card activity you record will appear here.',
+                );
               }
               return ListView(
+                padding: const EdgeInsets.only(bottom: Space.lg),
                 children: [
                   if (paymentTiles.isNotEmpty) ...[
                     const _Heading('Payments'),
@@ -158,7 +171,7 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    padding: const EdgeInsets.fromLTRB(Space.md, Space.lg, Space.md, Space.xs),
     child: Text(text, style: Theme.of(context).textTheme.titleSmall),
   );
 }
