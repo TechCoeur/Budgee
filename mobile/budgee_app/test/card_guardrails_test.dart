@@ -94,6 +94,8 @@ void main() {
         find.widgetWithText(TextFormField, 'Item or receipt number (optional)'),
         'Receipt 42',
       );
+      await tester.ensureVisible(find.text('One-time payment'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('One-time payment'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Installments').last);
