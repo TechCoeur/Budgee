@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Budgee.Api.Endpoints;
+using Budgee.Api.Account;
 using Budgee.Api.Security;
 using Budgee.Application.Account;
 using Budgee.Application.Planning;
@@ -79,6 +80,9 @@ builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o
     .AddInterceptors(new RuntimeSecurityInterceptor()));
 builder.Services.AddScoped<IBudgetStore, BudgetStore>();
 builder.Services.AddScoped<AccountExportService>();
+builder.Services.AddScoped<AccountPrivacyService>();
+builder.Services.AddHttpClient("supabase-auth", client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHostedService<AccountDeletionWorker>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<PlanService>();
 builder.Services.AddScoped<Budgee.Application.Savings.SavingsService>();
@@ -129,6 +133,22 @@ app.Use(async (context, next) =>
 });
 app.UseCors("BudgeePwa");
 app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true && context.Request.Path.StartsWithSegments("/api/v1") &&
+        !context.Request.Path.StartsWithSegments("/api/v1/privacy") &&
+        !context.Request.Path.StartsWithSegments("/api/v1/me/deletion"))
+    {
+        var privacy = context.RequestServices.GetRequiredService<AccountPrivacyService>();
+        Rules.Require(await privacy.Phase(context.RequestAborted) is null,
+            "ACCOUNT_DELETION_PENDING", "This account is being deleted.", 409);
+        if (!context.Request.Path.Equals("/api/v1/me/export", StringComparison.OrdinalIgnoreCase) &&
+            !builder.Environment.IsEnvironment("Testing"))
+            Rules.Require((await privacy.Consent(context.RequestAborted))?.NoticeVersion == AccountPrivacyService.NoticeVersion,
+                "PRIVACY_NOTICE_REQUIRED", "Review and accept the privacy notice to continue.", 428);
+    }
+    await next(context);
+});
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapGet("/health/ready", async (BudgeeDbContext db, HttpContext context, CancellationToken ct) =>
 {

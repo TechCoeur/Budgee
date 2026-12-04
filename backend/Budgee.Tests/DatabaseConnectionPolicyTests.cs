@@ -8,6 +8,15 @@ namespace Budgee.Tests;
 public sealed class DatabaseConnectionPolicyTests
 {
     [Theory]
+    [InlineData("Host=db.example;Username=budgee_deletion_worker;SSL Mode=VerifyFull", true)]
+    [InlineData("Host=db.example;Username=budgee_api;SSL Mode=VerifyFull", false)]
+    [InlineData("Host=db.example;Username=postgres;SSL Mode=VerifyFull", false)]
+    [InlineData("Host=db.example;Username=budgee_deletion_worker;SSL Mode=Require", false)]
+    [InlineData("Host=db.example;Username=budgee_deletion_worker;Port=6543;SSL Mode=VerifyFull", false)]
+    public void DeletionWorkerRequiresDedicatedRoleAndVerifiedTransport(string connection, bool expected) =>
+        Assert.Equal(expected, DatabaseConnectionPolicy.IsDeletionWorkerConnectionSafe(connection));
+
+    [Theory]
     [InlineData("Host=db.example;Username=budgee_api;SSL Mode=VerifyFull", true)]
     [InlineData("Host=pooler.example;Username=budgee_api.project;Port=5432;SSL Mode=VerifyFull", true)]
     [InlineData("Host=localhost;Username=budgee_api", true)]

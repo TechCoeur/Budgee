@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Budgee.Application.Planning;
 using Budgee.Application.Account;
+using Budgee.Api.Account;
 using Budgee.Application.Shared;
 using Budgee.Application.Savings;
 using Budgee.Domain.Audit;
@@ -21,11 +22,18 @@ public static class BudgetEndpoints
     public static void MapBudget(this WebApplication app)
     {
         var api = app.MapGroup("/api/v1").RequireAuthorization().RequireRateLimiting("user");
-        api.MapGet("/me/export", async (AccountExportService export, BudgeeDbContext db, CancellationToken ct) =>
+        api.MapGet("/privacy/consent", (AccountPrivacyService privacy, CancellationToken ct) => privacy.Consent(ct));
+        api.MapPost("/privacy/consent", (AcceptPrivacyNotice input, AccountPrivacyService privacy, CancellationToken ct) =>
+            privacy.Accept(input.NoticeVersion, ct));
+        api.MapGet("/me/deletion", async (AccountPrivacyService privacy, CancellationToken ct) =>
+            new DeletionStatus(await privacy.Phase(ct) ?? "active"));
+        api.MapPost("/me/deletion", (ConfirmAccountDeletion input, AccountPrivacyService privacy, HttpContext context, CancellationToken ct) =>
+            privacy.RequestDeletion(context.User.FindFirst("email")?.Value ?? "", input.Password, input.Confirmation, ct));
+        api.MapGet("/me/export", async (AccountExportService export, AccountPrivacyService privacy, BudgeeDbContext db, CancellationToken ct) =>
         {
             // Keep all pages in one database snapshot so concurrent writes cannot split the export.
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-            var snapshot = await export.Generate(ct);
+            var snapshot = (await export.Generate(ct)) with { PrivacyConsent = await privacy.Consent(ct) };
             await transaction.CommitAsync(ct);
             return Results.Json(snapshot, statusCode: 200, contentType: "application/json");
         });
@@ -152,6 +160,8 @@ public static class BudgetEndpoints
         api.MapPost("/plans/override-confirm", (OverridePlan input, PlanService plans, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, input, () => plans.ConfirmOverride(input, ct), ct));
     }
+    public sealed record AcceptPrivacyNotice(string NoticeVersion);
+    public sealed record ConfirmAccountDeletion(string Password, string Confirmation);
     private static Task<TResult> Write<T, TResult>(HttpContext context, IBudgetStore store, T input, Func<Task<TResult>> action, CancellationToken ct)
     {
         Rules.Require(Guid.TryParse(context.Request.Headers["Idempotency-Key"], out var key), "IDEMPOTENCY_REQUIRED", "Provide a UUID Idempotency-Key header.");

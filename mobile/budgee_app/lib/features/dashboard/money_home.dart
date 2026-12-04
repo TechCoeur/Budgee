@@ -8,6 +8,7 @@ import '../../core/widgets.dart';
 import '../payments/obligation_actions.dart';
 import '../records/records_screen.dart';
 import '../onboarding/wallet_settings_screen.dart';
+import '../privacy/privacy_screen.dart';
 import 'plan_versions.dart';
 import 'savings_goals_panel.dart';
 
@@ -110,6 +111,18 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         onTap: () async {
           await ref.read(authenticationProvider.notifier).signOut();
         },
+      ),
+      ListTile(
+        title: const Text('Privacy and account'),
+        subtitle: const Text(
+          'Review your data, export it, or request deletion',
+        ),
+        leading: const Icon(Icons.privacy_tip_outlined),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()),
+        ),
       ),
       Padding(
         padding: const EdgeInsets.all(24),

@@ -43,6 +43,8 @@ public sealed class BudgetStore(BudgeeDbContext db, ICurrentUser user) : IBudget
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Serialize this user's writes across every API instance, before reading the receipt or cash balance.
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({user.Id.ToString()}, 0))", ct);
+        var deletion = await db.Database.SqlQueryRaw<string>("SELECT coalesce(budgee.deletion_phase(), '') AS \"Value\"").SingleAsync(ct);
+        Rules.Require(deletion.Length == 0, "ACCOUNT_DELETION_PENDING", "This account is being deleted.", 409);
         var receipt = await db.Set<MutationReceipt>().SingleOrDefaultAsync(x => x.Key == key, ct);
         if (receipt is not null)
         {

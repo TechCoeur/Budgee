@@ -33,6 +33,17 @@ final walletProvider = FutureProvider.autoDispose<Map<String, dynamic>?>((
     rethrow;
   }
 });
+final privacyConsentProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>?>(
+      (ref) async =>
+          await ref.watch(apiProvider).get('/privacy/consent')
+              as Map<String, dynamic>?,
+    );
+final deletionStatusProvider = FutureProvider.autoDispose<String>((ref) async {
+  final status =
+      await ref.watch(apiProvider).get('/me/deletion') as Map<String, dynamic>;
+  return status['phase'] as String;
+});
 final forecastProvider = FutureProvider.autoDispose<Map<String, dynamic>>(
   (ref) async =>
       await ref.watch(apiProvider).get('/plans/current')

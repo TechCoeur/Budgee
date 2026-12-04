@@ -9,6 +9,7 @@ import 'features/authentication/login_screen.dart';
 import 'features/authentication/recovery_screen.dart';
 import 'features/dashboard/money_home.dart';
 import 'features/onboarding/opening_balance_screen.dart';
+import 'features/privacy/privacy_screen.dart';
 
 class BudgeeApp extends ConsumerWidget {
   const BudgeeApp({required this.configured, super.key});
@@ -75,8 +76,44 @@ class AuthGate extends ConsumerWidget {
       );
     }
     if (auth.recovering) return const RecoveryScreen();
-    return auth.session == null ? const LoginScreen() : const WalletGate();
+    return auth.session == null ? const LoginScreen() : const PrivacyGate();
   }
+}
+
+class PrivacyGate extends ConsumerWidget {
+  const PrivacyGate({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(deletionStatusProvider)
+      .when(
+        loading: () =>
+            const Scaffold(body: Center(child: CircularProgressIndicator())),
+        error: (error, stack) => Scaffold(
+          body: ErrorNotice(
+            error,
+            retry: () => ref.invalidate(deletionStatusProvider),
+          ),
+        ),
+        data: (phase) => phase != 'active'
+            ? PrivacyScreen(deletionPhase: phase)
+            : ref
+                  .watch(privacyConsentProvider)
+                  .when(
+                    loading: () => const Scaffold(
+                      body: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (error, stack) => Scaffold(
+                      body: ErrorNotice(
+                        error,
+                        retry: () => ref.invalidate(privacyConsentProvider),
+                      ),
+                    ),
+                    data: (consent) =>
+                        consent?['noticeVersion'] == privacyNoticeVersion
+                        ? const WalletGate()
+                        : const PrivacyScreen(requiredConsent: true),
+                  ),
+      );
 }
 
 class WalletGate extends ConsumerWidget {
