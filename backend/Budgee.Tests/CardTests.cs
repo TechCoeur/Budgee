@@ -124,10 +124,16 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var card = await Read(await Write(client, "/cards", new { name = "Debit", institution = "Test", kind = "Debit",
             period = "Weekly", capMinor = 5000, warningPercent = 80 }));
         var id = card.GetProperty("id").GetGuid();
-        await Read(await Write(client, $"/cards/{id}/entries", new { kind = "Purchase", amountMinor = 2000,
+        var linked = await Read(await Write(client, $"/cards/{id}/entries", new { kind = "Purchase", amountMinor = 2000,
             actualOn = Today, paymentId = payment.GetProperty("id").GetGuid() }));
         Assert.Equal(8000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
         Assert.Equal(2000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/cards"))[0].GetProperty("spentMinor").GetInt64());
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client,
+            $"/card-entries/{linked.GetProperty("id").GetGuid()}/correct", new { reason = "Correct expense instead" })).StatusCode);
+        await Read(await Write(client, $"/payments/{payment.GetProperty("id").GetGuid()}/reverse",
+            new { reason = "Expense payment entered in error" }));
+        Assert.Equal(10000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
+        Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>("/api/v1/cards"))[0].GetProperty("spentMinor").GetInt64());
     }
 
     [Fact]

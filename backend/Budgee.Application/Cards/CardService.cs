@@ -149,6 +149,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
         var entry = await store.Find<CardEntry>(entryId, ct) ?? throw new RuleViolation("NOT_FOUND", "Entry not found.", 404);
         Rules.Require(entry.Kind != CardEntryKind.Correction && entry.Kind != CardEntryKind.CreditPayment,
             "INVALID_CORRECTION", "Correct a card purchase or cash entry; correct confirmed payments in the debt flow.", 409);
+        Rules.Require(entry.PaymentId is null, "LINKED_PAYMENT", "Correct a linked payment in its original expense flow.", 409);
         var reason = Rules.Name(input.Reason);
         Rules.Require(!(await store.List<CardEntry>(x => x.OriginalEntryId == entryId && x.Kind == CardEntryKind.Correction, ct)).Any(),
             "ALREADY_CORRECTED", "This entry was already corrected.", 409);
@@ -199,6 +200,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
     {
         var cards = await store.List<Card>(ct: ct);
         var entries = await store.List<CardEntry>(ct: ct);
+        var paymentCorrections = await store.List<PaymentCorrection>(ct: ct);
         var corrected = entries.Where(x => x.Kind == CardEntryKind.Correction).Select(x => x.OriginalEntryId).ToHashSet();
         var wallet = await budget.Wallet(ct);
         var forecast = await budget.Forecast(Today.AddDays(30), ct);
@@ -212,7 +214,10 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
                     var attribution = x.Kind == CardEntryKind.Refund && x.OriginalEntryId is { } original
                         ? entries.First(y => y.Id == original).ActualOn : x.ActualOn;
                     return attribution >= start && attribution <= end;
-                }).Sum(x => x.Kind == CardEntryKind.Purchase ? x.AmountMinor : -x.AmountMinor);
+                }).Sum(x => x.Kind == CardEntryKind.Purchase
+                    ? x.AmountMinor - (x.PaymentId is { } paymentId
+                        ? paymentCorrections.Where(c => c.OriginalPaymentId == paymentId).Sum(c => c.AmountMinor) : 0)
+                    : -x.AmountMinor);
             var remaining = Math.Max(0, card.CapMinor - spent);
             var warning = spent >= card.CapMinor ? "limit" :
                 card.AlertsEnabled && spent * 100m >= card.CapMinor * card.WarningPercent ? "near" : "ok";

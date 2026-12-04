@@ -774,7 +774,11 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
                     (m) => '${m[1]} ${m[2]}',
                   ),
                 ),
-                subtitle: Text('${entry['actualOn']} · ${entry['note']}'),
+                subtitle: Text(
+                  entry['paymentId'] == null
+                      ? '${entry['actualOn']} · ${entry['note']}'
+                      : '${entry['actualOn']} · Linked payment; correct in Debts or Expenses',
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -786,7 +790,8 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
                         icon: const Icon(Icons.undo),
                         onPressed: () => _change(entry, true),
                       ),
-                    if (entry['kind'] != 'Correction' &&
+                    if (entry['paymentId'] == null &&
+                        entry['kind'] != 'Correction' &&
                         entry['kind'] != 'CreditPayment')
                       IconButton(
                         tooltip: 'Reverse entry',
