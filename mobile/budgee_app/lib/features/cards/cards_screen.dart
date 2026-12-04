@@ -347,7 +347,7 @@ class _CardTile extends ConsumerWidget {
                   ),
                 ),
                 SwitchListTile(
-              title: const Text('Show early warnings'),
+                  title: const Text('Show early warnings'),
                   value: enabled,
                   onChanged: (value) => setDialog(() => enabled = value),
                 ),
@@ -525,6 +525,87 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
       await ref.read(apiProvider).get('/cards/${widget.card['id']}/entries')
           as List<dynamic>;
 
+  Future<void> _linkPayment() async {
+    try {
+      final payments = (await ref.read(recordsProvider('/payments').future))
+          .cast<Map<String, dynamic>>();
+      final obligations = (await ref.read(
+        recordsProvider('/obligations').future,
+      )).cast<Map<String, dynamic>>();
+      final byId = {for (final o in obligations) o['id'] as String: o};
+      final credit = widget.card['kind'] == 'Credit';
+      final eligible = payments.where((p) {
+        final obligation = byId[p['obligationId']];
+        return obligation != null &&
+            (credit
+                ? obligation['debtId'] == widget.card['debtId']
+                : obligation['debtId'] == null);
+      }).toList();
+      if (!mounted) return;
+      if (eligible.isEmpty)
+        throw const ApiFailure(
+          'No matching confirmed payment found. Record it in Debts or Expenses first.',
+        );
+      String? selected;
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => StatefulBuilder(
+          builder: (context, setDialog) => AlertDialog(
+            title: Text(credit ? 'Link credit payment' : 'Link paid expense'),
+            content: SizedBox(
+              width: 400,
+              child: DropdownButtonFormField<String>(
+                initialValue: selected,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Confirmed payment',
+                ),
+                items: eligible
+                    .map(
+                      (p) => DropdownMenuItem<String>(
+                        value: p['id'] as String,
+                        child: Text(
+                          '${byId[p['obligationId']]?['name']} · ${p['actualOn']} · ${formatMinor(p['amountMinor'] as int)}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) => setDialog(() => selected = value),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Link'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (saved != true || selected == null) return;
+      final payment = eligible.singleWhere((p) => p['id'] == selected);
+      await ref.read(apiProvider).write('/cards/${widget.card['id']}/entries', {
+        'kind': credit ? 'CreditPayment' : 'Purchase',
+        'amountMinor': payment['amountMinor'],
+        'actualOn': payment['actualOn'],
+        'paymentId': selected,
+        'note': 'Linked confirmed payment',
+      });
+      ref.invalidate(cardSummariesProvider);
+      refreshFinancials(ref);
+      if (mounted) setState(() => entries = _load());
+    } on ApiFailure catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _change(Map<String, dynamic> entry, bool refund) async {
     final input = TextEditingController();
     try {
@@ -612,8 +693,13 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
             const ListTile(
               title: Text('Card activity'),
               subtitle: Text(
-                'Credit payments are recorded through the existing debt payment flow.',
+                'Link an existing payment to avoid deducting cash twice.',
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.link),
+              title: const Text('Link a confirmed payment'),
+              onTap: _linkPayment,
             ),
             for (final entry in items)
               ListTile(
@@ -628,7 +714,8 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(formatMinor(entry['amountMinor'] as int)),
-                    if (entry['kind'] == 'Purchase')
+                    if (entry['kind'] == 'Purchase' &&
+                        entry['paymentId'] == null)
                       IconButton(
                         tooltip: 'Refund purchase',
                         icon: const Icon(Icons.undo),

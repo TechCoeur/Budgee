@@ -22,5 +22,5 @@ Authenticated endpoints: `GET/POST /api/v1/cards`, `PUT /api/v1/cards/{id}`, `GE
 ## Remaining work before closing BG-41–BG-46
 
 - Device notifications, permission handling, and deduplication depend on BG-34's reminder infrastructure; this change only supplies in-app threshold state.
-- Complete UI flows for linking already confirmed credit and debit payments. The API validates explicit links, but cannot infer that two independently entered transactions represent the same purchase.
+- Verify payment-link UI against real confirmed debt and expense payments, including corrections to those payments. The API validates explicit links but cannot infer that two independently entered transactions represent the same purchase.
 - Run PostgreSQL integration and Flutter widget/device checks in an environment that permits the local test runner and Flutter SDK cache writes. Validate migrations, tenant policies, export/deletion, cycle rollover, refunds and safe-to-spend on actual devices before release.
