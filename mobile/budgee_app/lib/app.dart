@@ -22,8 +22,40 @@ class BudgeeApp extends ConsumerWidget {
     title: 'Budgee',
     debugShowCheckedModeBanner: false,
     theme: budgeeTheme(),
+    builder: (context, child) => ResponsiveFrame(child: child!),
     home: configured ? const AuthGate() : const GettingReady(),
   );
+}
+
+/// On wide browser windows, keeps Budgee to a centred phone-to-tablet
+/// width column instead of stretching every line edge to edge.
+class ResponsiveFrame extends StatelessWidget {
+  const ResponsiveFrame({required this.child, super.key});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width <= contentMaxWidth) return child;
+    return ColoredBox(
+      color: const Color(0xFFF3EFE6),
+      child: Center(
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 24)],
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: contentMaxWidth),
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                size: Size(contentMaxWidth, MediaQuery.sizeOf(context).height),
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class GettingReady extends StatelessWidget {

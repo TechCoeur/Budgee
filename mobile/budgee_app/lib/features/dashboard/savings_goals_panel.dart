@@ -52,12 +52,7 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
                   ),
                   decoration: const InputDecoration(labelText: 'Target in PHP'),
                 ),
-                TextField(
-                  controller: date,
-                  decoration: const InputDecoration(
-                    labelText: 'Target date YYYY-MM-DD (optional)',
-                  ),
-                ),
+                DateField(controller: date, label: 'Target date (optional)'),
                 TextField(
                   controller: planned,
                   keyboardType: const TextInputType.numberWithOptions(

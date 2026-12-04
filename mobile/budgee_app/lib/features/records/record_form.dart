@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
 
 class RecordForm extends ConsumerStatefulWidget {
   const RecordForm(this.kind, {super.key, this.existing});
@@ -60,29 +62,29 @@ class _RecordFormState extends ConsumerState<RecordForm> {
       _interest,
       _category,
       _balanceReason,
+      _dateField,
     ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  Widget _money(String label, TextEditingController controller) => Padding(
-    padding: const EdgeInsets.only(top: 16),
-    child: TextFormField(
-      controller: controller,
-      enabled: !_busy,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(labelText: label),
-      validator: (v) {
-        try {
-          parseMinor(v ?? '');
-          return null;
-        } on FormatException catch (e) {
-          return e.message;
-        }
-      },
-    ),
-  );
+  Widget _money(String label, TextEditingController controller) =>
+      TextFormField(
+        controller: controller,
+        enabled: !_busy,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label),
+        validator: (v) {
+          try {
+            parseMinor(v ?? '');
+            return null;
+          } on FormatException catch (e) {
+            return e.message;
+          }
+        },
+      );
+  late final _dateField = TextEditingController(text: _dateText);
   String get _dateText =>
       '${_date.year.toString().padLeft(4, '0')}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}';
   Future<void> _save() async {
@@ -191,11 +193,12 @@ class _RecordFormState extends ConsumerState<RecordForm> {
       ),
     ),
     body: SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(Space.lg),
       child: Form(
         key: _form,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.md,
           children: [
             TextFormField(
               controller: _name,
@@ -250,36 +253,25 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                 onChanged: _busy ? null : (v) => setState(() => _debtType = v!),
               ),
             ],
-            const SizedBox(height: 16),
             if (widget.existing == null || widget.kind == 'debt')
-              OutlinedButton(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        final today = DateTime.now().toUtc().add(
-                          const Duration(hours: 8),
-                        );
-                        final first = DateTime(
-                          today.year,
-                          today.month,
-                          today.day,
-                        );
-                        final last = first.add(const Duration(days: 366));
-                        final selected = await showDatePicker(
-                          context: context,
-                          initialDate: _date.isBefore(first)
-                              ? first
-                              : _date.isAfter(last)
-                              ? last
-                              : _date,
-                          firstDate: first,
-                          lastDate: last,
-                        );
-                        if (selected != null && mounted) {
-                          setState(() => _date = selected);
-                        }
-                      },
-                child: Text('Date: $_dateText'),
+              Builder(
+                builder: (context) {
+                  final today = DateTime.now().toUtc().add(
+                    const Duration(hours: 8),
+                  );
+                  final first = DateTime(today.year, today.month, today.day);
+                  return DateField(
+                    controller: _dateField,
+                    label: widget.kind == 'debt' ? 'Next due date' : 'Date',
+                    pickerOnly: true,
+                    enabled: !_busy,
+                    firstDate: first,
+                    lastDate: first.add(const Duration(days: 366)),
+                    onPicked: (selected) {
+                      if (mounted) setState(() => _date = selected);
+                    },
+                  );
+                },
               ),
             if (widget.existing == null || widget.kind == 'debt')
               DropdownButtonFormField<String>(
@@ -293,11 +285,10 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                     : (v) => setState(() => _frequency = v!),
               ),
             if (widget.kind != 'debt')
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'Semimonthly uses the 15th and month end. Recurring entries cover the next year.',
-                ),
+              Text(
+                'Semimonthly uses the 15th and month end. Recurring entries cover the next year.',
+                style: Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(color: inkMuted),
               ),
             if (widget.kind == 'expense')
               SwitchListTile(
@@ -312,8 +303,10 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                 onChanged: _busy ? null : (v) => setState(() => _essential = v),
               ),
             if (_error != null)
-              Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
-            const SizedBox(height: 24),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             FilledButton(
               onPressed: _busy ? null : _save,
               child: Text(_busy ? 'Saving…' : 'Save'),
@@ -324,8 +317,11 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                 child: const Text('Cancel unpaid future expenses'),
               ),
             if (widget.kind == 'debt' && widget.existing != null) ...[
-              const SizedBox(height: 24),
-              const Text('Creditor statement correction'),
+              const SizedBox(height: Space.sm),
+              Text(
+                'Creditor statement correction',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               _money('Corrected outstanding balance (PHP)', _amount),
               TextFormField(
                 controller: _balanceReason,

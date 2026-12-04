@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -75,7 +76,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   children: [
                     if (_lastCalculatedAt != null)
                       Text(
-                        'Plan unavailable. Last calculated $_lastCalculatedAt. Refresh before acting.',
+                        'Plan unavailable. Last calculated ${formatMoment(_lastCalculatedAt)}. Refresh before acting.',
                       ),
                     ErrorNotice(
                       e,
@@ -204,16 +205,21 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
       },
       child: ListView(
         key: ValueKey(_tab),
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(
+          Space.md,
+          Space.sm,
+          Space.md,
+          Space.lg,
+        ),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           Text(
-            'Plan as of ${plan['asOf']} · through ${plan['horizonEnd']}',
+            'Plan as of ${formatDay(plan['asOf'])} · through ${formatDay(plan['horizonEnd'])}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           if (plan['calculatedAt'] is String)
             Text(
-              'Calculated ${plan['calculatedAt']}',
+              'Calculated ${formatMoment(plan['calculatedAt'])}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           const SizedBox(height: 12),
@@ -222,18 +228,22 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               'Safe to spend',
               formatMinor(plan['safeToSpendMinor'] as int),
               'Confirmed money after obligations, buffer, and planned savings.',
+              hero: true,
             ),
-            MoneyCard(
-              'Confirmed available money',
-              formatMinor(plan['confirmedAvailableMinor'] as int),
-              'Expected paydays are shown separately in your plan.',
-            ),
-            if (paydays.isNotEmpty)
+            CardPair(
               MoneyCard(
-                'Next expected payday',
-                formatMinor(paydays.first['amountMinor'] as int),
-                '${paydays.first['on']} · Expected, not confirmed cash.',
+                'Confirmed available money',
+                formatMinor(plan['confirmedAvailableMinor'] as int),
+                'Expected paydays are shown separately in your plan.',
               ),
+              paydays.isEmpty
+                  ? null
+                  : MoneyCard(
+                      'Next expected payday',
+                      formatMinor(paydays.first['amountMinor'] as int),
+                      '${formatDay(paydays.first['on'])} · Expected, not confirmed cash.',
+                    ),
+            ),
             if (timeline.isEmpty)
               Card(
                 child: Padding(
@@ -300,7 +310,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                     ),
                     for (final s in shortages)
                       Text(
-                        '${s['on']}: ${obligationNames[s['obligationId']] ?? 'Available cash'} '
+                        '${formatDay(s['on'])}: ${obligationNames[s['obligationId']] ?? 'Available cash'} '
                         'is ${formatMinor(s['amountMinor'] as int)} short',
                       ),
                     const SizedBox(height: 8),
@@ -330,11 +340,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               ],
             ),
           if (_tab != 2) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Upcoming in your plan',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            const SectionHeading('Upcoming in your plan'),
             if (timeline.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
@@ -346,15 +352,26 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               Card(
                 child: ListTile(
                   isThreeLine: true,
+                  leading: _TimelineIcon(
+                    income: item['kind'] == 'ExpectedIncome',
+                  ),
                   title: Text(item['name'] as String),
                   subtitle: Text(
-                    '${item['on']} · ${item['kind'] == 'ExpectedIncome' ? 'Expected income' : 'Planned payment'}\nProjected after: ${formatMinor(item['projectedBalanceMinor'] as int)}'
+                    '${formatDay(item['on'])} · ${item['kind'] == 'ExpectedIncome' ? 'Expected income' : 'Planned payment'}\nProjected after: ${formatMinor(item['projectedBalanceMinor'] as int)}'
                     '${funding[item['id']] == null ? '' : _fundingLabel(funding[item['id']]!)}'
                     '${MediaQuery.textScalerOf(context).scale(14) >= 28 ? '\nAmount: ${formatMinor(item['amountMinor'] as int)}' : ''}',
                   ),
                   trailing: MediaQuery.textScalerOf(context).scale(14) >= 28
                       ? null
-                      : Text(formatMinor(item['amountMinor'] as int)),
+                      : Text(
+                          '${item['kind'] == 'ExpectedIncome' ? '+' : ''}'
+                          '${formatMinor(item['amountMinor'] as int)}',
+                          style: TextStyle(
+                            color: item['kind'] == 'ExpectedIncome'
+                                ? positive
+                                : ink,
+                          ),
+                        ),
                   onTap: item['kind'] == 'ExpectedIncome'
                       ? () => Navigator.push(
                           context,
@@ -373,14 +390,45 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
           ],
           const SizedBox(height: 16),
           Card(
-            color: mint,
+            color: const Color(0xFFEFF7F1),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text((plan['assumptions'] as List<dynamic>).join('\n\n')),
+              padding: const EdgeInsets.all(Space.md),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.info_outline, color: teal, size: 20),
+                  const SizedBox(width: Space.sm + 4),
+                  Expanded(
+                    child: Text(
+                      (plan['assumptions'] as List<dynamic>).join('\n\n'),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _TimelineIcon extends StatelessWidget {
+  const _TimelineIcon({required this.income});
+  final bool income;
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: CircleAvatar(
+      radius: 18,
+      backgroundColor: income ? mint : const Color(0xFFFFE9DE),
+      child: Icon(
+        income ? Icons.south_west : Icons.north_east,
+        size: 18,
+        color: income ? teal : const Color(0xFF9A4A33),
+      ),
+    ),
+  );
 }

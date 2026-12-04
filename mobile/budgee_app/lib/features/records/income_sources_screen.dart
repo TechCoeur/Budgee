@@ -139,8 +139,9 @@ class _IncomeSourcesState extends ConsumerState<IncomeSourcesScreen> {
             retry: () => ref.invalidate(incomeSourcesProvider),
           ),
           data: (sources) => sources.isEmpty
-              ? const Center(
-                  child: Text('Add an income source to get started.'),
+              ? const EmptyState(
+                  title: 'No income sources yet',
+                  message: 'Add an income source to get started.',
                 )
               : ListView.builder(
                   itemCount: sources.length,
