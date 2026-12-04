@@ -1,11 +1,44 @@
 using System.Net;
 using System.Net.Http.Json;
 using Npgsql;
+using Budgee.Api.Account;
+using Budgee.Application.Shared;
+using Budgee.Domain.Shared;
+using Budgee.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Budgee.Tests;
 
 public sealed class AccountDeletionTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 {
+    [Fact]
+    public async Task RecentPasswordVerificationMustMatchTheBearerOwnerBeforeJobCreation()
+    {
+        var owner = Guid.NewGuid();
+        await using var db = new BudgeeDbContext(
+            new DbContextOptionsBuilder<BudgeeDbContext>().UseNpgsql(fixture.RuntimeConnectionString).Options,
+            new Current(owner));
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Supabase:Url"] = "https://test.supabase.co",
+            ["Supabase:AnonKey"] = "test-public-key",
+            ["Supabase:ServiceRoleKey"] = "test-backend-only-key",
+            ["ConnectionStrings:DeletionWorker"] = fixture.WorkerConnection(),
+            ["ASPNETCORE_ENVIRONMENT"] = "Testing"
+        }).Build();
+        var privacy = new AccountPrivacyService(db, new Current(owner), settings, new AuthFactory(owner));
+
+        Assert.Equal("CONFIRMATION_REQUIRED", (await Assert.ThrowsAsync<RuleViolation>(() =>
+            privacy.RequestDeletion("owner@example.test", "valid", "CANCEL", CancellationToken.None))).Code);
+        Assert.Equal("REAUTH_FAILED", (await Assert.ThrowsAsync<RuleViolation>(() =>
+            privacy.RequestDeletion("owner@example.test", "bad", "DELETE", CancellationToken.None))).Code);
+        Assert.Equal("REAUTH_FAILED", (await Assert.ThrowsAsync<RuleViolation>(() =>
+            privacy.RequestDeletion("owner@example.test", "foreign", "DELETE", CancellationToken.None))).Code);
+        Assert.Null(await privacy.Phase(CancellationToken.None));
+        Assert.Equal("pending", (await privacy.RequestDeletion("owner@example.test", "valid", "DELETE", CancellationToken.None)).Phase);
+    }
+
     [Fact]
     public async Task CancelDoesNotCreateJob_ConfirmedJobBlocksWritesAndWorkerRemovesOnlyOwner()
     {
@@ -66,6 +99,24 @@ public sealed class AccountDeletionTests(ApiFixture fixture) : IClassFixture<Api
     }
 
     private sealed record Status(string Phase);
+    private sealed record Current(Guid Id) : ICurrentUser;
+
+    private sealed class AuthFactory(Guid owner) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new AuthHandler(owner));
+    }
+
+    private sealed class AuthHandler(Guid owner) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var input = await request.Content!.ReadFromJsonAsync<System.Text.Json.JsonElement>(ct);
+            var password = input.GetProperty("password").GetString();
+            if (password == "bad") return new(HttpStatusCode.BadRequest);
+            var id = password == "foreign" ? Guid.NewGuid() : owner;
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { user = new { id } }) };
+        }
+    }
 
     private static async Task<HttpResponseMessage> WriteWallet(HttpClient client, long cash)
     {
