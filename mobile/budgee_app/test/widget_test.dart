@@ -576,6 +576,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('₱0.00'), findsOneWidget);
   });
+  testWidgets(
+    'large text keeps shortage, obligation and payment action usable',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final due = <String, dynamic>{
+        'id': 'obligation-1',
+        'name': 'Electricity',
+        'kind': 'Expense',
+        'on': '2026-10-15',
+        'amountMinor': 120000,
+        'projectedBalanceMinor': -10000,
+      };
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            forecastProvider.overrideWith(
+              (_) async => {
+                ...plan,
+                'timeline': [due],
+                'shortages': [
+                  {
+                    'on': '2026-10-15',
+                    'obligationId': 'obligation-1',
+                    'amountMinor': 10000,
+                  },
+                ],
+              },
+            ),
+          ],
+          child: MaterialApp(
+            theme: budgeeTheme(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const MoneyHome(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.textContaining('Electricity is'),
+        100,
+      );
+      expect(
+        find.textContaining('Electricity is ₱100.00 short'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(find.text('Electricity'), 100);
+      expect(find.textContaining('Amount: ₱1,200.00'), findsOneWidget);
+      final action = tester.widget<ListTile>(
+        find.ancestor(
+          of: find.text('Electricity'),
+          matching: find.byType(ListTile),
+        ),
+      );
+      expect(action.onTap, isNotNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('recorded goal progress is distinct from guidance', (
     tester,
   ) async {
