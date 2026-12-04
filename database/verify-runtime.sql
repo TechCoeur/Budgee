@@ -19,8 +19,8 @@ BEGIN
      OR has_schema_privilege('budgee_api', 'budgee', 'CREATE') THEN
     RAISE EXCEPTION 'Runtime schema privileges are incorrect.';
   END IF;
-  FOREACH table_name IN ARRAY ARRAY['wallets', 'income_events', 'debts', 'obligations', 'payments', 'payment_corrections', 'debt_balance_corrections', 'audit_events', 'mutation_receipts', 'savings_goals', 'savings_contributions'] LOOP
-    mutable := table_name IN ('wallets', 'income_events', 'debts', 'obligations', 'savings_goals');
+  FOREACH table_name IN ARRAY ARRAY['wallets', 'income_events', 'debts', 'obligations', 'payments', 'payment_corrections', 'debt_balance_corrections', 'audit_events', 'mutation_receipts', 'savings_goals', 'savings_contributions', 'privacy_consents'] LOOP
+    mutable := table_name IN ('wallets', 'income_events', 'debts', 'obligations', 'savings_goals', 'privacy_consents');
     IF NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                    WHERE n.nspname = 'budgee' AND c.relname = table_name AND c.relrowsecurity AND c.relforcerowsecurity)
        OR NOT EXISTS (SELECT FROM pg_policies WHERE schemaname = 'budgee' AND tablename = table_name AND policyname = 'tenant_isolation')
@@ -38,6 +38,13 @@ BEGIN
       RAISE EXCEPTION 'Runtime grants or FORCE RLS are incorrect for %.', table_name;
     END IF;
   END LOOP;
+  IF to_regclass('budgee.account_deletion_jobs') IS NULL
+     OR has_table_privilege('budgee_api', 'budgee.account_deletion_jobs', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+     OR has_function_privilege('budgee_api', 'budgee.claim_account_deletion()', 'EXECUTE')
+     OR has_function_privilege('budgee_api', 'budgee.mark_provider_deleted(uuid)', 'EXECUTE')
+     OR has_function_privilege('budgee_api', 'budgee.finish_account_deletion(uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Deletion tombstones are missing or directly accessible.';
+  END IF;
   IF to_regclass('budgee."__EFMigrationsHistory"') IS NULL
      OR has_table_privilege('budgee_api', 'budgee."__EFMigrationsHistory"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN
     RAISE EXCEPTION 'Private owner-only migration history is missing or exposed.';

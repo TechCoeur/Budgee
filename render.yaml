@@ -15,7 +15,13 @@ services:
         value: "8080"
       - key: Supabase__Url
         sync: false
+      - key: Supabase__AnonKey
+        sync: false
+      - key: Supabase__ServiceRoleKey
+        sync: false
       - key: ConnectionStrings__Budgee
+        sync: false
+      - key: ConnectionStrings__DeletionWorker
         sync: false
       - key: AllowedHosts
         sync: false

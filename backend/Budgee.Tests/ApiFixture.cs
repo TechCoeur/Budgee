@@ -26,6 +26,13 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         var connection = new NpgsqlConnectionStringBuilder(postgres.GetConnectionString()) { Username = "budgee_api", Password = "test-only-password" };
         return connection.ConnectionString;
     }
+    public string RuntimeConnectionString => RuntimeConnection();
+    public string WorkerConnection()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(postgres.GetConnectionString())
+        { Username = "budgee_deletion_worker", Password = "test-only-worker-password" };
+        return connection.ConnectionString;
+    }
     private readonly RSA rsa = RSA.Create(2048);
     private readonly ECDsa ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     public RsaSecurityKey Key => new(rsa) { KeyId = "test-key" };
@@ -45,6 +52,10 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         await using var command = new NpgsqlCommand(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "database", "bootstrap-role.sql")), admin);
         await command.ExecuteNonQueryAsync();
         command.CommandText = "ALTER ROLE budgee_api PASSWORD 'test-only-password'";
+        await command.ExecuteNonQueryAsync();
+        command.CommandText = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "database", "bootstrap-deletion-worker.sql"));
+        await command.ExecuteNonQueryAsync();
+        command.CommandText = "ALTER ROLE budgee_deletion_worker PASSWORD 'test-only-worker-password'";
         await command.ExecuteNonQueryAsync();
         var options = new DbContextOptionsBuilder<BudgeeDbContext>().UseNpgsql(postgres.GetConnectionString()).Options;
         await using var db = new BudgeeDbContext(options, new TestUser(Guid.Empty)); await db.Database.MigrateAsync();

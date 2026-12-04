@@ -4,7 +4,21 @@ All financial endpoints are under `/api/v1`. Send a registered user's Supabase a
 
 The API accepts only ES256/RS256 signatures from the configured project's JWKS, the exact project issuer, audience `authenticated`, and an unexpired token (30-second clock tolerance). `sub` and `session_id` must each be a single nonempty UUID, `role` must be a single `authenticated` claim, and `is_anonymous` must be a single JSON boolean `false`. Missing, duplicate, malformed or anonymous claims return 401. Legacy HS256, unsigned, tampered, future and expired tokens are rejected; there is no development authentication bypass. This is local JWT validation, not a per-request provider session/revocation lookup.
 
-All writes require a nonempty UUID `Idempotency-Key`. Keep it when retrying identical input after a lost response. Reusing it for a different method, path, or normalized payload returns 409. Change the key when intentionally creating a new operation. The mobile app persists pending keys securely. Concurrent writes and cash updates are serialized for each user in PostgreSQL.
+Financial writes require a nonempty UUID `Idempotency-Key`. Keep it when retrying identical input after a lost response. Reusing it for a different method, path, or normalized payload returns 409. Change the key when intentionally creating a new operation. The mobile app persists pending keys securely. Concurrent writes and cash updates are serialized for each user in PostgreSQL. Privacy acknowledgment is an idempotent version upsert; deletion request is an idempotent job request after password verification and explicit confirmation.
+
+## Privacy and deletion (BG-29)
+
+Financial routes require acknowledgment of the current notice version; otherwise they return 428 `PRIVACY_NOTICE_REQUIRED`. Export and deletion remain available without acknowledgment. The API checks durable deletion state on every financial request, including reads; pending and completed accounts receive 409 `ACCOUNT_DELETION_PENDING`. The financial write path repeats the check under its per-user advisory lock.
+
+| Method | Route | Behavior |
+|---|---|---|
+| GET | `/privacy/consent` | Latest `{noticeVersion, acceptedAt}` or `null` |
+| POST | `/privacy/consent` | `{ "noticeVersion": "2026-12-04-draft-1" }`; records UTC acknowledgment |
+| GET | `/me/export` | Versioned JSON snapshot including latest acknowledgment, with no-store headers |
+| GET | `/me/deletion` | `{ "phase": "active\|pending\|provider_deleted\|completed" }` while a bearer is valid |
+| POST | `/me/deletion` | `{ "password": "...", "confirmation": "DELETE" }`; verifies password with Supabase and queues deletion; returns phase |
+
+Deletion uses a separate database worker role and a backend-only Supabase service role key. Provider deletion precedes active-data removal. Failed jobs remain leased for a bounded interval and retry; the completed UUID tombstone remains for restore reconciliation. A JWT may stay cryptographically valid after provider deletion, but the API checks the tombstone before serving financial routes. Operator configuration and retention decisions are in [privacy proposal](privacy-retention-draft.md).
 
 | Method | Route | Behavior |
 |---|---|---|

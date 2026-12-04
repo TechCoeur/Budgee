@@ -15,6 +15,18 @@ public static class DatabaseConnectionPolicy
         catch (ArgumentException) { return false; }
     }
 
+    public static bool IsDeletionWorkerConnectionSafe(string connection, bool disposableTest = false)
+    {
+        try
+        {
+            var settings = new NpgsqlConnectionStringBuilder(connection);
+            return IsTransportSafe(settings, disposableTest) &&
+                (settings.Username == "budgee_deletion_worker" ||
+                 settings.Username?.StartsWith("budgee_deletion_worker.", StringComparison.Ordinal) == true);
+        }
+        catch (ArgumentException) { return false; }
+    }
+
     public static void ValidateMigrationConnection(string connection)
     {
         try

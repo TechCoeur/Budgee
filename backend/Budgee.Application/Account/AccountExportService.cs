@@ -13,7 +13,12 @@ public sealed record AccountExport(int SchemaVersion, DateTimeOffset GeneratedAt
     IReadOnlyList<Debt> Debts, IReadOnlyList<DebtBalanceCorrection> DebtBalanceCorrections,
     IReadOnlyList<Obligation> Obligations, IReadOnlyList<Payment> Payments,
     IReadOnlyList<PaymentCorrection> PaymentCorrections, IReadOnlyList<SavingsGoal> SavingsGoals,
-    IReadOnlyList<SavingsContribution> SavingsContributions, IReadOnlyList<AuditEvent> AuditEvents);
+    IReadOnlyList<SavingsContribution> SavingsContributions, IReadOnlyList<AuditEvent> AuditEvents)
+{
+    public PrivacyConsent? PrivacyConsent { get; init; }
+}
+
+public sealed record PrivacyConsent(string NoticeVersion, DateTimeOffset AcceptedAt);
 
 public sealed class AccountExportService(IBudgetStore store, TimeProvider clock)
 {
