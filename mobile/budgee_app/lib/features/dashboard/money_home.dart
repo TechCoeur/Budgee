@@ -14,6 +14,7 @@ import '../cards/cards_screen.dart';
 import 'plan_versions.dart';
 import 'savings_goals_panel.dart';
 import '../reports/weekly_reports_screen.dart';
+import '../reminders/notices_screen.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -37,9 +38,13 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         ][_tab],
       ),
       actions: [
+        const NoticesButton(),
         IconButton(
           tooltip: 'Refresh money plan',
-          onPressed: () => refreshFinancials(ref),
+          onPressed: () {
+            refreshFinancials(ref);
+            ref.invalidate(noticesProvider);
+          },
           icon: const Icon(Icons.refresh),
         ),
       ],

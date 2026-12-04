@@ -7,6 +7,7 @@ using Budgee.Domain.Obligations;
 using Budgee.Domain.Shared;
 using Budgee.Domain.Savings;
 using Budgee.Domain.Reports;
+using Budgee.Domain.Reminders;
 using Microsoft.EntityFrameworkCore;
 namespace Budgee.Infrastructure.Persistence;
 
@@ -29,6 +30,12 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<WeeklyReport>().HasIndex(x => new { x.UserId, x.WeekStart }).IsUnique();
         b.Entity<WeeklyReport>().Property(x => x.Timezone).HasMaxLength(64);
         b.Entity<WeeklyReport>().Property(x => x.DetailJson).HasColumnType("jsonb");
+        Owned<ReminderSettings>(b, "reminder_settings");
+        b.Entity<ReminderSettings>().HasIndex(x => x.UserId).IsUnique();
+        b.Entity<ReminderSettings>().ToTable(t => t.HasCheckConstraint("reminder_lead_days", "\"LeadDays\" BETWEEN 0 AND 7"));
+        Owned<InAppNotice>(b, "in_app_notices");
+        b.Entity<InAppNotice>().HasIndex(x => new { x.UserId, x.DedupKey }).IsUnique();
+        b.Entity<InAppNotice>().Property(x => x.DedupKey).HasMaxLength(120);
         Owned<Card>(b, "cards"); Owned<CardEntry>(b, "card_entries"); Owned<CardEntryAttachment>(b, "card_entry_attachments");
         b.Entity<Card>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<Card>().Property(x => x.Institution).HasMaxLength(100);

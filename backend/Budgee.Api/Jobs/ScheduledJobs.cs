@@ -101,7 +101,17 @@ public sealed class ScheduledJobRunner(IConfiguration config, IServiceScopeFacto
             case "weekly_report":
                 // RunOn is the Monday of the completed local week being reported.
                 var reports = scope.ServiceProvider.GetRequiredService<Budgee.Application.Reports.WeeklyReportService>();
-                await store.Mutate(job.Id, "scheduled:weekly_report", () => reports.Generate(job.RunOn, ct), ct);
+                var notices = scope.ServiceProvider.GetRequiredService<Budgee.Application.Reminders.ReminderService>();
+                await store.Mutate(job.Id, "scheduled:weekly_report", async () =>
+                {
+                    var report = await reports.Generate(job.RunOn, ct);
+                    await notices.NotifyReportReady(report.Id, ct);
+                    return report;
+                }, ct);
+                break;
+            case "daily_reminders":
+                var reminders = scope.ServiceProvider.GetRequiredService<Budgee.Application.Reminders.ReminderService>();
+                await store.Mutate(job.Id, "scheduled:daily_reminders", () => reminders.CreateDue(ct), ct);
                 break;
             default:
                 throw new RuleViolation("UNKNOWN_JOB_KIND", "Unsupported scheduled job.");
