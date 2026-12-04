@@ -1,0 +1,93 @@
+using Budgee.Domain.Income;
+using Budgee.Domain.Obligations;
+using Budgee.Domain.Shared;
+namespace Budgee.Domain.Planning;
+
+// BG-55: group obligations into the interval that starts on a payday and ends the day
+// before the next payday. Grouping is a read-only view: it never moves funds, confirms
+// income or marks a payment complete. Funding and shortfalls come from the forecast's
+// allocation engine so reservations and confirmed cash are never counted twice.
+public sealed record PaydayIncomeLine(Guid Id, Guid SourceId, string Name, DateOnly ExpectedOn, long ExpectedMinor,
+    long? ConfirmedMinor, DateOnly? ReceivedOn, bool IsPayday, string Status);
+public sealed record PaydayObligationLine(Guid Id, string Name, string Kind, DateOnly DueOn, long AmountMinor, long PaidMinor,
+    long RemainingMinor, long ReservedMinor, Guid? DebtId, bool Overdue, long ConfirmedFundedMinor, long ExpectedFundedMinor, long ShortfallMinor);
+public sealed record PaydayShortage(Guid ObligationId, string Name, DateOnly DueOn, long ShortfallMinor);
+public sealed record PaydayInterval(DateOnly? StartsOn, DateOnly EndsOn, bool IsCurrent,
+    IReadOnlyList<PaydayIncomeLine> Income, long ExpectedIncomeMinor, long ConfirmedIncomeMinor,
+    IReadOnlyList<PaydayObligationLine> Obligations, long TotalDueMinor, long PaidMinor, long RemainingDueMinor,
+    long ProjectedRemainderMinor, long ShortfallMinor, IReadOnlyList<PaydayShortage> Shortages);
+public sealed record PaydayPlanResult(string Currency, DateOnly AsOf, DateOnly HorizonEnd, long ConfirmedAvailableMinor,
+    IReadOnlyList<DateOnly> Paydays, IReadOnlyList<PaydayInterval> Intervals, IReadOnlyList<string> Assumptions,
+    DateTimeOffset? CalculatedAt = null);
+
+public static class PaydayPlan
+{
+    /// <summary>The payday that starts the interval containing <paramref name="date"/>, or null before the first payday.</summary>
+    public static DateOnly? IntervalStart(DateOnly date, IReadOnlyList<DateOnly> paydays)
+    {
+        DateOnly? start = null;
+        foreach (var payday in paydays.Distinct().Order())
+        {
+            if (payday > date) break;
+            start = payday;
+        }
+        return start;
+    }
+
+    /// <param name="income">Non-cancelled income events from before the current interval through the horizon, confirmed or not.</param>
+    /// <param name="obligations">Non-cancelled obligations due through the horizon, paid or not.</param>
+    /// <param name="funding">The forecast allocation for the same inputs.</param>
+    public static PaydayPlanResult Build(DateOnly today, DateOnly horizonEnd, long availableMinor,
+        IReadOnlyList<IncomeEvent> income, IReadOnlyList<Obligation> obligations, IReadOnlyList<FundingAllocation> funding)
+    {
+        Rules.Require(horizonEnd >= today && horizonEnd <= today.AddDays(90), "INVALID_HORIZON", "Choose a forecast horizon of up to 90 days.");
+        var live = income.Where(i => i.CancelledAt is null).ToList();
+        var paydays = live.Where(i => i.IsPayday && i.ExpectedOn <= horizonEnd).Select(i => i.ExpectedOn).Distinct().Order().ToList();
+        var currentStart = IntervalStart(today, paydays);
+        var starts = new List<DateOnly?> { currentStart };
+        starts.AddRange(paydays.Where(d => d > today).Select(d => (DateOnly?)d));
+        var funded = funding.ToDictionary(f => f.ObligationId);
+        var intervals = new List<PaydayInterval>();
+        for (var index = 0; index < starts.Count; index++)
+        {
+            var start = starts[index];
+            var end = index + 1 < starts.Count ? starts[index + 1]!.Value.AddDays(-1) : horizonEnd;
+            var isCurrent = index == 0;
+            bool Inside(DateOnly date) => (start is null || date >= start) && date <= end;
+
+            var incomeLines = live.Where(i => Inside(i.ExpectedOn))
+                .OrderBy(i => i.ExpectedOn).ThenBy(i => i.IsPayday ? 0 : 1).ThenBy(i => i.Id)
+                .Select(i => new PaydayIncomeLine(i.Id, i.SourceId, i.Name, i.ExpectedOn, i.AmountMinor, i.ConfirmedAt is null ? null : i.ActualAmountMinor ?? i.AmountMinor,
+                    i.ReceivedOn, i.IsPayday, i.ConfirmedAt is not null ? "confirmed" : i.ExpectedOn < today ? "late" : "expected"))
+                .ToList();
+            var confirmedIncome = incomeLines.Where(i => i.Status == "confirmed").Sum(i => i.ConfirmedMinor!.Value);
+            // Late (unconfirmed, past-dated) income is shown but never counted as money.
+            var expectedIncome = incomeLines.Where(i => i.Status == "expected").Sum(i => i.ExpectedMinor);
+
+            // An unpaid overdue obligation is due now, so it belongs to the current interval.
+            var obligationLines = obligations.Where(o => !o.IsCancelled)
+                .Where(o => o.RemainingMinor > 0 && o.DueOn < today ? isCurrent : Inside(o.DueOn))
+                .OrderBy(o => o.DueOn).ThenBy(o => (int)o.Kind).ThenBy(o => o.Id)
+                .Select(o =>
+                {
+                    funded.TryGetValue(o.Id, out var f);
+                    return new PaydayObligationLine(o.Id, o.Name, o.Kind.ToString(), o.DueOn, o.AmountMinor, o.PaidMinor, o.RemainingMinor,
+                        o.ReservedMinor, o.DebtId, o.RemainingMinor > 0 && o.DueOn < today,
+                        f?.ConfirmedMinor ?? 0, f?.ExpectedIncome.Sum(s => s.AmountMinor) ?? 0, f?.ShortfallMinor ?? 0);
+                }).ToList();
+            var total = obligationLines.Sum(o => o.AmountMinor);
+            var paid = obligationLines.Sum(o => o.PaidMinor);
+            var shortages = obligationLines.Where(o => o.ShortfallMinor > 0)
+                .Select(o => new PaydayShortage(o.Id, o.Name, o.DueOn, o.ShortfallMinor)).ToList();
+            intervals.Add(new(start, end, isCurrent, incomeLines, expectedIncome, confirmedIncome, obligationLines,
+                total, paid, checked(total - paid), checked(confirmedIncome + expectedIncome - total),
+                shortages.Sum(s => s.ShortfallMinor), shortages));
+        }
+        return new("PHP", today, horizonEnd, availableMinor, paydays, intervals,
+            ["Each interval starts on a payday and ends the day before the next payday.",
+             "Expected income is projected, never confirmed spendable cash. Late income is listed but not counted.",
+             "Projected remainder is the interval's confirmed and expected income minus everything due in it.",
+             "Shortfalls come from the funding plan, which uses reservations, confirmed cash and earlier expected income once each.",
+             "Grouping never confirms income or marks a payment complete."]);
+    }
+}

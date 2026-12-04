@@ -14,5 +14,7 @@ public sealed class IncomeEvent : OwnedRecord
     public DateOnly AnchorOn { get; set; }
     public Frequency Frequency { get; set; }
     public bool SourceActive { get; set; } = true;
+    // BG-55: payday events start a payday interval. Other income still counts, but does not split intervals.
+    public bool IsPayday { get; set; } = true;
     public DateTimeOffset? CancelledAt { get; set; }
 }

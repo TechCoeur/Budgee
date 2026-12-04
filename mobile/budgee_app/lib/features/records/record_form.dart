@@ -25,7 +25,7 @@ class _RecordFormState extends ConsumerState<RecordForm> {
       _balanceReason = TextEditingController();
   String _frequency = 'Once';
   String _debtType = 'Loan';
-  bool _essential = true, _variable = false, _busy = false;
+  bool _essential = true, _variable = false, _busy = false, _payday = true;
   DateTime _date = DateTime.now().toUtc().add(const Duration(hours: 8));
   String? _error;
   @override
@@ -109,6 +109,7 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               ? null
               : parseMinor(_interest.text),
         if (debt) 'type': _debtType,
+        if (widget.kind == 'income') 'isPayday': _payday,
         if (widget.kind == 'expense') ...{
           'essential': _essential,
           'category': _category.text.trim(),
@@ -289,6 +290,15 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                 'Semimonthly uses the 15th and month end. Recurring entries cover the next year.',
                 style: Theme.of(context).textTheme.bodyMedium!
                     .copyWith(color: inkMuted),
+              ),
+            if (widget.kind == 'income')
+              SwitchListTile(
+                title: const Text('This is a payday'),
+                subtitle: const Text(
+                  'Paydays start a payday period in your plan. Turn off for side income that should not split periods.',
+                ),
+                value: _payday,
+                onChanged: _busy ? null : (v) => setState(() => _payday = v),
               ),
             if (widget.kind == 'expense')
               SwitchListTile(

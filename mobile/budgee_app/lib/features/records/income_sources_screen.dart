@@ -23,39 +23,49 @@ class _IncomeSourcesState extends ConsumerState<IncomeSourcesScreen> {
     final amount = TextEditingController(
       text: _amountInput(source['amountMinor'] as int),
     );
+    var payday = source['isPayday'] as bool? ?? true;
     final save = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit income source'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              maxLength: 100,
-              decoration: const InputDecoration(labelText: 'Source name'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Edit income source'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                maxLength: 100,
+                decoration: const InputDecoration(labelText: 'Source name'),
+              ),
+              TextField(
+                controller: amount,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Expected amount (PHP)',
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('This is a payday'),
+                subtitle: const Text('Applies to future expected income.'),
+                value: payday,
+                onChanged: (v) => setDialog(() => payday = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep'),
             ),
-            TextField(
-              controller: amount,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Expected amount (PHP)',
-              ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Save'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save'),
-          ),
-        ],
       ),
     );
     if (save != true || !mounted) {
@@ -69,6 +79,7 @@ class _IncomeSourcesState extends ConsumerState<IncomeSourcesScreen> {
         'name': name.text.trim(),
         'amountMinor': parseMinor(amount.text),
         'active': true,
+        'isPayday': payday,
       }, method: 'PUT');
       if (mounted) refreshFinancials(ref);
     } on ApiFailure catch (e) {
@@ -151,7 +162,7 @@ class _IncomeSourcesState extends ConsumerState<IncomeSourcesScreen> {
                     return ListTile(
                       title: Text(source['name'] as String),
                       subtitle: Text(
-                        '${formatMinor(source['amountMinor'] as int)} · ${source['frequency']} · anchored ${source['anchorOn']} · ${active ? 'Active' : 'Stopped'}',
+                        '${formatMinor(source['amountMinor'] as int)} · ${source['frequency']} · anchored ${source['anchorOn']} · ${active ? 'Active' : 'Stopped'}${source['isPayday'] == false ? ' · Not a payday' : ' · Payday'}',
                       ),
                       trailing: active
                           ? PopupMenuButton<String>(

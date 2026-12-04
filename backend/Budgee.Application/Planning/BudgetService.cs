@@ -12,9 +12,9 @@ namespace Budgee.Application.Planning;
 public sealed record CreateWallet(long AvailableMinor, long BufferMinor, long PlannedSavingsMinor);
 public sealed record UpdateWalletPreferences(long BufferMinor, long PlannedSavingsMinor, string? Currency = null, string? Timezone = null);
 public sealed record AdjustAvailableCash(long AvailableMinor, string Reason);
-public sealed record CreateIncome(string Name, long AmountMinor, DateOnly FirstOn, Frequency Frequency);
+public sealed record CreateIncome(string Name, long AmountMinor, DateOnly FirstOn, Frequency Frequency, bool IsPayday = true);
 public sealed record ReceiveIncome(long? ActualAmountMinor = null, DateOnly? ReceivedOn = null);
-public sealed record EditIncomeSource(string Name, long AmountMinor, bool Active = true);
+public sealed record EditIncomeSource(string Name, long AmountMinor, bool Active = true, bool? IsPayday = null);
 public sealed record EditIncomeEvent(long AmountMinor, DateOnly ExpectedOn);
 public sealed record CreateExpense(string Name, long AmountMinor, DateOnly FirstOn, Frequency Frequency, bool Essential, string Category = "Other", bool IsVariable = false);
 public sealed record ChangeFutureExpense(long AmountMinor, bool Essential, string Category, bool IsVariable);
@@ -88,7 +88,7 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         await Wallet(ct); var name = Rules.Name(input.Name); Rules.Money(input.AmountMinor, true); FutureDate(input.FirstOn);
         var seriesId = Guid.NewGuid();
         foreach (var date in Recurrence.Expand(input.FirstOn, input.Frequency, Today.AddDays(366)))
-            store.Add(new IncomeEvent { UserId = user.Id, SourceId = seriesId, Name = name, AmountMinor = input.AmountMinor, ExpectedOn = date, AnchorOn = input.FirstOn, Frequency = input.Frequency });
+            store.Add(new IncomeEvent { UserId = user.Id, SourceId = seriesId, Name = name, AmountMinor = input.AmountMinor, ExpectedOn = date, AnchorOn = input.FirstOn, Frequency = input.Frequency, IsPayday = input.IsPayday });
         Audit("IncomeScheduled", seriesId); return new(seriesId);
     }
     public async Task<MutationResult> CreateExpense(CreateExpense input, CancellationToken ct)
@@ -202,7 +202,7 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         var future = events.Where(i => i.ConfirmedAt is null && i.CancelledAt is null && i.ExpectedOn >= Today).ToList();
         Rules.Require(future.Count > 0, "NO_FUTURE_EVENTS", "This source has no future expected events to edit.", 409);
         var name = Rules.Name(input.Name); Rules.Money(input.AmountMinor, true);
-        foreach (var item in future) { item.Name = name; item.AmountMinor = input.AmountMinor; item.SourceActive = input.Active; }
+        foreach (var item in future) { item.Name = name; item.AmountMinor = input.AmountMinor; item.SourceActive = input.Active; item.IsPayday = input.IsPayday ?? item.IsPayday; }
         if (!input.Active) foreach (var item in future) item.CancelledAt = clock.GetUtcNow();
         Audit(input.Active ? "IncomeSourceEdited" : "IncomeSourceCancelled", sourceId); return new(sourceId);
     }
@@ -233,7 +233,8 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         foreach (var item in events) { item.AnchorOn = source.AnchorOn; item.Frequency = frequency; }
         var horizon = Today.AddDays(366); var existing = events.Select(i => i.ExpectedOn).ToHashSet();
         foreach (var date in Recurrence.Expand(source.AnchorOn, frequency, horizon).Where(d => d > events.Max(i => i.ExpectedOn) && !existing.Contains(d)))
-            store.Add(new IncomeEvent { UserId = user.Id, SourceId = sourceId, Name = source.Name, AmountMinor = source.AmountMinor, ExpectedOn = date, AnchorOn = source.AnchorOn, Frequency = frequency });
+            store.Add(new IncomeEvent { UserId = user.Id, SourceId = sourceId, Name = source.Name, AmountMinor = source.AmountMinor, ExpectedOn = date, AnchorOn = source.AnchorOn, Frequency = frequency,
+                IsPayday = events.MaxBy(i => i.ExpectedOn)!.IsPayday });
         Audit("IncomeHorizonExtended", sourceId); return new(sourceId);
     }
     public async Task<MutationResult> Pay(Guid id, ConfirmPayment input, CancellationToken ct)
@@ -377,6 +378,24 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
     }
     public async Task<ForecastResult> Forecast(DateOnly end, CancellationToken ct) =>
         Domain.Planning.Forecast.Calculate(await BuildForecastInput(end, ct)) with { CalculatedAt = clock.GetUtcNow() };
+    // BG-55: read-only payday interval view over the same inputs as the live forecast.
+    public async Task<PaydayPlanResult> PaydayPlan(DateOnly end, CancellationToken ct)
+    {
+        Rules.Require(end >= Today && end <= Today.AddDays(90), "INVALID_HORIZON", "Choose a forecast horizon of up to 90 days.");
+        var input = await BuildForecastInput(end, ct);
+        var forecast = Domain.Planning.Forecast.Calculate(input);
+        // Look back far enough to find the payday that started the current interval.
+        var lookback = Today.AddDays(-366);
+        var income = await store.List<IncomeEvent>(i => i.CancelledAt == null && i.ExpectedOn >= lookback && i.ExpectedOn <= end, ct);
+        var currentStart = Domain.Planning.PaydayPlan.IntervalStart(Today, income.Where(i => i.IsPayday).Select(i => i.ExpectedOn).ToList()) ?? Today;
+        income = income.Where(i => i.ExpectedOn >= currentStart).ToList();
+        var unpaid = input.Obligations.Select(o => o.Id).ToHashSet();
+        var paid = await store.List<Obligation>(o => !o.IsCancelled && o.PaidMinor > 0 && o.DueOn >= currentStart && o.DueOn <= end, ct);
+        var obligations = input.Obligations.Where(o => o.DueOn <= end)
+            .Concat(paid.Where(o => !unpaid.Contains(o.Id))).ToList();
+        return Domain.Planning.PaydayPlan.Build(Today, end, input.AvailableMinor, income, obligations, forecast.Funding ?? [])
+            with { CalculatedAt = clock.GetUtcNow() };
+    }
     // BG-37: read-only what-if. Uses the same inputs as the live forecast and saves nothing.
     public async Task<AffordabilityResult> Affordability(long purchaseMinor, DateOnly? purchaseOn, DateOnly? horizonEnd, CancellationToken ct)
     {
@@ -418,7 +437,7 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             var added = Next(latest.AnchorOn, frequency, latest.ExpectedOn, horizon, events.Select(i => i.ExpectedOn));
             foreach (var date in added)
                 store.Add(new IncomeEvent { UserId = user.Id, SourceId = latest.SourceId, Name = latest.Name, AmountMinor = latest.AmountMinor,
-                    ExpectedOn = date, AnchorOn = latest.AnchorOn, Frequency = frequency });
+                    ExpectedOn = date, AnchorOn = latest.AnchorOn, Frequency = frequency, IsPayday = latest.IsPayday });
             if (added.Count > 0) { income += added.Count; ScheduledAudit(latest.SourceId, added.Count); }
         }
         var obligations = await store.List<Obligation>(o => o.Kind != ObligationKind.DebtAdditional, ct);

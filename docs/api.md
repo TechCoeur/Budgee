@@ -32,7 +32,7 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | POST | `/income-events/{id}/receive` | Record actual received amount and local receipt date |
 | PUT | `/income-events/{id}` | Edit a future, unconfirmed event |
 | DELETE | `/income-events/{id}` | Soft-cancel a future, unconfirmed event |
-| PUT | `/income-sources/{id}` | Edit upcoming source amount/name or cancel its future events |
+| PUT | `/income-sources/{id}` | Edit upcoming source amount/name, cancel its future events, or set `isPayday` for future events |
 | POST | `/income-sources/{id}/extend` | Idempotently extend recurring events to the supported horizon |
 | GET | `/debts` | Recorded balances, minimums, APR basis points |
 | GET | `/debts/page?limit=100&afterId=UUID` | Stable tenant-scoped debt page |
@@ -56,6 +56,7 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | POST | `/payments/{id}/reverse` | Fully reverse an untouched payment |
 | POST | `/payments/{id}/correct` | Record a partial refund or adjustment |
 | GET | `/plans/current?horizonEnd=YYYY-MM-DD` | Consistent forecast snapshot, defaults to today + 30 days; max 90 days |
+| GET | `/plans/paydays?horizonEnd=YYYY-MM-DD` | BG-55 read-only payday intervals, defaults to today + 62 days; max 90 days. See [planning](planning-funding.md#payday-intervals-bg-55) |
 | GET | `/milestones` | BG-38 progress counts, earned milestones (hidden when turned off), pause status and rules. See [milestones](milestones.md) |
 | POST | `/milestones/evaluate` | Idempotent evaluation from verified records; returns `{awarded, restored, withdrawn, paused}` |
 | GET, PUT | `/milestone-settings` | `{ "enabled": true }`; turns milestones on or off |
@@ -72,8 +73,10 @@ Opening wallet (`POST /me`):
 
 Income (`POST /income-sources`):
 ```json
-{ "name": "Salary", "amountMinor": 4000000, "firstOn": "2026-10-15", "frequency": "Semimonthly" }
+{ "name": "Salary", "amountMinor": 4000000, "firstOn": "2026-10-15", "frequency": "Semimonthly", "isPayday": true }
 ```
+
+`isPayday` defaults to `true`. Set it to `false` for side income that should count toward a payday period without starting a new one.
 
 Supported frequency: `Once`, `Weekly`, `Biweekly`, `Semimonthly`, `Monthly`. Semimonthly starts on the 15th or last day. Creation dates must be today through one year ahead. Examples use October 2026; replace with current dates when testing later.
 

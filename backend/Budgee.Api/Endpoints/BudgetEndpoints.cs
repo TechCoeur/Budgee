@@ -64,7 +64,7 @@ public static class BudgetEndpoints
                 var frequency = first.Frequency == Frequency.Once
                     ? Recurrence.Infer(first.AnchorOn, group.Select(x => x.ExpectedOn).ToList())
                     : first.Frequency;
-                return new { id = group.Key, current.Name, current.AmountMinor, first.AnchorOn, frequency, active };
+                return new { id = group.Key, current.Name, current.AmountMinor, first.AnchorOn, frequency, active, current.IsPayday };
             }).OrderBy(x => x.Name));
         });
         api.MapPost("/income-sources", (CreateIncome input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
@@ -163,6 +163,13 @@ public static class BudgetEndpoints
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
             var forecast = await service.Forecast(horizonEnd ?? service.Today.AddDays(30), ct);
             await tx.CommitAsync(ct); return Results.Ok(forecast);
+        });
+        // BG-55: read-only payday intervals. Same consistent snapshot as /plans/current.
+        api.MapGet("/plans/paydays", async (DateOnly? horizonEnd, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            var plan = await service.PaydayPlan(horizonEnd ?? service.Today.AddDays(62), ct);
+            await tx.CommitAsync(ct); return Results.Ok(plan);
         });
         // BG-37: read-only "Can I afford this?" preview. No Idempotency-Key because nothing is written;
         // a stricter per-user limit applies because each call runs a full forecast twice.
