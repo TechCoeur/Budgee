@@ -1,4 +1,5 @@
 import 'package:budgee_app/core/api_client.dart';
+import 'package:budgee_app/core/dates.dart';
 import 'package:budgee_app/core/providers.dart';
 import 'package:budgee_app/features/payments/obligation_actions.dart';
 import 'package:budgee_app/features/payments/payment_history_screen.dart';
@@ -184,6 +185,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Card spending'), findsOneWidget);
     expect(find.text('Purchase · Phone shop'), findsOneWidget);
-    expect(find.text('Visa · 2026-12-04 · 12 months'), findsOneWidget);
+    expect(
+      find.text('Visa · ${formatDay('2026-12-04')} · 12 months'),
+      findsOneWidget,
+    );
   });
 }

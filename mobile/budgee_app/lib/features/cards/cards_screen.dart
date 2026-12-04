@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'approval_slip_picker.dart';
 
@@ -71,11 +73,20 @@ class CardsScreen extends ConsumerWidget {
             retry: () => ref.invalidate(cardSummariesProvider),
           ),
           data: (cards) => ListView(
-            padding: const EdgeInsets.all(16),
+            // Bottom space keeps the floating "Add card" button off the last card.
+            padding: const EdgeInsets.fromLTRB(
+              Space.md,
+              Space.sm,
+              Space.md,
+              96,
+            ),
             children: [
-              const Text(
+              Text(
                 'Budgee totals reflect your entries, which may differ from your bank. A personal cap does not block a payment.',
+                style: Theme.of(context).textTheme.bodyMedium!
+                    .copyWith(color: inkMuted),
               ),
+              const SizedBox(height: Space.sm),
               if (cards.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),
@@ -439,74 +450,190 @@ class _CardTile extends ConsumerWidget {
     final card = summary['card'] as Map<String, dynamic>;
     final credit = card['kind'] == 'Credit';
     final warning = summary['warning'] as String;
+    final text = Theme.of(context).textTheme;
+    final cap = card['capMinor'] as int;
+    final spent = summary['spentMinor'] as int;
+    final ratio = cap <= 0 ? 0.0 : (spent / cap).clamp(0.0, 1.0);
+    final barColor = switch (warning) {
+      'limit' => alertRed,
+      'near' => const Color(0xFFE08A3C),
+      _ => teal,
+    };
+    Widget detail(String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: Space.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: text.bodyMedium!.copyWith(color: inkMuted),
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: text.bodyMedium!.merge(weight(FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(Space.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ListTile(
-              title: Text(card['name'] as String),
-              subtitle: Text(
-                '${card['institution']} · ${credit ? 'Credit' : 'Debit'}${card['lastFour'] == null ? '' : ' · ••••${card['lastFour']}'}',
+            Row(
+              children: [
+                ExcludeSemantics(
+                  child: CircleAvatar(
+                    radius: 20,
+                    backgroundColor: mint,
+                    child: Icon(
+                      credit
+                          ? Icons.credit_card
+                          : Icons.account_balance_wallet_outlined,
+                      color: teal,
+                      size: 20,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: Space.sm + 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(card['name'] as String, style: text.titleMedium),
+                      Text(
+                        '${card['institution']} · ${credit ? 'Credit' : 'Debit'}${card['lastFour'] == null ? '' : ' · ••••${card['lastFour']}'}',
+                        style: text.bodyMedium!.copyWith(color: inkMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.md),
+            Text(
+              '${formatMinor(spent)} spent of ${formatMinor(cap)} · ${formatMinor(summary['remainingMinor'] as int)} left',
+              style: text.bodyLarge!.merge(weight(FontWeight.w700)),
+            ),
+            const SizedBox(height: Space.sm),
+            Semantics(
+              label: 'Personal cap used',
+              value: '${(ratio * 100).round()} percent',
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: ratio,
+                  minHeight: 8,
+                  color: barColor,
+                ),
               ),
             ),
+            const SizedBox(height: Space.sm),
             Text(
-              '${formatMinor(summary['spentMinor'] as int)} spent of ${formatMinor(card['capMinor'] as int)} · ${formatMinor(summary['remainingMinor'] as int)} left',
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${summary['periodStart']} to ${summary['periodEnd']} · Last updated ${card['updatedAt']}',
+              '${formatDay(summary['periodStart'])} to ${formatDay(summary['periodEnd'])} · Last updated ${formatMoment(card['updatedAt'])}',
+              style: text.bodySmall,
             ),
             if (warning == 'near' || warning == 'limit')
               Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  warning == 'limit'
-                      ? 'Personal spending cap reached'
-                      : 'Approaching your personal spending cap',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                    fontWeight: FontWeight.bold,
+                padding: const EdgeInsets.only(top: Space.sm),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Space.sm + 4,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: warning == 'limit'
+                        ? const Color(0xFFFBE3E3)
+                        : const Color(0xFFFFF1DE),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        warning == 'limit'
+                            ? Icons.error_outline
+                            : Icons.warning_amber_rounded,
+                        size: 18,
+                        color: warning == 'limit'
+                            ? const Color(0xFFB3261E)
+                            : const Color(0xFF8A4B00),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          warning == 'limit'
+                              ? 'Personal spending cap reached'
+                              : 'Approaching your personal spending cap',
+                          style: text.labelLarge!.copyWith(
+                            color: warning == 'limit'
+                                ? const Color(0xFFB3261E)
+                                : const Color(0xFF8A4B00),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            if (credit)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Outstanding: ${formatMinor(summary['outstandingMinor'] as int)}',
-                  ),
-                  if (summary['availableCreditMinor'] != null)
-                    Text(
-                      'Estimated available credit: ${formatMinor(summary['availableCreditMinor'] as int)}',
-                    ),
-                  Text(
-                    'Next cutoff: ${summary['periodEnd']} · ${summary['nextPaymentDueOn'] == null ? 'No upcoming payment recorded' : 'Next recorded payment: ${summary['nextPaymentDueOn']}'}',
-                  ),
-                ],
-              )
-            else
-              Text(
-                'Recorded wallet: ${formatMinor(summary['recordedCashMinor'] as int)} · Safe to spend: ${formatMinor(summary['safeToSpendMinor'] as int)}',
+            const SizedBox(height: Space.sm),
+            const Divider(),
+            if (credit) ...[
+              detail(
+                'Outstanding',
+                formatMinor(summary['outstandingMinor'] as int),
               ),
-            const SizedBox(height: 12),
+              if (summary['availableCreditMinor'] != null)
+                detail(
+                  'Estimated available credit',
+                  formatMinor(summary['availableCreditMinor'] as int),
+                ),
+              detail('Next cutoff', formatDay(summary['periodEnd'])),
+              detail(
+                'Next recorded payment',
+                summary['nextPaymentDueOn'] == null
+                    ? 'No upcoming payment recorded'
+                    : formatDay(summary['nextPaymentDueOn']),
+              ),
+            ] else ...[
+              detail(
+                'Recorded wallet',
+                formatMinor(summary['recordedCashMinor'] as int),
+              ),
+              detail(
+                'Safe to spend',
+                formatMinor(summary['safeToSpendMinor'] as int),
+              ),
+            ],
+            const SizedBox(height: Space.md),
             FilledButton.icon(
               onPressed: () => _addEntry(context, ref, card),
               icon: const Icon(Icons.add),
               label: const Text('Record activity'),
             ),
-            TextButton(
-              onPressed: () => _settings(context, ref, card),
-              child: const Text('Edit cap and warning'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(builder: (_) => _CardHistory(card)),
-              ),
-              child: const Text('View activity and corrections'),
+            const SizedBox(height: Space.xs),
+            Wrap(
+              spacing: Space.sm,
+              children: [
+                TextButton(
+                  onPressed: () => _settings(context, ref, card),
+                  child: const Text('Edit cap and warning'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(builder: (_) => _CardHistory(card)),
+                  ),
+                  child: const Text('View activity and corrections'),
+                ),
+              ],
             ),
           ],
         ),

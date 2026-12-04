@@ -91,7 +91,7 @@ void main() {
       await tester.tap(find.byTooltip('Refresh money plan'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Plan unavailable. Last calculated 2026-10-10'),
+        find.textContaining('Plan unavailable. Last calculated 10 Oct'),
         findsOneWidget,
       );
       expect(find.text('₱7,000.00'), findsNothing);
@@ -138,7 +138,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Plan'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Calculated 2026-10-10'), findsOneWidget);
+    expect(find.textContaining('Calculated 10 Oct'), findsOneWidget);
     expect(find.textContaining('Confirmed: ₱1,000.00'), findsOneWidget);
     expect(find.textContaining('Expected payday: ₱1,000.00'), findsOneWidget);
     expect(find.textContaining('Shortfall: ₱500.00'), findsOneWidget);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
 import 'obligation_actions.dart';
@@ -84,7 +85,7 @@ class PaymentHistoryScreen extends ConsumerWidget {
                     ListTile(
                       title: Text(_cardEntryTitle(entry)),
                       subtitle: Text(
-                        '${entry['cardName']} · ${entry['actualOn']}'
+                        '${entry['cardName']} · ${formatDay(entry['actualOn'])}'
                         '${entry['paymentPlan'] == 'Installments' ? ' · ${entry['installmentMonths']} months' : ''}'
                         '${corrected.contains(entry['id']) ? ' · Corrected' : ''}',
                       ),
@@ -130,7 +131,7 @@ class PaymentHistoryScreen extends ConsumerWidget {
     return ListTile(
       title: Text(item['name'] as String),
       subtitle: Text(
-        'Paid ${payment['actualOn']} · ${corrected == 0 ? 'No correction' : 'Corrected ${formatMinor(corrected)}'}',
+        'Paid ${formatDay(payment['actualOn'])} · ${corrected == 0 ? 'No correction' : 'Corrected ${formatMinor(corrected)}'}',
       ),
       trailing: Text(formatMinor(net)),
       onTap: () => Navigator.push(

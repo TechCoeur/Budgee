@@ -1,4 +1,5 @@
 import 'package:budgee_app/core/api_client.dart';
+import 'package:budgee_app/core/dates.dart';
 import 'package:budgee_app/core/providers.dart';
 import 'package:budgee_app/features/cards/cards_screen.dart';
 import 'package:flutter/material.dart';
@@ -139,7 +140,8 @@ void main() {
         find.text('Approaching your personal spending cap'),
         findsOneWidget,
       );
-      expect(find.textContaining('Safe to spend: ₱5,000.00'), findsOneWidget);
+      expect(find.text('Safe to spend'), findsOneWidget);
+      expect(find.text('₱5,000.00'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -178,16 +180,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Outstanding: ₱5,500.00'), findsOneWidget);
-      expect(
-        find.textContaining('Estimated available credit: ₱4,500.00'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Next cutoff: 2026-12-31'), findsOneWidget);
-      expect(
-        find.textContaining('Next recorded payment: 2026-12-05'),
-        findsOneWidget,
-      );
+      expect(find.text('Outstanding'), findsOneWidget);
+      expect(find.text('₱5,500.00'), findsOneWidget);
+      expect(find.text('Estimated available credit'), findsOneWidget);
+      expect(find.text('₱4,500.00'), findsOneWidget);
+      expect(find.text('Next cutoff'), findsOneWidget);
+      expect(find.text(formatDay('2026-12-31')), findsOneWidget);
+      expect(find.text('Next recorded payment'), findsOneWidget);
+      expect(find.text(formatDay('2026-12-05')), findsOneWidget);
     },
   );
 
