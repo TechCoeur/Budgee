@@ -15,6 +15,7 @@ import 'plan_versions.dart';
 import 'savings_goals_panel.dart';
 import '../reports/weekly_reports_screen.dart';
 import '../reminders/notices_screen.dart';
+import '../affordability/affordability_screen.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -250,6 +251,19 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               formatMinor(plan['safeToSpendMinor'] as int),
               'Confirmed money after obligations, buffer, and planned savings.',
               hero: true,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: const Icon(Icons.shopping_bag_outlined),
+                label: const Text('Can I afford this?'),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AffordabilityScreen(),
+                  ),
+                ),
+              ),
             ),
             CardPair(
               MoneyCard(
