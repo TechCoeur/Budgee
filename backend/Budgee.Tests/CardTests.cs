@@ -41,7 +41,7 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
     }
     private static async Task<JsonElement> Read(HttpResponseMessage response)
     {
-        response.EnsureSuccessStatusCode();
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
     private static string Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "Asia/Manila").DateTime).ToString("yyyy-MM-dd");
