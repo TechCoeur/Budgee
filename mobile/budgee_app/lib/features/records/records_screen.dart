@@ -312,6 +312,13 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                   subtitle: Text(
                     widget.kind == 'income'
                         ? '${item['expectedOn']} · ${item['confirmedAt'] == null ? 'Expected' : 'Received'}'
+                        : widget.kind == 'debt' &&
+                              (item['type'] as String? ?? '')
+                                      .toLowerCase()
+                                      .replaceAll(' ', '') ==
+                                  'creditcard' &&
+                              item['minimumMinor'] == 0
+                        ? 'Card balance · payments follow your card purchases'
                         : widget.kind == 'debt'
                         ? 'Minimum ${formatMinor(item['minimumMinor'] as int)}'
                         : '${item['dueOn']} · ${item['category'] ?? 'Other'} · ${item['isVariable'] == true ? 'Variable estimate' : 'Fixed'}${item['isCancelled'] == true ? ' · Cancelled' : ''}${(item['actualVarianceMinor'] as int? ?? 0) > 0

@@ -113,6 +113,92 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
         _ => 0
     };
 
+    public const string DueCategory = BudgetService.CardDueCategory;
+
+    // First payment due date after the statement that closes on `cutoff`.
+    public static DateOnly StatementDue(Card card, DateOnly cutoff)
+    {
+        DateOnly Due(DateOnly month) => new(month.Year, month.Month,
+            Math.Min(card.DueDay!.Value, DateTime.DaysInMonth(month.Year, month.Month)));
+        var month = new DateOnly(cutoff.Year, cutoff.Month, 1);
+        return Due(month) > cutoff ? Due(month) : Due(month.AddMonths(1));
+    }
+
+    // Card dues for one credit purchase: one statement payment, or monthly installments
+    // that include the expected interest. Each purchase keeps its own series so that a
+    // refund or correction changes only that purchase's unpaid dues.
+    public static List<(DateOnly DueOn, long AmountMinor, string Label)> PlanDues(Card card, CardEntry entry)
+    {
+        var firstDue = StatementDue(card, Window(card, entry.ActualOn).End);
+        if (entry.PaymentPlan != CardPaymentPlan.Installments)
+            return [(firstDue, entry.AmountMinor, "statement")];
+        var months = entry.InstallmentMonths!.Value;
+        var interest = entry.ExpectedInterestMinor ??
+            (entry.ExpectedInterestRateBps is { } bps ? (entry.AmountMinor * bps + 5_000) / 10_000 : 0);
+        var total = checked(entry.AmountMinor + interest);
+        var each = total / months;
+        var firstMonth = new DateOnly(firstDue.Year, firstDue.Month, 1);
+        return Enumerable.Range(0, months).Select(i =>
+        {
+            var month = firstMonth.AddMonths(i);
+            var due = new DateOnly(month.Year, month.Month,
+                Math.Min(card.DueDay!.Value, DateTime.DaysInMonth(month.Year, month.Month)));
+            return (due, i == 0 ? each + total % months : each, $"{i + 1}/{months}");
+        }).ToList();
+    }
+
+    private static string DueName(Card card, CardEntry entry, string label)
+    {
+        var what = string.IsNullOrWhiteSpace(entry.Merchant) ? "purchase" : entry.Merchant.Trim();
+        var name = $"{card.Name}: {what} ({label})";
+        return name.Length <= 100 ? name : name[..100];
+    }
+
+    private void AddDues(Card card, CardEntry entry)
+    {
+        // Dues already past were settled outside Budgee or belong to an old statement;
+        // only future (or today's) dues are scheduled so the plan is not flooded with overdue items.
+        foreach (var (dueOn, amount, label) in PlanDues(card, entry).Where(x => x.DueOn >= Today && x.AmountMinor > 0))
+            store.Add(new Obligation { UserId = user.Id, SeriesId = entry.Id, DebtId = card.DebtId,
+                Name = DueName(card, entry, label), Kind = ObligationKind.DebtMinimum, AmountMinor = amount,
+                DueOn = dueOn, Category = DueCategory });
+    }
+
+    // Remove `amount` from a purchase's unpaid dues, latest first.
+    private async Task ReduceDues(Guid purchaseId, long amount, CancellationToken ct)
+    {
+        var dues = (await store.List<Obligation>(o => o.SeriesId == purchaseId && !o.IsCancelled, ct))
+            .Where(o => o.RemainingMinor > 0).OrderByDescending(o => o.DueOn).ToList();
+        foreach (var due in dues)
+        {
+            if (amount == 0) break;
+            var cut = Math.Min(amount, due.RemainingMinor);
+            Rules.Require(due.AmountMinor - cut - due.PaidMinor >= due.ReservedMinor, "PROTECTED_DUE",
+                "Release the reservation on this card's upcoming payment first.", 409);
+            if (cut == due.AmountMinor) due.IsCancelled = true; else due.AmountMinor -= cut;
+            amount -= cut;
+        }
+    }
+
+    // Put `amount` back on a purchase's next unpaid due (after a refund is corrected).
+    private async Task RestoreDues(Card card, CardEntry purchase, long amount, CancellationToken ct)
+    {
+        var series = await store.List<Obligation>(o => o.SeriesId == purchase.Id, ct);
+        var next = series.Where(o => !o.IsCancelled && o.DueOn >= Today).OrderBy(o => o.DueOn).FirstOrDefault();
+        if (next is not null) { next.AmountMinor = Rules.Money(checked(next.AmountMinor + amount), true); return; }
+        var dueOn = StatementDue(card, Window(card, Today).End);
+        var existing = series.FirstOrDefault(o => o.DueOn == dueOn);
+        if (existing is not null)
+        {
+            existing.AmountMinor = existing.IsCancelled ? existing.PaidMinor + amount : existing.AmountMinor + amount;
+            existing.IsCancelled = false;
+            return;
+        }
+        store.Add(new Obligation { UserId = user.Id, SeriesId = purchase.Id, DebtId = card.DebtId,
+            Name = DueName(card, purchase, "statement"), Kind = ObligationKind.DebtMinimum, AmountMinor = amount,
+            DueOn = dueOn, Category = DueCategory });
+    }
+
     public async Task<CardEntry> Add(Guid id, AddCardEntry input, CancellationToken ct)
     {
         var card = await Get(id, ct);
@@ -200,6 +286,8 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
             HasApprovalSlip = slipData is not null,
             OriginalEntryId = original?.Id, PaymentId = input.PaymentId, ConfirmedAt = clock.GetUtcNow() };
         store.Add(entry); card.UpdatedAt = clock.GetUtcNow(); Audit("CardEntryRecorded", entry.Id);
+        if (card.Kind == CardKind.Credit && input.Kind == CardEntryKind.Purchase) AddDues(card, entry);
+        else if (card.Kind == CardKind.Credit && input.Kind == CardEntryKind.Refund) await ReduceDues(original!.Id, input.AmountMinor, ct);
         if (slipData is not null) store.Add(new CardEntryAttachment { UserId = user.Id, CardEntryId = entry.Id,
             FileName = input.ApprovalSlip!.FileName.Trim(), ContentType = input.ApprovalSlip.ContentType, Data = slipData });
         return entry;
@@ -231,6 +319,17 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
                 "REFUND_EXISTS", "Correct linked refunds before reversing this purchase.", 409);
         }
         var card = await Get(entry.CardId, ct);
+        if (card.Kind == CardKind.Credit && entry.Kind == CardEntryKind.Purchase)
+        {
+            var dues = await store.List<Obligation>(o => o.SeriesId == entryId && !o.IsCancelled, ct);
+            Rules.Require(dues.All(o => o.PaidMinor == 0), "DUES_PAID",
+                "A payment was already confirmed for this purchase. Correct that payment first.", 409);
+            Rules.Require(dues.All(o => o.ReservedMinor == 0), "PROTECTED_DUE",
+                "Release the reservation on this card's upcoming payment first.", 409);
+            foreach (var due in dues) due.IsCancelled = true;
+        }
+        else if (card.Kind == CardKind.Credit && entry.Kind == CardEntryKind.Refund && entry.OriginalEntryId is { } purchaseId)
+            await RestoreDues(card, await store.Find<CardEntry>(purchaseId, ct) ?? throw new RuleViolation("NOT_FOUND", "Entry not found.", 404), entry.AmountMinor, ct);
         var impact = Impact(card.Kind, entry.Kind, entry.AmountMinor);
         if (card.Kind == CardKind.Credit)
         {

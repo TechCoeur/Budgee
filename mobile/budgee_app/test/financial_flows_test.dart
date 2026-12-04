@@ -153,4 +153,37 @@ void main() {
     expect(find.text('Correct'), findsOneWidget);
     expect(find.text('Record payment made'), findsNothing);
   });
+
+  testWidgets('payment history lists card purchases with card names', (
+    tester,
+  ) async {
+    final api = RecordingApi();
+    api.responses['/cards'] = [
+      {
+        'card': {'id': 'card-1', 'name': 'Visa'},
+      },
+    ];
+    api.responses['/card-entries'] = [
+      {
+        'id': 'entry-1',
+        'cardId': 'card-1',
+        'kind': 'Purchase',
+        'merchant': 'Phone shop',
+        'amountMinor': 1200000,
+        'actualOn': '2026-12-04',
+        'paymentPlan': 'Installments',
+        'installmentMonths': 12,
+      },
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWith((ref) => api)],
+        child: const MaterialApp(home: PaymentHistoryScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Card spending'), findsOneWidget);
+    expect(find.text('Purchase · Phone shop'), findsOneWidget);
+    expect(find.text('Visa · 2026-12-04 · 12 months'), findsOneWidget);
+  });
 }
