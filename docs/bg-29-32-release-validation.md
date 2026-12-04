@@ -52,4 +52,4 @@ Passing CI is evidence for the automated column only. A critical unverified prov
 
 ## Exit gate
 
-Keep BG-29–32 and the draft PR open until the missing functionality lands, tests pass on disposable staging tenants, Android and iOS runs are recorded, and a human reviews migrations, retention and release risks. No user financial data should be used for testing. Record each failing step, owner and follow-up ticket before a go decision.
+Keep BG-30–32 open until their missing provider and native evidence is recorded and a human reviews release risks. BG-29 is Done by the user's decision with its unverified live checks retained in Jira; this does not establish beta readiness. No user financial data should be used for testing. Record each failing step, owner and follow-up ticket before a go decision.
