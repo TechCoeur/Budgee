@@ -50,7 +50,7 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<Wallet>().ToTable(t => t.HasCheckConstraint("wallet_amounts", "\"AvailableMinor\" >= -1000000000000 AND \"AvailableMinor\" <= 1000000000000 AND \"BufferMinor\" >= 0 AND \"PlannedSavingsMinor\" >= 0"));
         b.Entity<Debt>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<Debt>().Property(x => x.Type).HasMaxLength(100);
-        b.Entity<Debt>().ToTable(t => t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND \"MinimumMinor\" > 0 AND (\"AnnualRateBps\" IS NULL OR \"AnnualRateBps\" >= 0)"));
+        b.Entity<Debt>().ToTable(t => t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND (\"MinimumMinor\" > 0 OR \"Type\" = 'CreditCard' AND \"MinimumMinor\" = 0) AND (\"AnnualRateBps\" IS NULL OR \"AnnualRateBps\" >= 0)"));
         b.Entity<DebtBalanceCorrection>().HasOne<Debt>().WithMany().HasForeignKey(x => new { x.UserId, x.DebtId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<DebtBalanceCorrection>().Property(x => x.Reason).HasMaxLength(100);
         b.Entity<DebtBalanceCorrection>().ToTable(t => t.HasCheckConstraint("debt_balance_correction_amounts", "\"PreviousBalanceMinor\" >= 0 AND \"NewBalanceMinor\" >= 0"));
