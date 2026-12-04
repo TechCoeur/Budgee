@@ -117,16 +117,6 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         ),
       ),
       ListTile(
-        title: const Text('Milestones'),
-        subtitle: const Text('Your progress, privately'),
-        leading: const Icon(Icons.emoji_events_outlined),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => const MilestonesScreen()),
-        ),
-      ),
-      ListTile(
         title: const Text('Sign out'),
         leading: const Icon(Icons.logout),
         onTap: () async {
@@ -202,6 +192,21 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
             MaterialPageRoute<void>(
               builder: (_) => const WeeklyReportsScreen(),
             ),
+          ),
+        ),
+      ),
+      Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: ListTile(
+          leading: const Icon(Icons.emoji_events_outlined),
+          title: const Text('Milestones'),
+          subtitle: const Text(
+            'Bills on time, debts cleared and savings progress',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const MilestonesScreen()),
           ),
         ),
       ),

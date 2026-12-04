@@ -34,7 +34,7 @@ Run `database/releases/2026-12-05-bg38-milestones-staging.sql` once as the schem
 
 ## Evaluation
 
-The app calls `POST /milestones/evaluate` when the Milestones screen opens (More → Milestones). It goes through the normal Idempotency-Key receipt, and the unique `(UserId, DedupKey)` index makes reruns safe. A scheduled evaluation is not added in this ticket.
+The app calls `POST /milestones/evaluate` when the Milestones screen opens (Finance → Milestones, next to Weekly reports). It goes through the normal Idempotency-Key receipt, and the unique `(UserId, DedupKey)` index makes reruns safe. A scheduled evaluation is not added in this ticket.
 
 ## Tests
 
