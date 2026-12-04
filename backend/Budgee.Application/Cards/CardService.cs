@@ -133,8 +133,9 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
         if (entry.PaymentPlan != CardPaymentPlan.Installments)
             return [(firstDue, entry.AmountMinor, "statement")];
         var months = entry.InstallmentMonths!.Value;
+        // A rate is a monthly add-on rate on the original purchase, as card installment plans quote it.
         var interest = entry.ExpectedInterestMinor ??
-            (entry.ExpectedInterestRateBps is { } bps ? (entry.AmountMinor * bps + 5_000) / 10_000 : 0);
+            (entry.ExpectedInterestRateBps is { } bps ? (checked(entry.AmountMinor * bps * months) + 5_000) / 10_000 : 0);
         var total = checked(entry.AmountMinor + interest);
         var each = total / months;
         var firstMonth = new DateOnly(firstDue.Year, firstDue.Month, 1);

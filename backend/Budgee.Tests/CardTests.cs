@@ -53,11 +53,11 @@ public sealed class CardWindowTests
     {
         var card = new Card { Kind = CardKind.Credit, Period = CardPeriod.StatementCycle, CutoffDay = 31, DueDay = 20 };
         var entry = new CardEntry { AmountMinor = 100000, ActualOn = new(2027, 11, 30),
-            PaymentPlan = CardPaymentPlan.Installments, InstallmentMonths = 3, ExpectedInterestRateBps = 1000 };
+            PaymentPlan = CardPaymentPlan.Installments, InstallmentMonths = 3, ExpectedInterestRateBps = 100 };
         var dues = CardService.PlanDues(card, entry);
         Assert.Equal([new DateOnly(2027, 12, 20), new DateOnly(2028, 1, 20), new DateOnly(2028, 2, 20)], dues.Select(d => d.DueOn));
-        Assert.Equal([36668L, 36666L, 36666L], dues.Select(d => d.AmountMinor));
-        Assert.Equal(110000, dues.Sum(d => d.AmountMinor));
+        Assert.Equal([34334L, 34333L, 34333L], dues.Select(d => d.AmountMinor));
+        Assert.Equal(103000, dues.Sum(d => d.AmountMinor));
         var flat = new CardEntry { AmountMinor = 100000, ActualOn = new(2027, 11, 30),
             PaymentPlan = CardPaymentPlan.Installments, InstallmentMonths = 4, ExpectedInterestMinor = 2000 };
         Assert.Equal(102000, CardService.PlanDues(card, flat).Sum(d => d.AmountMinor));
