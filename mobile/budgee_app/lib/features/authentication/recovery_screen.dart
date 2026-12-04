@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/authentication.dart';
+import 'auth_messages.dart';
+import 'password_field.dart';
 
 class RecoveryScreen extends ConsumerStatefulWidget {
   const RecoveryScreen({super.key});
@@ -32,10 +34,10 @@ class _RecoveryState extends ConsumerState<RecoveryScreen> {
       await ref
           .read(authenticationProvider.notifier)
           .updatePassword(_password.text);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
-          () => _error = 'Could not update your password. Check your connection or request a new recovery link.',
+          () => _error = authFailureMessage(error, AuthAction.updatePassword),
         );
       }
     } finally {
@@ -60,37 +62,29 @@ class _RecoveryState extends ConsumerState<RecoveryScreen> {
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 24),
-                  TextFormField(
+                  PasswordField(
                     controller: _password,
                     enabled: !_busy,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
+                    label: 'New password',
                     autofillHints: const [AutofillHints.newPassword],
-                    decoration: const InputDecoration(
-                      labelText: 'New password',
-                    ),
+                    helperText: passwordPolicy,
                     validator: (v) => (v?.length ?? 0) >= 12
                         ? null
                         : 'Use at least 12 characters.',
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
+                  PasswordField(
                     controller: _confirmation,
                     enabled: !_busy,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: const InputDecoration(
-                      labelText: 'Confirm new password',
-                    ),
+                    label: 'Confirm new password',
+                    autofillHints: const [AutofillHints.newPassword],
                     validator: (v) =>
                         v == _password.text ? null : 'Passwords must match.',
                   ),
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
-                      child: Text(_error!),
+                      child: Semantics(liveRegion: true, child: Text(_error!)),
                     ),
                   const SizedBox(height: 24),
                   FilledButton(
