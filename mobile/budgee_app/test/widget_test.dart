@@ -165,6 +165,21 @@ void main() {
     expect(find.text('Income sources'), findsOneWidget);
     expect(find.text('Debts & loans'), findsOneWidget);
     expect(find.text('Expenses'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Milestones'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Income sources'),
+      -200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Milestones'), findsNothing);
+    await tester.tap(find.text('Finance'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Income sources'));
     await tester.pumpAndSettle();
     expect(find.text('Income'), findsOneWidget);
