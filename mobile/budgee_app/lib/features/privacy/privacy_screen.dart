@@ -141,11 +141,12 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
         'password': secret,
         'confirmation': typed,
       }) as Map<String, dynamic>;
-      if (mounted)
+      if (mounted) {
         setState(() {
           _phase = status['phase'] as String?;
           _message = 'Deletion requested. Financial access is now blocked. Check status below.';
         });
+      }
       if (mounted) ref.invalidate(deletionStatusProvider);
     } on ApiFailure catch (error) {
       if (mounted) setState(() => _message = error.message);

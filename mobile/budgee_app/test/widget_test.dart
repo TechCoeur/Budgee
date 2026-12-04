@@ -15,6 +15,7 @@ import 'package:budgee_app/core/theme.dart';
 import 'package:budgee_app/features/dashboard/money_home.dart';
 import 'package:budgee_app/features/onboarding/wallet_settings_screen.dart';
 import 'package:budgee_app/features/records/records_screen.dart';
+import 'package:budgee_app/features/privacy/privacy_screen.dart';
 
 final plan = <String, dynamic>{
   'asOf': '2026-10-10',
@@ -305,6 +306,10 @@ void main() {
       ProviderScope(
         overrides: [
           authenticationProvider.overrideWith(() => auth),
+          deletionStatusProvider.overrideWith((_) async => 'active'),
+          privacyConsentProvider.overrideWith(
+            (_) async => {'noticeVersion': privacyNoticeVersion},
+          ),
           walletProvider.overrideWith((_) async => null),
         ],
         child: const BudgeeApp(configured: true),
@@ -382,6 +387,10 @@ void main() {
         ProviderScope(
           overrides: [
             authenticationProvider.overrideWith(() => auth),
+            deletionStatusProvider.overrideWith((_) async => 'active'),
+            privacyConsentProvider.overrideWith(
+              (_) async => {'noticeVersion': privacyNoticeVersion},
+            ),
             walletProvider.overrideWith((ref) async {
               ref.watch(authenticationProvider);
               return {};
