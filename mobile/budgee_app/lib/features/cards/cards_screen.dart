@@ -704,11 +704,12 @@ class _RecordCardActivityDialogState
   Future<void> _pickSlip() async {
     try {
       final slip = await pickApprovalSlip();
-      if (slip != null && mounted)
+      if (slip != null && mounted) {
         setState(() {
           _slip = slip;
           _error = null;
         });
+      }
     } on FormatException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -1033,10 +1034,12 @@ class _CardHistory extends ConsumerStatefulWidget {
 class _CardHistoryState extends ConsumerState<_CardHistory> {
   late Future<List<dynamic>> entries = _load();
   String _interestDescription(Map<String, dynamic> entry) {
-    if (entry['expectedInterestMinor'] != null)
+    if (entry['expectedInterestMinor'] != null) {
       return formatMinor(entry['expectedInterestMinor'] as int);
-    if (entry['expectedInterestRateBps'] != null)
+    }
+    if (entry['expectedInterestRateBps'] != null) {
       return '${((entry['expectedInterestRateBps'] as int) / 100).toStringAsFixed(2)}%';
+    }
     return 'not entered';
   }
 
@@ -1069,9 +1072,10 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
         ),
       );
     } on ApiFailure catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     }
   }
 

@@ -1,5 +1,5 @@
 // Web/PWA only. Keep file bytes in memory until the authenticated card write.
-// ignore_for_file: avoid_web_libraries_in_flutter
+// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 import 'dart:convert';
 import 'dart:html' as html;
 import 'dart:typed_data';
@@ -10,8 +10,9 @@ Future<Map<String, dynamic>?> pickApprovalSlip() async {
   await input.onChange.first;
   final file = input.files?.firstOrNull;
   if (file == null) return null;
-  if (file.size > 2000000)
+  if (file.size > 2000000) {
     throw const FormatException('Choose an image under 2 MB.');
+  }
   if (file.type != 'image/jpeg' && file.type != 'image/png') {
     throw const FormatException('Choose a JPEG or PNG image.');
   }
