@@ -15,6 +15,7 @@ import 'plan_versions.dart';
 import 'savings_goals_panel.dart';
 import '../reports/weekly_reports_screen.dart';
 import '../reminders/notices_screen.dart';
+import '../milestones/milestones_screen.dart';
 import '../affordability/affordability_screen.dart';
 import '../debt_strategy/debt_strategy_screen.dart';
 
@@ -113,6 +114,16 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute<void>(builder: (_) => const WalletSettingsScreen()),
+        ),
+      ),
+      ListTile(
+        title: const Text('Milestones'),
+        subtitle: const Text('Your progress, privately'),
+        leading: const Icon(Icons.emoji_events_outlined),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const MilestonesScreen()),
         ),
       ),
       ListTile(

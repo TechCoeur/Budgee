@@ -8,6 +8,7 @@ using Budgee.Domain.Shared;
 using Budgee.Domain.Savings;
 using Budgee.Domain.Reports;
 using Budgee.Domain.Reminders;
+using Budgee.Domain.Milestones;
 using Microsoft.EntityFrameworkCore;
 namespace Budgee.Infrastructure.Persistence;
 
@@ -36,6 +37,12 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         Owned<InAppNotice>(b, "in_app_notices");
         b.Entity<InAppNotice>().HasIndex(x => new { x.UserId, x.DedupKey }).IsUnique();
         b.Entity<InAppNotice>().Property(x => x.DedupKey).HasMaxLength(120);
+        Owned<MilestoneSettings>(b, "milestone_settings");
+        b.Entity<MilestoneSettings>().HasIndex(x => x.UserId).IsUnique();
+        Owned<Milestone>(b, "milestones");
+        b.Entity<Milestone>().HasIndex(x => new { x.UserId, x.DedupKey }).IsUnique();
+        b.Entity<Milestone>().Property(x => x.DedupKey).HasMaxLength(120);
+        b.Entity<Milestone>().Property(x => x.Code).HasMaxLength(40);
         Owned<Card>(b, "cards"); Owned<CardEntry>(b, "card_entries"); Owned<CardEntryAttachment>(b, "card_entry_attachments");
         b.Entity<Card>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<Card>().Property(x => x.Institution).HasMaxLength(100);

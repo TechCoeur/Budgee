@@ -9,3 +9,4 @@ GRANT SELECT, INSERT, UPDATE ON budgee.privacy_consents TO budgee_api;
 GRANT EXECUTE ON FUNCTION budgee.deletion_phase(), budgee.request_account_deletion() TO budgee_api;
 GRANT SELECT, INSERT ON budgee.weekly_reports TO budgee_api;
 GRANT SELECT, INSERT, UPDATE ON budgee.reminder_settings, budgee.in_app_notices TO budgee_api;
+GRANT SELECT, INSERT, UPDATE ON budgee.milestone_settings, budgee.milestones TO budgee_api;

@@ -4,6 +4,7 @@ using Budgee.Domain.Cards;
 using Budgee.Domain.Identity;
 using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
+using Budgee.Domain.Milestones;
 using Budgee.Domain.Savings;
 using Budgee.Domain.Shared;
 
@@ -20,6 +21,8 @@ public sealed record AccountExport(int SchemaVersion, DateTimeOffset GeneratedAt
     public IReadOnlyList<Card> Cards { get; init; } = [];
     public IReadOnlyList<CardEntry> CardEntries { get; init; } = [];
     public IReadOnlyList<CardEntryAttachment> CardEntryAttachments { get; init; } = [];
+    public IReadOnlyList<Milestone> Milestones { get; init; } = [];
+    public IReadOnlyList<MilestoneSettings> MilestoneSettings { get; init; } = [];
 }
 
 public sealed record PrivacyConsent(string NoticeVersion, DateTimeOffset AcceptedAt);
@@ -53,7 +56,9 @@ public sealed class AccountExportService(IBudgetStore store, TimeProvider clock)
         {
             Cards = await All<Card>(ct),
             CardEntries = await All<CardEntry>(ct),
-            CardEntryAttachments = await All<CardEntryAttachment>(ct)
+            CardEntryAttachments = await All<CardEntryAttachment>(ct),
+            Milestones = await All<Milestone>(ct),
+            MilestoneSettings = await All<MilestoneSettings>(ct)
         };
     }
 }
