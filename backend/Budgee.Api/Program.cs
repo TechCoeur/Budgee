@@ -74,6 +74,7 @@ var policy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()
 builder.Services.AddAuthorization(o => { o.DefaultPolicy = policy; o.FallbackPolicy = policy; });
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<JobTenant>();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o
     .UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Budgee"))
@@ -83,6 +84,8 @@ builder.Services.AddScoped<AccountExportService>();
 builder.Services.AddScoped<AccountPrivacyService>();
 builder.Services.AddHttpClient("supabase-auth", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHostedService<AccountDeletionWorker>();
+builder.Services.AddSingleton<Budgee.Api.Jobs.ScheduledJobRunner>();
+builder.Services.AddHostedService<Budgee.Api.Jobs.ScheduledJobWorker>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<Budgee.Application.Cards.CardService>();
 builder.Services.AddScoped<PlanService>();

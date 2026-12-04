@@ -45,6 +45,13 @@ BEGIN
      OR has_function_privilege('budgee_api', 'budgee.finish_account_deletion(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Deletion tombstones are missing or directly accessible.';
   END IF;
+  IF to_regclass('budgee.scheduled_jobs') IS NULL OR to_regclass('budgee.job_schedules') IS NULL
+     OR has_table_privilege('budgee_api', 'budgee.scheduled_jobs', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+     OR has_table_privilege('budgee_api', 'budgee.job_schedules', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+     OR has_function_privilege('budgee_api', 'budgee.claim_scheduled_job(integer)', 'EXECUTE')
+     OR has_function_privilege('budgee_api', 'budgee.enqueue_due_jobs()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Scheduled job queue is missing or directly accessible.';
+  END IF;
   IF to_regclass('budgee."__EFMigrationsHistory"') IS NULL
      OR has_table_privilege('budgee_api', 'budgee."__EFMigrationsHistory"', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN
     RAISE EXCEPTION 'Private owner-only migration history is missing or exposed.';

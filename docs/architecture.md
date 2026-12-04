@@ -16,7 +16,7 @@ Persist integer centavos (`bigint`) and calculate in checked C# `long` arithmeti
 
 Income/due dates are local calendar dates (`DateOnly` / PostgreSQL `date`) in Asia/Manila. Confirmation/audit instants are UTC `DateTimeOffset`. This clarifies the specification's UTC requirement for timestamps without shifting a calendar bill date across timezones. Monthly recurrence retains its original anchor, clamping month ends. Semimonthly means the 15th and final day. Irregular events use one-off entry.
 
-Recurring income/expenses materialize events up to one year from creation. Historical events are not modified. Automatic extension, cancellation, and series editing are future work; there is no scheduler silently extending data today. Debt creation schedules only its next minimum obligation. Future creditor dates and interest changes need explicit user entry; interest accrual/payoff predictions are not calculated.
+Recurring income/expenses materialize events up to one year from creation. Historical events are not modified. A daily scheduled job (BG-33, see [scheduled jobs](scheduled-jobs.md)) keeps active recurring series materialized one year ahead; it only adds expected/unpaid events and never confirms income or payments. Debt creation schedules only its next minimum obligation. Future creditor dates and interest changes need explicit user entry; interest accrual/payoff predictions are not calculated.
 
 ## Financial rules
 

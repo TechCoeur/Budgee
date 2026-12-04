@@ -28,6 +28,7 @@ public sealed record ReversePayment(string Reason);
 public sealed record CorrectPayment(CorrectionKind Kind, long AmountMinor, long? PrincipalMinor, string Reason);
 public sealed record SetReservation(long AmountMinor);
 public sealed record MutationResult(Guid Id);
+public sealed record HorizonExtension(int IncomeAdded, int ExpensesAdded, int DebtMinimumsAdded);
 
 public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimeProvider clock)
 {
@@ -381,6 +382,68 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             obligations));
         return result with { CalculatedAt = clock.GetUtcNow() };
     }
+    // BG-33 scheduled horizon extension. Adds only expected/unpaid future occurrences up to
+    // one year ahead; it never confirms income, records payments or touches cash. Safe to
+    // rerun: dates already materialized (including cancelled ones) are never recreated.
+    public async Task<HorizonExtension> ExtendRecurringHorizon(CancellationToken ct)
+    {
+        var horizon = Today.AddDays(366);
+        int income = 0, expenses = 0, debts = 0;
+        foreach (var events in (await store.List<IncomeEvent>(ct: ct)).GroupBy(i => i.SourceId).Select(g => g.ToList()))
+        {
+            var latest = events.MaxBy(i => i.ExpectedOn)!;
+            if (!latest.SourceActive || latest.ExpectedOn >= horizon) continue;
+            var frequency = latest.Frequency == Frequency.Once
+                ? Recurrence.Infer(latest.AnchorOn, events.Select(i => i.ExpectedOn).ToList()) : latest.Frequency;
+            if (frequency == Frequency.Once) continue;
+            var added = Next(latest.AnchorOn, frequency, latest.ExpectedOn, horizon, events.Select(i => i.ExpectedOn));
+            foreach (var date in added)
+                store.Add(new IncomeEvent { UserId = user.Id, SourceId = latest.SourceId, Name = latest.Name, AmountMinor = latest.AmountMinor,
+                    ExpectedOn = date, AnchorOn = latest.AnchorOn, Frequency = frequency });
+            if (added.Count > 0) { income += added.Count; ScheduledAudit(latest.SourceId, added.Count); }
+        }
+        var obligations = await store.List<Obligation>(o => o.Kind != ObligationKind.DebtAdditional, ct);
+        foreach (var series in obligations.Where(o => o.DebtId is null).GroupBy(o => o.SeriesId).Select(g => g.OrderBy(o => o.DueOn).ToList()))
+        {
+            // Cancelling an expense cancels all its future occurrences, so a cancelled
+            // latest occurrence means the user stopped this series.
+            var latest = series[^1];
+            if (latest.IsCancelled || latest.DueOn >= horizon) continue;
+            var frequency = Recurrence.Infer(series[0].DueOn, series.Select(o => o.DueOn).ToList());
+            if (frequency == Frequency.Once) continue;
+            var added = Next(series[0].DueOn, frequency, latest.DueOn, horizon, series.Select(o => o.DueOn));
+            foreach (var date in added)
+                store.Add(new Obligation { UserId = user.Id, SeriesId = latest.SeriesId, Name = latest.Name, Kind = latest.Kind,
+                    AmountMinor = latest.OriginalEstimateMinor ?? latest.AmountMinor, DueOn = date, Category = latest.Category, IsVariable = latest.IsVariable });
+            if (added.Count > 0) { expenses += added.Count; ScheduledAudit(latest.SeriesId, added.Count); }
+        }
+        foreach (var debt in await store.List<Debt>(d => d.Frequency != Frequency.Once && d.BalanceMinor > 0, ct))
+        {
+            // Card purchase dues belong to purchases, not to the minimum schedule.
+            var minimums = obligations.Where(o => o.DebtId == debt.Id && o.Kind == ObligationKind.DebtMinimum && o.Category != CardDueCategory).ToList();
+            var active = minimums.Where(o => !o.IsCancelled).ToList();
+            if (active.Count == 0) continue;
+            var latest = active.MaxBy(o => o.DueOn)!;
+            var series = active.Where(o => o.SeriesId == latest.SeriesId).OrderBy(o => o.DueOn).ToList();
+            if (latest.DueOn >= horizon) continue;
+            var added = Next(series[0].DueOn, debt.Frequency, latest.DueOn, horizon, minimums.Select(o => o.DueOn));
+            foreach (var date in added)
+                store.Add(new Obligation { UserId = user.Id, SeriesId = latest.SeriesId, DebtId = debt.Id, Name = debt.Name,
+                    Kind = ObligationKind.DebtMinimum, AmountMinor = debt.MinimumMinor, DueOn = date });
+            if (added.Count > 0) { debts += added.Count; ScheduledAudit(latest.SeriesId, added.Count); }
+        }
+        return new(income, expenses, debts);
+    }
+    private static List<DateOnly> Next(DateOnly anchor, Frequency frequency, DateOnly latest, DateOnly horizon, IEnumerable<DateOnly> existing)
+    {
+        var known = existing.ToHashSet();
+        return Recurrence.Expand(anchor, frequency, horizon).Where(d => d > latest && !known.Contains(d)).ToList();
+    }
+    private void ScheduledAudit(Guid seriesId, int added) => store.Add(new AuditEvent
+    {
+        UserId = user.Id, Action = "RecurrenceHorizonExtended", EntityId = seriesId, CreatedAt = clock.GetUtcNow(),
+        DataJson = JsonSerializer.Serialize(new { source = "scheduled", occurrencesAdded = added })
+    });
     public const string CardDueCategory = "Credit card";
     private static RuleViolation Missing() => new("NOT_FOUND", "Record not found.", 404);
 }

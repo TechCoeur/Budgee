@@ -37,6 +37,10 @@ public sealed class RuntimeSecurityInterceptor : DbConnectionInterceptor
           AND NOT has_function_privilege(current_user, 'budgee.claim_account_deletion()', 'EXECUTE')
           AND NOT has_function_privilege(current_user, 'budgee.mark_provider_deleted(uuid)', 'EXECUTE')
           AND NOT has_function_privilege(current_user, 'budgee.finish_account_deletion(uuid)', 'EXECUTE')
+          AND NOT COALESCE(has_table_privilege(current_user, to_regclass('budgee.scheduled_jobs'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'), false)
+          AND NOT COALESCE(has_table_privilege(current_user, to_regclass('budgee.job_schedules'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'), false)
+          AND (to_regprocedure('budgee.claim_scheduled_job(integer)') IS NULL
+              OR NOT has_function_privilege(current_user, 'budgee.claim_scheduled_job(integer)', 'EXECUTE'))
           AND to_regclass('budgee."__EFMigrationsHistory"') IS NOT NULL
           AND NOT COALESCE(has_table_privilege(current_user, to_regclass('budgee."__EFMigrationsHistory"'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'), true)
         """;

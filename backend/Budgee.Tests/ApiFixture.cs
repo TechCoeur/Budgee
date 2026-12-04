@@ -27,6 +27,7 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         return connection.ConnectionString;
     }
     public string RuntimeConnectionString => RuntimeConnection();
+    public string OwnerConnectionString => postgres.GetConnectionString();
     public string WorkerConnection()
     {
         var connection = new NpgsqlConnectionStringBuilder(postgres.GetConnectionString())
