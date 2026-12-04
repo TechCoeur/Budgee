@@ -157,8 +157,9 @@ class CardsScreen extends ConsumerWidget {
         ),
       );
       if (saved != true) return;
-      if (kind == 0 && debtId == null)
+      if (kind == 0 && debtId == null) {
         throw const ApiFailure('Create and select a credit card debt first.');
+      }
       await ref.read(apiProvider).write('/cards', {
         'name': name.text,
         'institution': institution.text,
@@ -174,14 +175,16 @@ class CardsScreen extends ConsumerWidget {
       });
       ref.invalidate(cardSummariesProvider);
     } on ApiFailure catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } on FormatException {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Check the amount and numeric dates.')),
         );
+      }
     } finally {
       for (final field in [
         name,
@@ -382,16 +385,18 @@ class _CardTile extends ConsumerWidget {
       }, method: 'PUT');
       ref.invalidate(cardSummariesProvider);
     } on ApiFailure catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } on FormatException {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Check the cap and warning percentage.'),
           ),
         );
+      }
     } finally {
       cap.dispose();
       warning.dispose();
@@ -485,8 +490,9 @@ class _CardTile extends ConsumerWidget {
       );
       if (saved != true) return;
       final parsedDate = DateTime.tryParse(date.text);
-      if (parsedDate == null || date.text.length != 10)
+      if (parsedDate == null || date.text.length != 10) {
         throw const ApiFailure('Enter a valid date as YYYY-MM-DD.');
+      }
       await ref.read(apiProvider).write('/cards/${card['id']}/entries', {
         'kind': {0: 'Purchase', 4: 'DebitDeposit', 5: 'DebitWithdrawal'}[kind],
         'amountMinor': parseMinor(amount.text),
@@ -496,14 +502,16 @@ class _CardTile extends ConsumerWidget {
       ref.invalidate(cardSummariesProvider);
       refreshFinancials(ref);
     } on ApiFailure catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } on FormatException {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('Enter a valid amount.')));
+      }
     } finally {
       amount.dispose();
       note.dispose();
@@ -542,10 +550,11 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
                 : obligation['debtId'] == null);
       }).toList();
       if (!mounted) return;
-      if (eligible.isEmpty)
+      if (eligible.isEmpty) {
         throw const ApiFailure(
           'No matching confirmed payment found. Record it in Debts or Expenses first.',
         );
+      }
       String? selected;
       final saved = await showDialog<bool>(
         context: context,
@@ -600,9 +609,10 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
       refreshFinancials(ref);
       if (mounted) setState(() => entries = _load());
     } on ApiFailure catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     }
   }
 
@@ -661,14 +671,16 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
       refreshFinancials(ref);
       if (mounted) setState(() => entries = _load());
     } on ApiFailure catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } on FormatException {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('Enter a valid amount.')));
+      }
     } finally {
       input.dispose();
     }
@@ -680,13 +692,15 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
     body: FutureBuilder<List<dynamic>>(
       future: entries,
       builder: (context, snapshot) {
-        if (snapshot.hasError)
+        if (snapshot.hasError) {
           return ErrorNotice(
             snapshot.error!,
             retry: () => setState(() => entries = _load()),
           );
-        if (!snapshot.hasData)
+        }
+        if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
         final items = snapshot.data!.cast<Map<String, dynamic>>();
         return ListView(
           children: [
