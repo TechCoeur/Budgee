@@ -1,10 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/authentication.dart';
+import '../install/install_guide.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.showInstallGuide = false});
+
+  /// Forces the phone install link on outside web builds (tests only).
+  final bool showInstallGuide;
   @override
   ConsumerState<LoginScreen> createState() => _LoginState();
 }
@@ -140,6 +145,13 @@ class _LoginState extends ConsumerState<LoginScreen> {
                     onPressed: _busy ? null : _reset,
                     child: const Text('Forgot password?'),
                   ),
+                  // The web app can be added to a phone's Home Screen (BG-50).
+                  if (kIsWeb || widget.showInstallGuide)
+                    TextButton.icon(
+                      onPressed: () => showInstallGuide(context),
+                      icon: const Icon(Icons.qr_code_2_outlined),
+                      label: const Text('Use Budgee on your phone'),
+                    ),
                 ],
               ),
             ),
