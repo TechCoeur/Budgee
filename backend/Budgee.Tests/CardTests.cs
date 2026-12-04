@@ -29,6 +29,14 @@ public sealed class CardWindowTests
         Assert.Equal(new DateOnly(2027, 1, 16), window.Start);
         Assert.Equal(new DateOnly(2027, 2, 15), window.End);
     }
+
+    [Fact]
+    public void WeeklyBudgetStartsOnMondayEvenForSunday()
+    {
+        var card = new Card { Kind = CardKind.Debit, Period = CardPeriod.Weekly };
+        Assert.Equal((new DateOnly(2026, 11, 30), new DateOnly(2026, 12, 6)),
+            CardService.Window(card, new DateOnly(2026, 12, 6)));
+    }
 }
 
 public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
@@ -45,6 +53,13 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
     private static string Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(DateTimeOffset.UtcNow, "Asia/Manila").DateTime).ToString("yyyy-MM-dd");
+    private static async Task<JsonElement> Cards(HttpClient client) =>
+        await client.GetFromJsonAsync<JsonElement>("/api/v1/cards");
+    private static async Task<JsonElement> Wallet(HttpClient client) =>
+        await client.GetFromJsonAsync<JsonElement>("/api/v1/me");
+    private static async Task<JsonElement> SetupDebit(HttpClient client, string name, long cap = 10000, int threshold = 80)
+        => await Read(await Write(client, "/cards", new { name, institution = "Test", kind = "Debit",
+            period = "Monthly", capMinor = cap, warningPercent = threshold }));
 
     [Fact]
     public async Task DebitActivityReconcilesWalletOnceAndIsTenantPrivate()
@@ -109,5 +124,100 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             actualOn = Today, paymentId = payment.GetProperty("id").GetGuid() }));
         Assert.Equal(8000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
         Assert.Equal(2000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/cards"))[0].GetProperty("spentMinor").GetInt64());
+    }
+
+    [Fact]
+    public async Task RefundAndCorrectionRecalculateWarningWithoutChangingAnotherCard()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        await Read(await Write(client, "/me", new { availableMinor = 30000, bufferMinor = 0, plannedSavingsMinor = 0 }));
+        var first = (await SetupDebit(client, "Daily")).GetProperty("id").GetGuid();
+        var second = (await SetupDebit(client, "Backup")).GetProperty("id").GetGuid();
+        var purchase = await Read(await Write(client, $"/cards/{first}/entries",
+            new { kind = "Purchase", amountMinor = 8000, actualOn = Today }));
+        var summaries = await Cards(client);
+        Assert.Equal("near", summaries.EnumerateArray().Single(x => x.GetProperty("card").GetProperty("id").GetGuid() == first)
+            .GetProperty("warning").GetString());
+        Assert.Equal("ok", summaries.EnumerateArray().Single(x => x.GetProperty("card").GetProperty("id").GetGuid() == second)
+            .GetProperty("warning").GetString());
+        var purchaseId = purchase.GetProperty("id").GetGuid();
+        var refund = await Read(await Write(client, $"/cards/{first}/entries",
+            new { kind = "Refund", amountMinor = 2000, actualOn = Today, originalEntryId = purchaseId }));
+        Assert.Equal(24000, (await Wallet(client)).GetProperty("availableMinor").GetInt64());
+        Assert.Equal("ok", (await Cards(client)).EnumerateArray().Single(x => x.GetProperty("card").GetProperty("id").GetGuid() == first)
+            .GetProperty("warning").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client, $"/card-entries/{purchaseId}/correct",
+            new { reason = "Reverse purchase" })).StatusCode);
+        await Read(await Write(client, $"/card-entries/{refund.GetProperty("id").GetGuid()}/correct",
+            new { reason = "Refund entered twice" }));
+        Assert.Equal(22000, (await Wallet(client)).GetProperty("availableMinor").GetInt64());
+        Assert.Equal("near", (await Cards(client)).EnumerateArray().Single(x => x.GetProperty("card").GetProperty("id").GetGuid() == first)
+            .GetProperty("warning").GetString());
+        await Read(await Write(client, $"/card-entries/{purchaseId}/correct",
+            new { reason = "Purchase entered twice" }));
+        Assert.Equal(30000, (await Wallet(client)).GetProperty("availableMinor").GetInt64());
+        Assert.Equal(0, (await Cards(client)).EnumerateArray().Single(x => x.GetProperty("card").GetProperty("id").GetGuid() == first)
+            .GetProperty("spentMinor").GetInt64());
+    }
+
+    [Fact]
+    public async Task CapStateIsPerCardAndAlwaysVisibleWhenEarlyWarningsAreOff()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        await Read(await Write(client, "/me", new { availableMinor = 40000, bufferMinor = 0, plannedSavingsMinor = 0 }));
+        var first = await Read(await Write(client, "/cards", new { name = "First", institution = "Test", kind = "Debit",
+            period = "Monthly", capMinor = 10000, warningPercent = 80, alertsEnabled = false }));
+        var second = await SetupDebit(client, "Second");
+        var firstId = first.GetProperty("id").GetGuid();
+        await Read(await Write(client, $"/cards/{firstId}/entries",
+            new { kind = "Purchase", amountMinor = 8000, actualOn = Today }));
+        Assert.Equal("ok", (await Cards(client)).EnumerateArray().Single(x => x.GetProperty("card").GetProperty("id").GetGuid() == firstId)
+            .GetProperty("warning").GetString());
+        await Read(await Write(client, $"/cards/{firstId}/entries",
+            new { kind = "Purchase", amountMinor = 2000, actualOn = Today }));
+        var state = await Cards(client);
+        Assert.Equal("limit", state.EnumerateArray().Single(x => x.GetProperty("card").GetProperty("id").GetGuid() == firstId)
+            .GetProperty("warning").GetString());
+        Assert.Equal("ok", state.EnumerateArray().Single(x => x.GetProperty("card").GetProperty("id").GetGuid() == second.GetProperty("id").GetGuid())
+            .GetProperty("warning").GetString());
+        Assert.Equal(30000, state[0].GetProperty("recordedCashMinor").GetInt64());
+        Assert.Equal(30000, state[1].GetProperty("recordedCashMinor").GetInt64());
+    }
+
+    [Fact]
+    public async Task DebitSafeToSpendProtectsEssentialsAndRejectsFutureIncome()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        await Read(await Write(client, "/me", new { availableMinor = 10000, bufferMinor = 1000, plannedSavingsMinor = 0 }));
+        await SetupDebit(client, "Daily");
+        await Read(await Write(client, "/expenses", new { name = "Rent", amountMinor = 3000,
+            firstOn = Today, frequency = "Once", essential = true }));
+        var tomorrow = DateOnly.Parse(Today).AddDays(1).ToString("yyyy-MM-dd");
+        await Read(await Write(client, "/income-sources", new { name = "Payday", amountMinor = 100000,
+            firstOn = tomorrow, frequency = "Once" }));
+        var summary = (await Cards(client))[0];
+        Assert.Equal(10000, summary.GetProperty("recordedCashMinor").GetInt64());
+        Assert.Equal(6000, summary.GetProperty("safeToSpendMinor").GetInt64());
+    }
+
+    [Fact]
+    public async Task InvalidCardSetupAndExcessRefundDoNotMutateFinancialFacts()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        await Read(await Write(client, "/me", new { availableMinor = 10000, bufferMinor = 0, plannedSavingsMinor = 0 }));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Write(client, "/cards", new { name = "Unsafe", institution = "Test",
+            lastFour = "1234567890123456", kind = "Debit", period = "Monthly", capMinor = 1000 })).StatusCode);
+        var card = await SetupDebit(client, "Safe");
+        var id = card.GetProperty("id").GetGuid();
+        var purchase = await Read(await Write(client, $"/cards/{id}/entries",
+            new { kind = "Purchase", amountMinor = 1000, actualOn = Today }));
+        Assert.Equal(HttpStatusCode.Conflict, (await Write(client, $"/cards/{id}/entries",
+            new { kind = "Refund", amountMinor = 1001, actualOn = Today,
+                originalEntryId = purchase.GetProperty("id").GetGuid() })).StatusCode);
+        Assert.Equal(9000, (await Wallet(client)).GetProperty("availableMinor").GetInt64());
+        Assert.Equal(1000, (await Cards(client))[0].GetProperty("spentMinor").GetInt64());
+        var export = await client.GetFromJsonAsync<JsonElement>("/api/v1/me/export");
+        Assert.Equal(id, export.GetProperty("cards")[0].GetProperty("id").GetGuid());
+        Assert.Single(export.GetProperty("cardEntries").EnumerateArray());
     }
 }

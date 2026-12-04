@@ -1,0 +1,151 @@
+import 'package:budgee_app/core/api_client.dart';
+import 'package:budgee_app/core/providers.dart';
+import 'package:budgee_app/features/cards/cards_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class CardApi extends ApiClient {
+  CardApi() : super('https://example.test', () async => 'test');
+  Map<String, dynamic>? lastBody;
+  String? lastPath;
+  String? lastMethod;
+  List<dynamic> cards = [];
+
+  @override
+  Future<dynamic> get(String path) async {
+    if (path == '/cards') return cards;
+    if (path.startsWith('/debts/page')) {
+      return {'items': <dynamic>[], 'nextCursor': null};
+    }
+    return <dynamic>[];
+  }
+
+  @override
+  Future<dynamic> write(
+    String path,
+    Map<String, dynamic> body, {
+    String method = 'POST',
+  }) async {
+    lastPath = path;
+    lastBody = body;
+    lastMethod = method;
+    return {'id': '00000000-0000-0000-0000-000000000001'};
+  }
+}
+
+Map<String, dynamic> cardSummary(
+  String name,
+  String warning, {
+  bool enabled = true,
+}) => {
+  'card': {
+    'id': '00000000-0000-0000-0000-000000000001',
+    'name': name,
+    'institution': 'Sample bank',
+    'lastFour': '1234',
+    'kind': 'Debit',
+    'debtId': null,
+    'period': 'Monthly',
+    'cutoffDay': null,
+    'dueDay': null,
+    'capMinor': 1000000,
+    'warningPercent': 80,
+    'alertsEnabled': enabled,
+    'updatedAt': '2026-12-04T04:00:00Z',
+  },
+  'periodStart': '2026-12-01',
+  'periodEnd': '2026-12-31',
+  'spentMinor': warning == 'limit' ? 1000000 : 800000,
+  'remainingMinor': warning == 'limit' ? 0 : 200000,
+  'recordedCashMinor': 1500000,
+  'safeToSpendMinor': 500000,
+  'warning': warning,
+};
+
+void main() {
+  testWidgets(
+    'narrow PWA shows manual-data warning, per-card cap and safe-to-spend',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final api = CardApi()..cards = [cardSummary('Daily debit', 'near')];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWith((ref) => api)],
+          child: const MaterialApp(home: CardsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Manually'), findsNothing);
+      expect(find.textContaining('may differ from your bank'), findsOneWidget);
+      expect(find.text('Daily debit'), findsOneWidget);
+      expect(
+        find.text('Approaching your personal spending cap'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Safe to spend: ₱5,000.00'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('cap reached remains visible when early warnings are disabled', (
+    tester,
+  ) async {
+    final api = CardApi()
+      ..cards = [cardSummary('Debit', 'limit', enabled: false)];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWith((ref) => api)],
+        child: const MaterialApp(home: CardsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Personal spending cap reached'), findsOneWidget);
+    expect(find.textContaining('₱0.00 left'), findsOneWidget);
+  });
+
+  testWidgets(
+    'card form sends manual debit settings without card credentials',
+    (tester) async {
+      final api = CardApi();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWith((ref) => api)],
+          child: const MaterialApp(home: CardsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add card'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Credit').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Debit').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Card nickname'),
+        'Daily',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Bank or institution'),
+        'Sample bank',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Personal spending cap (PHP)'),
+        '1000.00',
+      );
+      await tester.ensureVisible(find.text('Save'));
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(api.lastPath, '/cards');
+      expect(api.lastBody?['kind'], 'Debit');
+      expect(api.lastBody?['period'], 'Monthly');
+      expect(api.lastBody?['capMinor'], 100000);
+      expect(api.lastBody?['lastFour'], null);
+    },
+  );
+}
