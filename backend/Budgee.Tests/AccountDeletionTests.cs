@@ -37,6 +37,19 @@ public sealed class AccountDeletionTests(ApiFixture fixture) : IClassFixture<Api
             privacy.RequestDeletion("owner@example.test", "foreign", "DELETE", CancellationToken.None))).Code);
         Assert.Null(await privacy.Phase(CancellationToken.None));
         Assert.Equal("pending", (await privacy.RequestDeletion("owner@example.test", "valid", "DELETE", CancellationToken.None)).Phase);
+        // Complete this test's job so the next case can claim its own job.
+        await using var worker = new NpgsqlConnection(fixture.WorkerConnection());
+        await worker.OpenAsync();
+        await using (var mark = new NpgsqlCommand("SELECT budgee.mark_provider_deleted(@id)", worker))
+        {
+            mark.Parameters.AddWithValue("id", owner);
+            await mark.ExecuteNonQueryAsync();
+        }
+        await using (var finish = new NpgsqlCommand("SELECT budgee.finish_account_deletion(@id)", worker))
+        {
+            finish.Parameters.AddWithValue("id", owner);
+            await finish.ExecuteNonQueryAsync();
+        }
     }
 
     [Fact]
