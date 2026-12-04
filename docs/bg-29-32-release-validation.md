@@ -1,6 +1,20 @@
 # BG-29–32 release validation record
 
-Status: **no-go** for beta. This is a living evidence record, not a security certification.
+Status: **no-go** for beta. This is a living evidence record, not a security certification. BG-29 implementation and CI landed in PRs #15 and #16; its Jira closure was accepted with the live provider and backup checks explicitly unverified. The remaining BG-30–32 exit gates below are independent of that closure.
+
+## BG-30–32 acceptance gate (2026-12-04)
+
+| Ticket and scenario | Automated evidence | Remaining acceptance evidence |
+|---|---|---|
+| BG-30 malicious or unauthorized requests | `SecurityApiTests` covers invalid/expired/ambiguous sessions, foreign identifiers, concurrent writes, tenant facts and private error responses using disposable PostgreSQL in CI. | Run the same JWT, foreign-ID and malformed-input matrix with two disposable Supabase identities against staging; inspect provider role and API configuration. |
+| BG-30 private telemetry | `DatabaseFailureRedactsResponseAndFrameworkLogs` asserts no sentinel financial amount or database exception marker in API response and captured logs. | Review actual Render, auth, crash and CI artifacts after sign-in, write and failure; record samples without sensitive content. |
+| BG-30 abuse controls | `RateLimitIsPerUserAndRejectedWriteLeavesNoFacts` asserts 429, retry metadata, no mutation and user isolation. | Inspect Supabase Auth abuse settings and run a bounded staging rate test. |
+| BG-31 200% large text | Widget coverage checks a shortage, obligation amount and payment navigation at 200% on a phone-sized viewport. | Android and iOS native screenshots and 200% input/recovery screen audits. |
+| BG-31 screen reader and wording | Widget copy distinguishes projections, confirmed cash and manual saving; shortage names the obligation. | TalkBack and VoiceOver traversals, order and touch-target/contrast review on both platforms; Figma comparison. |
+| BG-32 full journey and recovery | API integration tests exercise financial facts, isolation, idempotency and corrections; Flutter widget tests exercise states. | Connected Android and iOS journey with disposable accounts, restart, dropped response, expired session, restored backup and measured performance. |
+| BG-32 release decision | This record identifies no-go gates. | Record release review, owners for failures, approved targets and a go/no-go decision after the checks above. |
+
+Passing CI is evidence for the automated column only. A critical unverified provider or device scenario keeps its ticket open.
 
 ## Current evidence (2026-12-03, Asia/Manila)
 
@@ -38,4 +52,4 @@ Status: **no-go** for beta. This is a living evidence record, not a security cer
 
 ## Exit gate
 
-Keep BG-29–32 and the draft PR open until the missing functionality lands, tests pass on disposable staging tenants, Android and iOS runs are recorded, and a human reviews migrations, retention and release risks. No user financial data should be used for testing. Record each failing step, owner and follow-up ticket before a go decision.
+Keep BG-30–32 open until their missing provider and native evidence is recorded and a human reviews release risks. BG-29 is Done by the user's decision with its unverified live checks retained in Jira; this does not establish beta readiness. No user financial data should be used for testing. Record each failing step, owner and follow-up ticket before a go decision.
