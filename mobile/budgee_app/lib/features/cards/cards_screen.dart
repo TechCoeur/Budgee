@@ -295,17 +295,15 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                                 value: null,
                                 child: Text('Create a new debt'),
                               ),
-                              ...widget.creditDebts
-                                  .map(
-                                    (d) => DropdownMenuItem(
-                                      value: d['id'] as String,
-                                      child: Text(
-                                        d['name'] as String,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
+                              ...widget.creditDebts.map(
+                                (d) => DropdownMenuItem(
+                                  value: d['id'] as String,
+                                  child: Text(
+                                    d['name'] as String,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
                             ],
                             onChanged: _saving
                                 ? null
