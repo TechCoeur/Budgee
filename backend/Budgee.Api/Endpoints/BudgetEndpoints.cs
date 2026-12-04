@@ -164,6 +164,17 @@ public static class BudgetEndpoints
             var forecast = await service.Forecast(horizonEnd ?? service.Today.AddDays(30), ct);
             await tx.CommitAsync(ct); return Results.Ok(forecast);
         });
+        // BG-37: read-only "Can I afford this?" preview. No Idempotency-Key because nothing is written;
+        // a stricter per-user limit applies because each call runs a full forecast twice.
+        api.MapGet("/simulations/affordability", async (long amountMinor, DateOnly? on, DateOnly? horizonEnd,
+            BudgetService service, PlanService plans, BudgeeDbContext db, TimeProvider clock, CancellationToken ct) =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+            var result = await service.Affordability(amountMinor, on, horizonEnd, ct);
+            var accepted = await plans.Current(ct);
+            await tx.RollbackAsync(ct);
+            return Results.Ok(new { result, acceptedPlan = accepted?.Status ?? "none", calculatedAt = clock.GetUtcNow() });
+        }).RequireRateLimiting("simulation");
         api.MapGet("/plans/accepted", async (PlanService plans, CancellationToken ct) =>
         {
             var version = await plans.Current(ct);

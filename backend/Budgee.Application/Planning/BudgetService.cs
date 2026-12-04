@@ -375,7 +375,17 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             DataJson = JsonSerializer.Serialize(new { previousMinor = previous, activeMinor = input.AmountMinor }) });
         return new(id);
     }
-    public async Task<ForecastResult> Forecast(DateOnly end, CancellationToken ct)
+    public async Task<ForecastResult> Forecast(DateOnly end, CancellationToken ct) =>
+        Domain.Planning.Forecast.Calculate(await BuildForecastInput(end, ct)) with { CalculatedAt = clock.GetUtcNow() };
+    // BG-37: read-only what-if. Uses the same inputs as the live forecast and saves nothing.
+    public async Task<AffordabilityResult> Affordability(long purchaseMinor, DateOnly? purchaseOn, DateOnly? horizonEnd, CancellationToken ct)
+    {
+        var on = purchaseOn ?? Today;
+        var end = horizonEnd ?? Today.AddDays(30);
+        Rules.Require(end >= Today && end <= Today.AddDays(90), "INVALID_HORIZON", "Choose a forecast horizon of up to 90 days.");
+        return Domain.Planning.Affordability.Simulate(await BuildForecastInput(end, ct), purchaseMinor, on);
+    }
+    private async Task<ForecastInput> BuildForecastInput(DateOnly end, CancellationToken ct)
     {
         var wallet = await Wallet(ct);
         var goals = await store.List<SavingsGoal>(g => g.Status == SavingsGoalStatus.Active, ct);
@@ -387,10 +397,9 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         // A zero recorded balance has no remaining minimum to protect. Keep the scheduled
         // records intact so a later statement correction or payment reversal can restore them.
         obligations = obligations.Where(o => o.DebtId is null || openDebtIds.Contains(o.DebtId.Value)).ToList();
-        var result = Domain.Planning.Forecast.Calculate(new(wallet.AvailableMinor, wallet.BufferMinor, plannedSavings, Today, end,
+        return new(wallet.AvailableMinor, wallet.BufferMinor, plannedSavings, Today, end,
             await store.List<IncomeEvent>(i => i.ConfirmedAt == null && i.CancelledAt == null && i.ExpectedOn >= Today && i.ExpectedOn <= end, ct),
-            obligations));
-        return result with { CalculatedAt = clock.GetUtcNow() };
+            obligations);
     }
     // BG-33 scheduled horizon extension. Adds only expected/unpaid future occurrences up to
     // one year ahead; it never confirms income, records payments or touches cash. Safe to
