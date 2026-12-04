@@ -20,7 +20,9 @@ public static class DatabaseConnectionPolicy
         try
         {
             var settings = new NpgsqlConnectionStringBuilder(connection);
-            return IsTransportSafe(settings, disposableTest) && settings.Username == "budgee_deletion_worker";
+            return IsTransportSafe(settings, disposableTest) &&
+                (settings.Username == "budgee_deletion_worker" ||
+                 settings.Username?.StartsWith("budgee_deletion_worker.", StringComparison.Ordinal) == true);
         }
         catch (ArgumentException) { return false; }
     }

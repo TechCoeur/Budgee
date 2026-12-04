@@ -9,6 +9,7 @@ public sealed class DatabaseConnectionPolicyTests
 {
     [Theory]
     [InlineData("Host=db.example;Username=budgee_deletion_worker;SSL Mode=VerifyFull", true)]
+    [InlineData("Host=pooler.example;Username=budgee_deletion_worker.project;SSL Mode=VerifyFull", true)]
     [InlineData("Host=db.example;Username=budgee_api;SSL Mode=VerifyFull", false)]
     [InlineData("Host=db.example;Username=postgres;SSL Mode=VerifyFull", false)]
     [InlineData("Host=db.example;Username=budgee_deletion_worker;SSL Mode=Require", false)]
