@@ -13,6 +13,7 @@ import '../privacy/privacy_screen.dart';
 import '../cards/cards_screen.dart';
 import 'plan_versions.dart';
 import 'savings_goals_panel.dart';
+import '../reports/weekly_reports_screen.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -158,6 +159,21 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
             ),
           ),
         ),
+      Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: ListTile(
+          leading: const Icon(Icons.insights_outlined),
+          title: const Text('Weekly reports'),
+          subtitle: const Text('Last week in review and what is coming up'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const WeeklyReportsScreen(),
+            ),
+          ),
+        ),
+      ),
       Card(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: ListTile(

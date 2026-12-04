@@ -98,6 +98,11 @@ public sealed class ScheduledJobRunner(IConfiguration config, IServiceScopeFacto
                 var budget = scope.ServiceProvider.GetRequiredService<BudgetService>();
                 await store.Mutate(job.Id, "scheduled:recurrence_extension", () => budget.ExtendRecurringHorizon(ct), ct);
                 break;
+            case "weekly_report":
+                // RunOn is the Monday of the completed local week being reported.
+                var reports = scope.ServiceProvider.GetRequiredService<Budgee.Application.Reports.WeeklyReportService>();
+                await store.Mutate(job.Id, "scheduled:weekly_report", () => reports.Generate(job.RunOn, ct), ct);
+                break;
             default:
                 throw new RuleViolation("UNKNOWN_JOB_KIND", "Unsupported scheduled job.");
         }

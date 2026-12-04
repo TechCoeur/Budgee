@@ -30,7 +30,7 @@ public sealed class RuntimeSecurityInterceptor : DbConnectionInterceptor
                   AND p.polcmd = '*' AND p.polpermissive AND p.polroles = ARRAY[0::oid]
                   AND pg_get_expr(p.polqual, p.polrelid) = '(("UserId")::text = current_setting(''budgee.user_id''::text, true))'
                   AND pg_get_expr(p.polwithcheck, p.polrelid) = '(("UserId")::text = current_setting(''budgee.user_id''::text, true))'), false))
-            FROM unnest(ARRAY['wallets','income_events','debts','obligations','payments','payment_corrections','debt_balance_corrections','audit_events','mutation_receipts','savings_goals','savings_contributions','privacy_consents']) t(name)
+            FROM unnest(ARRAY['wallets','income_events','debts','obligations','payments','payment_corrections','debt_balance_corrections','audit_events','mutation_receipts','savings_goals','savings_contributions','privacy_consents','weekly_reports']) t(name)
             LEFT JOIN pg_class c ON c.oid = to_regclass('budgee.' || t.name))
           AND to_regclass('budgee.account_deletion_jobs') IS NOT NULL
           AND NOT COALESCE(has_table_privilege(current_user, to_regclass('budgee.account_deletion_jobs'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'), true)

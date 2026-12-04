@@ -14,6 +14,7 @@ Budgee runs scheduled work inside the existing API process on Render. There is n
 
 | Kind | Schedule | Effect |
 |---|---|---|
+| `weekly_report` | Offered daily, deduplicated per local Monday–Sunday week | Creates the immutable weekly snapshot for the last completed week. See [weekly reports](weekly-reports.md). |
 | `recurrence_extension` | Daily, tenant-local day | Keeps recurring income, recurring expenses and debt minimums materialized to one year ahead. Adds only expected/unpaid dated events. Never confirms income, records payments or changes cash. Inactive income sources, cancelled expense series, one-off items, card purchase dues and paid-off debts are not extended. Writes one `RecurrenceHorizonExtended` audit event per extended series. |
 
 ## Privacy and deleted accounts
@@ -48,4 +49,4 @@ To retry a dead letter after fixing its cause, the owner can set `"Status" = 'pe
 
 - One API instance is expected on staging; several instances are safe (leases and receipts) but share the same 30-second cadence.
 - A tenant with more than 5,000 income events or obligations hits the store's `RECORD_LIMIT` and the job dead-letters rather than partially extending.
-- Reminders (BG-34) and weekly reports (BG-35) add new job kinds on this queue.
+- Reminders (BG-34) add another job kind on this queue.

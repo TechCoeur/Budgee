@@ -42,7 +42,7 @@ public sealed class ScheduledJobTests(ApiFixture fixture) : IClassFixture<ApiFix
         // Scheduling twice on the same local day creates one job.
         await runner.EnqueueDue(CancellationToken.None);
         await runner.EnqueueDue(CancellationToken.None);
-        Assert.Equal(1, await Scalar<long>($"SELECT count(*) FROM budgee.scheduled_jobs WHERE \"UserId\" = '{owner}'"));
+        Assert.Equal(1, await Scalar<long>($"SELECT count(*) FROM budgee.scheduled_jobs WHERE \"UserId\" = '{owner}' AND \"Kind\" = 'recurrence_extension'"));
 
         // Crash after the tenant commit but before finishing the job.
         var first = await ClaimFor(runner, owner);
@@ -99,13 +99,13 @@ public sealed class ScheduledJobTests(ApiFixture fixture) : IClassFixture<ApiFix
         await CreateWallet(owner, 1_000);
         var id = await InsertJob(owner, "unsupported_kind", maxAttempts: 2);
 
-        Assert.Equal(JobOutcome.Retrying, await runner.Process(await ClaimFor(runner, owner), CancellationToken.None));
+        Assert.Equal(JobOutcome.Retrying, await runner.Process(await ClaimFor(runner, owner, "unsupported_kind"), CancellationToken.None));
         // Backoff: not claimable until the retry time.
         Assert.Null(await runner.Claim(CancellationToken.None));
         var retryAt = await Scalar<DateTime>($"SELECT \"NextAttemptAt\" FROM budgee.scheduled_jobs WHERE \"Id\" = '{id}'");
         Assert.True(retryAt > DateTime.UtcNow.AddSeconds(20));
         await fixture.OwnerSql($"UPDATE budgee.scheduled_jobs SET \"NextAttemptAt\" = now() WHERE \"Id\" = '{id}'");
-        Assert.Equal(JobOutcome.DeadLettered, await runner.Process(await ClaimFor(runner, owner), CancellationToken.None));
+        Assert.Equal(JobOutcome.DeadLettered, await runner.Process(await ClaimFor(runner, owner, "unsupported_kind"), CancellationToken.None));
         Assert.Null(await runner.Claim(CancellationToken.None));
 
         await using var worker = new NpgsqlConnection(fixture.WorkerConnection());
@@ -203,7 +203,7 @@ public sealed class ScheduledJobTests(ApiFixture fixture) : IClassFixture<ApiFix
     {
         await using var db = fixture.RuntimeContext(owner);
         return (await db.Set<IncomeEvent>().CountAsync(), await db.Set<Obligation>().CountAsync(),
-            await db.Set<AuditEvent>().CountAsync(), await db.Set<Payment>().CountAsync());
+            await db.Set<AuditEvent>().CountAsync(a => a.Action != "WeeklyReportGenerated"), await db.Set<Payment>().CountAsync());
     }
 
     private async Task<Guid> InsertJob(Guid owner, string kind, int maxAttempts = 5)
@@ -221,11 +221,12 @@ public sealed class ScheduledJobTests(ApiFixture fixture) : IClassFixture<ApiFix
         while (await runner.ProcessNext(CancellationToken.None) is not null) { }
     }
 
-    private static async Task<ClaimedJob> ClaimFor(ScheduledJobRunner runner, Guid owner)
+    // Claims this tenant's next job of a kind, finishing anything else that is ready first.
+    private static async Task<ClaimedJob> ClaimFor(ScheduledJobRunner runner, Guid owner, string? kind = "recurrence_extension")
     {
         while (await runner.Claim(CancellationToken.None) is { } job)
         {
-            if (job.UserId == owner) return job;
+            if (job.UserId == owner && (kind is null || job.Kind == kind)) return job;
             await runner.Process(job, CancellationToken.None);
         }
         throw new Xunit.Sdk.XunitException("No ready job for this tenant.");

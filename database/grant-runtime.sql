@@ -7,3 +7,4 @@ GRANT SELECT, INSERT ON budgee.savings_contributions TO budgee_api;
 GRANT SELECT, INSERT ON budgee.payments, budgee.payment_corrections, budgee.debt_balance_corrections, budgee.audit_events, budgee.mutation_receipts TO budgee_api;
 GRANT SELECT, INSERT, UPDATE ON budgee.privacy_consents TO budgee_api;
 GRANT EXECUTE ON FUNCTION budgee.deletion_phase(), budgee.request_account_deletion() TO budgee_api;
+GRANT SELECT, INSERT ON budgee.weekly_reports TO budgee_api;

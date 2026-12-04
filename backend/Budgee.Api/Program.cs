@@ -89,6 +89,7 @@ builder.Services.AddHostedService<Budgee.Api.Jobs.ScheduledJobWorker>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<Budgee.Application.Cards.CardService>();
 builder.Services.AddScoped<PlanService>();
+builder.Services.AddScoped<Budgee.Application.Reports.WeeklyReportService>();
 builder.Services.AddScoped<Budgee.Application.Savings.SavingsService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRateLimiter(o =>

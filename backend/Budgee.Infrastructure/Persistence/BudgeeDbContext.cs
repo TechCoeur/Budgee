@@ -6,6 +6,7 @@ using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
 using Budgee.Domain.Shared;
 using Budgee.Domain.Savings;
+using Budgee.Domain.Reports;
 using Microsoft.EntityFrameworkCore;
 namespace Budgee.Infrastructure.Persistence;
 
@@ -24,6 +25,10 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         Owned<DebtBalanceCorrection>(b, "debt_balance_corrections");
         Owned<Obligation>(b, "obligations"); Owned<Payment>(b, "payments"); Owned<PaymentCorrection>(b, "payment_corrections"); Owned<AuditEvent>(b, "audit_events"); Owned<MutationReceipt>(b, "mutation_receipts");
         Owned<SavingsGoal>(b, "savings_goals"); Owned<SavingsContribution>(b, "savings_contributions");
+        Owned<WeeklyReport>(b, "weekly_reports");
+        b.Entity<WeeklyReport>().HasIndex(x => new { x.UserId, x.WeekStart }).IsUnique();
+        b.Entity<WeeklyReport>().Property(x => x.Timezone).HasMaxLength(64);
+        b.Entity<WeeklyReport>().Property(x => x.DetailJson).HasColumnType("jsonb");
         Owned<Card>(b, "cards"); Owned<CardEntry>(b, "card_entries"); Owned<CardEntryAttachment>(b, "card_entry_attachments");
         b.Entity<Card>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<Card>().Property(x => x.Institution).HasMaxLength(100);
@@ -115,7 +120,7 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
             Rules.Require(UserId != Guid.Empty && entry.Entity.UserId == UserId, "FORBIDDEN", "Record ownership mismatch.", 403);
             if (entry.State != EntityState.Added)
                 Rules.Require(entry.Property(x => x.UserId).OriginalValue == UserId, "FORBIDDEN", "Record ownership cannot change.", 403);
-            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt or SavingsContribution or CardEntry or CardEntryAttachment)
+            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt or SavingsContribution or CardEntry or CardEntryAttachment or WeeklyReport)
                 Rules.Require(entry.State == EntityState.Added, "IMMUTABLE_RECORD", "Financial confirmations and audit records are immutable.", 409);
         }
     }

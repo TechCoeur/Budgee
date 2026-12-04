@@ -63,6 +63,11 @@ public sealed class AccountDeletionTests(ApiFixture fixture) : IClassFixture<Api
         using var other = await WriteWallet(bob, 3400);
         Assert.Equal(HttpStatusCode.OK, original.StatusCode);
         Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+        using (var report = new HttpRequestMessage(HttpMethod.Post, "/api/v1/reports/weekly/latest") { Content = JsonContent.Create(new { }) })
+        {
+            report.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+            Assert.Equal(HttpStatusCode.OK, (await alice.SendAsync(report)).StatusCode);
+        }
 
         // Opening information and cancelling causes no request or data mutation.
         Assert.Equal("active", (await alice.GetFromJsonAsync<Status>("/api/v1/me/deletion"))!.Phase);
@@ -106,6 +111,13 @@ public sealed class AccountDeletionTests(ApiFixture fixture) : IClassFixture<Api
         {
             count.Parameters.AddWithValue("id", owner);
             Assert.Equal(0L, (long)(await count.ExecuteScalarAsync())!);
+        }
+        await using (var owner_ = new NpgsqlConnection(fixture.OwnerConnectionString))
+        {
+            await owner_.OpenAsync();
+            await using var reports = new NpgsqlCommand("SELECT count(*) FROM budgee.weekly_reports WHERE \"UserId\" = @id", owner_);
+            reports.Parameters.AddWithValue("id", owner);
+            Assert.Equal(0L, (long)(await reports.ExecuteScalarAsync())!);
         }
         var bobWallet = await bob.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/me");
         Assert.Equal(3400, bobWallet.GetProperty("availableMinor").GetInt64());
