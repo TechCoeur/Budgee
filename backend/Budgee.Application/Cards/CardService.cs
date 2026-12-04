@@ -89,7 +89,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
         Rules.Money(input.AmountMinor, true);
         Rules.Require(input.ActualOn <= Today && input.ActualOn >= Today.AddYears(-2),
             "INVALID_DATE", "Enter a transaction date within the past two years.");
-        Rules.Require(input.Note?.Length <= 300, "INVALID_NOTE", "Keep the note within 300 characters.");
+        Rules.Require(input.Note is null || input.Note.Length <= 300, "INVALID_NOTE", "Keep the note within 300 characters.");
         Rules.Require(card.Kind == CardKind.Credit
                 ? input.Kind is CardEntryKind.Purchase or CardEntryKind.Refund or CardEntryKind.CreditPayment
                 : input.Kind is CardEntryKind.Purchase or CardEntryKind.Refund or CardEntryKind.DebitWithdrawal or CardEntryKind.DebitDeposit,
