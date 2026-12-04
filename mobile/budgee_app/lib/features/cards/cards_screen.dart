@@ -145,9 +145,9 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
 
   String? _warningPercent(String? value) {
     final percent = int.tryParse(value?.trim() ?? '');
-    return percent != null && percent >= 1 && percent <= 100
+    return percent != null && percent >= 1 && percent <= 99
         ? null
-        : 'Enter a percentage from 1 to 100.';
+        : 'Enter a percentage from 1 to 99.';
   }
 
   Future<void> _save() async {
