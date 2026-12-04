@@ -344,6 +344,16 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             horizonEnd = forecast.HorizonEnd,
             reason = forecast.Shortages.Count == 0 ? "After protected commitments in the next 90 days." : "Upcoming commitments have a shortage." };
     }
+    // BG-36: read-only snowball/avalanche guidance. Protection uses the same 90-day
+    // forecast as extra-payment guidance, so suggestions never take protected funds.
+    public async Task<DebtStrategyResult> DebtStrategy(DebtStrategyKind strategy, long? monthlyExtraMinor, CancellationToken ct)
+    {
+        var forecast = await Forecast(Today.AddDays(90), ct);
+        var debts = (await store.List<Debt>(d => d.BalanceMinor > 0, ct))
+            .Select(d => new DebtTerms(d.Id, d.Name, d.BalanceMinor, d.MinimumMinor, d.AnnualRateBps, d.Frequency)).ToList();
+        return Domain.Planning.DebtStrategy.Plan(debts, strategy, monthlyExtraMinor ?? 0,
+            new(forecast.SafeToSpendMinor, forecast.Shortages.Count, forecast.HorizonEnd), Today);
+    }
     public async Task<MutationResult> Reserve(Guid id, SetReservation input, CancellationToken ct)
     {
         var wallet = await Wallet(ct); Rules.Money(input.AmountMinor);

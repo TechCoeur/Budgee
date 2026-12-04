@@ -40,6 +40,7 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | PUT | `/debts/{id}/future` | Change future debt terms and unpaid schedule |
 | POST | `/debts/{id}/balance-correction` | Record a reasoned principal-balance correction |
 | GET | `/debts/{id}/extra-payment-guidance` | 90-day protected optional repayment amount |
+| GET | `/debts/strategy?strategy=Snowball\|Avalanche&monthlyExtraMinor=N` | BG-36 read-only payoff order, safe extra repayment now, and payoff estimates when all terms are known. See [debt strategies](debt-strategies.md) |
 | GET | `/debt-balance-corrections`, `/debt-balance-corrections/page` | Immutable correction history |
 | POST | `/expenses` | Create one-off/recurring expense obligations |
 | PUT | `/expenses/{id}/future` | Edit this and later eligible expense occurrences |

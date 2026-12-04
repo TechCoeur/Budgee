@@ -15,6 +15,7 @@ import 'plan_versions.dart';
 import 'savings_goals_panel.dart';
 import '../reports/weekly_reports_screen.dart';
 import '../reminders/notices_screen.dart';
+import '../debt_strategy/debt_strategy_screen.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -164,6 +165,19 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
             ),
           ),
         ),
+      Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: ListTile(
+          leading: const Icon(Icons.trending_down_outlined),
+          title: const Text('Debt payoff plan'),
+          subtitle: const Text('Snowball or avalanche order and safe extras'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const DebtStrategyScreen()),
+          ),
+        ),
+      ),
       Card(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: ListTile(
