@@ -55,6 +55,9 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | POST | `/payments/{id}/reverse` | Fully reverse an untouched payment |
 | POST | `/payments/{id}/correct` | Record a partial refund or adjustment |
 | GET | `/plans/current?horizonEnd=YYYY-MM-DD` | Consistent forecast snapshot, defaults to today + 30 days; max 90 days |
+| GET | `/milestones` | BG-38 progress counts, earned milestones (hidden when turned off), pause status and rules. See [milestones](milestones.md) |
+| POST | `/milestones/evaluate` | Idempotent evaluation from verified records; returns `{awarded, restored, withdrawn, paused}` |
+| GET, PUT | `/milestone-settings` | `{ "enabled": true }`; turns milestones on or off |
 | GET | `/simulations/affordability?amountMinor=N&on=YYYY-MM-DD&horizonEnd=YYYY-MM-DD` | BG-37 read-only "Can I afford this?" preview; `on` defaults to today, `horizonEnd` to today + 30 days. No Idempotency-Key; nothing is saved. Limited to 30 calls per user per minute. See [affordability](affordability.md) |
 
 `GET /health/live` and `/health/ready` are anonymous, expose no financial data, and return minimal status. Readiness checks the migrated wallet table and actual restricted-role/FORCE RLS/policy/grant configuration. Unsafe database permissions or policies return 503 on readiness and a sanitized 500 on financial requests; the API does not change privileges to repair them.

@@ -92,6 +92,7 @@ builder.Services.AddScoped<PlanService>();
 builder.Services.AddScoped<Budgee.Application.Reports.WeeklyReportService>();
 builder.Services.AddScoped<Budgee.Application.Reminders.ReminderService>();
 builder.Services.AddScoped<Budgee.Application.Savings.SavingsService>();
+builder.Services.AddScoped<Budgee.Application.Milestones.MilestoneService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRateLimiter(o =>
 {

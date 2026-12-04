@@ -186,6 +186,13 @@ public static class BudgetEndpoints
         // Generates the last completed week now if the scheduled job has not yet; returns the existing snapshot otherwise.
         api.MapPost("/reports/weekly/latest", (Budgee.Application.Reports.WeeklyReportService reports, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { }, () => reports.Generate(reports.LastCompletedWeek, ct), ct));
+        api.MapGet("/milestones", (Budgee.Application.Milestones.MilestoneService milestones, CancellationToken ct) => milestones.Summary(ct));
+        // Idempotent evaluation: the app calls it when opening Milestones; retries add nothing.
+        api.MapPost("/milestones/evaluate", (Budgee.Application.Milestones.MilestoneService milestones, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { }, () => milestones.Evaluate(ct), ct));
+        api.MapGet("/milestone-settings", (Budgee.Application.Milestones.MilestoneService milestones, CancellationToken ct) => milestones.Preferences(ct));
+        api.MapPut("/milestone-settings", (Budgee.Application.Milestones.MilestonePreferences input, Budgee.Application.Milestones.MilestoneService milestones, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => milestones.Update(input, ct), ct));
         api.MapGet("/savings-goals", (SavingsService savings, CancellationToken ct) => savings.Goals(ct));
         api.MapGet("/savings-goals/{id:guid}", (Guid id, SavingsService savings, CancellationToken ct) => savings.Goal(id, ct));
         api.MapGet("/savings-goals/{id:guid}/contributions", (Guid id, SavingsService savings, CancellationToken ct) => savings.History(id, ct));
