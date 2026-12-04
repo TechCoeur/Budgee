@@ -86,6 +86,39 @@ void main() {
     }
   });
 
+  test('web recovery accepts only its own HTTPS callback and PKCE code', () {
+    final origin = Uri.parse('https://preview.budgee.pages.dev/');
+    expect(
+      isAuthCallback(
+        Uri.parse('https://preview.budgee.pages.dev/auth-callback?code=valid'),
+        webOrigin: origin,
+      ),
+      true,
+    );
+    expect(
+      isAuthCallback(
+        Uri.parse(
+          'https://preview.budgee.pages.dev/auth-callback#error=access_denied&error_code=otp_expired',
+        ),
+        webOrigin: origin,
+      ),
+      true,
+    );
+    for (final url in [
+      'https://other.pages.dev/auth-callback?code=valid',
+      'http://preview.budgee.pages.dev/auth-callback?code=valid',
+      'https://preview.budgee.pages.dev/other?code=valid',
+      'https://preview.budgee.pages.dev/auth-callback?code=valid&access_token=secret',
+      'https://preview.budgee.pages.dev/auth-callback#access_token=secret',
+    ]) {
+      expect(
+        isAuthCallback(Uri.parse(url), webOrigin: origin),
+        false,
+        reason: url,
+      );
+    }
+  });
+
   test('used-link fragment errors replace stale notices without exchanging credentials', () async {
     var requests = 0;
     final client = SupabaseClient(

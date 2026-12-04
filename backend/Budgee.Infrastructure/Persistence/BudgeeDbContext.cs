@@ -1,5 +1,6 @@
 using Budgee.Application.Shared;
 using Budgee.Domain.Audit;
+using Budgee.Domain.Cards;
 using Budgee.Domain.Identity;
 using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
@@ -23,6 +24,20 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         Owned<DebtBalanceCorrection>(b, "debt_balance_corrections");
         Owned<Obligation>(b, "obligations"); Owned<Payment>(b, "payments"); Owned<PaymentCorrection>(b, "payment_corrections"); Owned<AuditEvent>(b, "audit_events"); Owned<MutationReceipt>(b, "mutation_receipts");
         Owned<SavingsGoal>(b, "savings_goals"); Owned<SavingsContribution>(b, "savings_contributions");
+        Owned<Card>(b, "cards"); Owned<CardEntry>(b, "card_entries");
+        b.Entity<Card>().Property(x => x.Name).HasMaxLength(100);
+        b.Entity<Card>().Property(x => x.Institution).HasMaxLength(100);
+        b.Entity<Card>().Property(x => x.LastFour).HasMaxLength(4);
+        b.Entity<Card>().HasOne<Debt>().WithMany().HasForeignKey(x => new { x.UserId, x.DebtId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Card>().HasIndex(x => new { x.UserId, x.DebtId }).IsUnique();
+        b.Entity<Card>().ToTable(t => t.HasCheckConstraint("card_guardrails", "\"CapMinor\" > 0 AND (\"CreditLimitMinor\" IS NULL OR \"CreditLimitMinor\" > 0) AND \"WarningPercent\" BETWEEN 1 AND 99 AND (\"CutoffDay\" IS NULL OR \"CutoffDay\" BETWEEN 1 AND 31) AND (\"DueDay\" IS NULL OR \"DueDay\" BETWEEN 1 AND 31)"));
+        b.Entity<CardEntry>().HasOne<Card>().WithMany().HasForeignKey(x => new { x.UserId, x.CardId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<CardEntry>().HasOne<CardEntry>().WithMany().HasForeignKey(x => new { x.UserId, x.OriginalEntryId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<CardEntry>().HasOne<Payment>().WithMany().HasForeignKey(x => new { x.UserId, x.PaymentId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<CardEntry>().HasIndex(x => new { x.UserId, x.PaymentId }).IsUnique();
+        b.Entity<CardEntry>().HasIndex(x => new { x.UserId, x.CardId, x.ActualOn });
+        b.Entity<CardEntry>().Property(x => x.Note).HasMaxLength(300);
+        b.Entity<CardEntry>().ToTable(t => t.HasCheckConstraint("card_entry_amount", "\"AmountMinor\" > 0"));
         b.Entity<SavingsGoal>().Property(x => x.Name).HasMaxLength(100);
         b.Entity<SavingsGoal>().ToTable(t => t.HasCheckConstraint("savings_goal_amounts", "\"TargetMinor\" > 0 AND \"PlannedMinor\" >= 0 AND \"PlannedMinor\" <= \"TargetMinor\""));
         b.Entity<SavingsContribution>().HasOne<SavingsGoal>().WithMany().HasForeignKey(x => new { x.UserId, x.GoalId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
@@ -92,7 +107,7 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
             Rules.Require(UserId != Guid.Empty && entry.Entity.UserId == UserId, "FORBIDDEN", "Record ownership mismatch.", 403);
             if (entry.State != EntityState.Added)
                 Rules.Require(entry.Property(x => x.UserId).OriginalValue == UserId, "FORBIDDEN", "Record ownership cannot change.", 403);
-            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt or SavingsContribution)
+            if (entry.Entity is Payment or PaymentCorrection or DebtBalanceCorrection or AuditEvent or MutationReceipt or SavingsContribution or CardEntry)
                 Rules.Require(entry.State == EntityState.Added, "IMMUTABLE_RECORD", "Financial confirmations and audit records are immutable.", 409);
         }
     }

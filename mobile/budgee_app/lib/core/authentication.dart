@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -35,12 +36,21 @@ class AuthSnapshot {
 /// Accept PKCE codes and provider error-only callbacks at this exact address.
 /// Supabase returns expired/used-link errors in fragments. Session-token
 /// fragments remain forbidden; errors must never become an implicit login.
-bool isAuthCallback(Uri uri) {
-  if (uri.scheme != 'com.techcoeur.budgee' ||
-      uri.host != 'auth-callback' ||
-      uri.path.isNotEmpty ||
+bool isAuthCallback(Uri uri, {Uri? webOrigin}) {
+  final origin = webOrigin ?? (kIsWeb ? Uri.base : null);
+  final addressMatches = origin == null
+      ? uri.scheme == 'com.techcoeur.budgee' &&
+            uri.host == 'auth-callback' &&
+            uri.path.isEmpty &&
+            !uri.hasPort
+      : uri.scheme == 'https' &&
+            origin.scheme == 'https' &&
+            uri.host == origin.host &&
+            uri.port == origin.port &&
+            uri.path == '/auth-callback';
+  if (!addressMatches ||
       uri.userInfo.isNotEmpty ||
-      uri.hasPort) {
+      (origin == null && uri.hasPort)) {
     return false;
   }
   try {
@@ -75,7 +85,11 @@ bool isAuthCallback(Uri uri) {
 }
 
 class Authentication extends Notifier<AuthSnapshot> {
-  static const callbackUrl = 'com.techcoeur.budgee://auth-callback';
+  static String get callbackUrl => kIsWeb
+      ? Uri.base
+            .replace(path: '/auth-callback', query: null, fragment: null)
+            .toString()
+      : 'com.techcoeur.budgee://auth-callback';
   static const resetNotice =
       'If an account can receive a reset email, a link will arrive shortly. Open it on this device.';
   final _storage = const FlutterSecureStorage();

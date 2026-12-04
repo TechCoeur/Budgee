@@ -7,6 +7,8 @@ using Budgee.Application.Account;
 using Budgee.Api.Account;
 using Budgee.Application.Shared;
 using Budgee.Application.Savings;
+using Budgee.Application.Cards;
+using Budgee.Domain.Cards;
 using Budgee.Domain.Audit;
 using Budgee.Domain.Identity;
 using Budgee.Domain.Income;
@@ -80,6 +82,18 @@ public static class BudgetEndpoints
         api.MapPost("/income-sources/{id:guid}/extend", (Guid id, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id }, () => service.ExtendIncomeSource(id, ct), ct));
         api.MapGet("/debts", (IBudgetStore store, CancellationToken ct) => store.List<Debt>(ct: ct));
+        api.MapGet("/cards", (CardService cards, CancellationToken ct) => cards.Summaries(ct));
+        api.MapGet("/cards/{id:guid}/entries", async (Guid id, IBudgetStore store, CancellationToken ct) =>
+            await store.Find<Card>(id, ct) is null ? Results.NotFound() : Results.Ok(
+                (await store.List<CardEntry>(e => e.CardId == id, ct)).OrderByDescending(e => e.ActualOn).ThenByDescending(e => e.ConfirmedAt)));
+        api.MapPost("/cards", (SaveCard input, CardService cards, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => cards.Create(input, ct), ct));
+        api.MapPut("/cards/{id:guid}", (Guid id, SaveCard input, CardService cards, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => cards.Edit(id, input, ct), ct));
+        api.MapPost("/cards/{id:guid}/entries", (Guid id, AddCardEntry input, CardService cards, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => cards.Add(id, input, ct), ct));
+        api.MapPost("/card-entries/{id:guid}/correct", (Guid id, CorrectCardEntry input, CardService cards, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => cards.Correct(id, input, ct), ct));
         api.MapGet("/debts/page", (Guid? afterId, int? limit, IBudgetStore store, CancellationToken ct) => store.Page<Debt>(afterId, limit ?? 100, ct));
         api.MapPost("/debts", (CreateDebt input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, input, () => service.CreateDebt(input, ct), ct));

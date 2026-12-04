@@ -84,6 +84,7 @@ builder.Services.AddScoped<AccountPrivacyService>();
 builder.Services.AddHttpClient("supabase-auth", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHostedService<AccountDeletionWorker>();
 builder.Services.AddScoped<BudgetService>();
+builder.Services.AddScoped<Budgee.Application.Cards.CardService>();
 builder.Services.AddScoped<PlanService>();
 builder.Services.AddScoped<Budgee.Application.Savings.SavingsService>();
 builder.Services.AddSingleton(TimeProvider.System);
