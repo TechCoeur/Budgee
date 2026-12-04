@@ -180,7 +180,7 @@ void main() {
     },
   );
 
-  testWidgets('credit card explains debt prerequisite before saving', (
+  testWidgets('credit card creates a debt without a prior debt setup', (
     tester,
   ) async {
     final api = CardApi();
@@ -194,15 +194,32 @@ void main() {
     await tester.tap(find.text('Add card'));
     await tester.pumpAndSettle();
     expect(
-      find.textContaining('first create a Credit Card debt'),
+      find.textContaining('also creates its Credit Card debt'),
       findsOneWidget,
     );
     expect(
       tester
           .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save card'))
           .onPressed,
-      isNull,
+      isNotNull,
     );
-    expect(api.lastPath, isNull);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Card nickname'),
+      'Main card',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Bank or institution'),
+      'Sample bank',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Personal spending cap'),
+      '1000',
+    );
+    await tester.ensureVisible(find.text('Save card'));
+    await tester.tap(find.text('Save card'));
+    await tester.pumpAndSettle();
+    expect(api.lastPath, '/cards');
+    expect(api.lastBody?['kind'], 'Credit');
+    expect(api.lastBody?['debtId'], null);
   });
 }
