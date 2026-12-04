@@ -153,9 +153,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add card'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Credit').last);
+      await tester.tap(find.text('Credit card').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Debit').last);
+      await tester.tap(find.text('Debit card').last);
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'Card nickname'),
@@ -166,11 +166,11 @@ void main() {
         'Sample bank',
       );
       await tester.enterText(
-        find.widgetWithText(TextField, 'Personal spending cap (PHP)'),
+        find.widgetWithText(TextFormField, 'Personal spending cap'),
         '1000.00',
       );
-      await tester.ensureVisible(find.text('Save'));
-      await tester.tap(find.text('Save'));
+      await tester.ensureVisible(find.text('Save card'));
+      await tester.tap(find.text('Save card'));
       await tester.pumpAndSettle();
       expect(api.lastPath, '/cards');
       expect(api.lastBody?['kind'], 'Debit');
@@ -179,4 +179,30 @@ void main() {
       expect(api.lastBody?['lastFour'], null);
     },
   );
+
+  testWidgets('credit card explains debt prerequisite before saving', (
+    tester,
+  ) async {
+    final api = CardApi();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWith((ref) => api)],
+        child: const MaterialApp(home: CardsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add card'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('first create a Credit Card debt'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save card'))
+          .onPressed,
+      isNull,
+    );
+    expect(api.lastPath, isNull);
+  });
 }
