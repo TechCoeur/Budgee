@@ -88,6 +88,7 @@ builder.Services.AddSingleton<Budgee.Api.Jobs.ScheduledJobRunner>();
 builder.Services.AddHostedService<Budgee.Api.Jobs.ScheduledJobWorker>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<Budgee.Application.Cards.CardService>();
+builder.Services.AddScoped<Budgee.Application.Planning.DebtPaymentService>();
 builder.Services.AddScoped<PlanService>();
 builder.Services.AddScoped<Budgee.Application.Reports.WeeklyReportService>();
 builder.Services.AddScoped<Budgee.Application.Reminders.ReminderService>();
@@ -139,6 +140,17 @@ app.Use(async (context, next) =>
             app.Logger.LogWarning("Slow request: {Operation}, status {StatusCode}, elapsedMs {ElapsedMilliseconds}, request {RequestId}",
                 operation, context.Response.StatusCode, Math.Round(elapsed, 1), context.TraceIdentifier);
     }
+});
+// Most requests stay under the 16 KB body limit. Only writes that carry one private JPEG/PNG
+// (2 MB, about 2.7 MB as base64 JSON) may be larger.
+var imageUploads = new System.Text.RegularExpressions.Regex(
+    "^/api/v1/(cards/[0-9a-fA-F-]{36}/entries|debts/[0-9a-fA-F-]{36}/payments)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+app.Use((context, next) =>
+{
+    if (HttpMethods.IsPost(context.Request.Method) && imageUploads.IsMatch(context.Request.Path.Value ?? "") &&
+        context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+        limit.MaxRequestBodySize = 3 * 1024 * 1024;
+    return next(context);
 });
 app.UseCors("BudgeePwa");
 app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();

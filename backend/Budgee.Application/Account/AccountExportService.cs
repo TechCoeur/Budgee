@@ -21,6 +21,7 @@ public sealed record AccountExport(int SchemaVersion, DateTimeOffset GeneratedAt
     public IReadOnlyList<Card> Cards { get; init; } = [];
     public IReadOnlyList<CardEntry> CardEntries { get; init; } = [];
     public IReadOnlyList<CardEntryAttachment> CardEntryAttachments { get; init; } = [];
+    public IReadOnlyList<PaymentReceipt> PaymentReceipts { get; init; } = [];
     public IReadOnlyList<Milestone> Milestones { get; init; } = [];
     public IReadOnlyList<MilestoneSettings> MilestoneSettings { get; init; } = [];
 }
@@ -57,6 +58,7 @@ public sealed class AccountExportService(IBudgetStore store, TimeProvider clock)
             Cards = await All<Card>(ct),
             CardEntries = await All<CardEntry>(ct),
             CardEntryAttachments = await All<CardEntryAttachment>(ct),
+            PaymentReceipts = await All<PaymentReceipt>(ct),
             Milestones = await All<Milestone>(ct),
             MilestoneSettings = await All<MilestoneSettings>(ct)
         };

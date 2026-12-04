@@ -130,6 +130,18 @@ public static class BudgetEndpoints
             Write(context, store, new { id, input }, () => service.Pay(id, input, ct), ct));
         api.MapPost("/debts/{id:guid}/extra-payment", (Guid id, ConfirmExtraDebtPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.PayExtraDebt(id, input, ct), ct));
+        // BG-56: record and review payments inside a specific debt. Receipts are private and never listed with bytes.
+        api.MapPost("/debts/{id:guid}/payments", (Guid id, RecordDebtPayment input, DebtPaymentService payments, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => payments.Record(id, input, ct), ct));
+        api.MapGet("/debts/{id:guid}/payments", (Guid id, DebtPaymentService payments, CancellationToken ct) => payments.History(id, ct));
+        api.MapGet("/debts/{id:guid}/report", (Guid id, DateOnly? from, DateOnly? to, DebtPaymentService payments, CancellationToken ct) =>
+            payments.Report(id, from, to, ct));
+        api.MapGet("/payments/{id:guid}/receipt", async (Guid id, DebtPaymentService payments, HttpContext context, CancellationToken ct) =>
+        {
+            var receipt = await payments.Receipt(id, ct);
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { receipt.ContentType, receipt.FileName, receipt.Data });
+        });
         api.MapGet("/debts/strategy", async (DebtStrategyKind? strategy, long? monthlyExtraMinor, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
         {
             // Read-only guidance from one consistent snapshot; nothing is written.

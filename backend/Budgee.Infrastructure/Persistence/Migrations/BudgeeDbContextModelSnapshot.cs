@@ -618,6 +618,9 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.Property<long?>("FeesMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("HasReceipt")
+                        .HasColumnType("boolean");
+
                     b.Property<long?>("InterestMinor")
                         .HasColumnType("bigint");
 
@@ -631,6 +634,10 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -689,6 +696,47 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.ToTable("payment_corrections", "budgee", t =>
                         {
                             t.HasCheckConstraint("payment_correction_amounts", "\"AmountMinor\" > 0 AND (\"PrincipalMinor\" IS NULL OR (\"PrincipalMinor\" >= 0 AND \"PrincipalMinor\" <= \"AmountMinor\"))");
+                        });
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Obligations.PaymentReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("UserId", "Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "PaymentId")
+                        .IsUnique();
+
+                    b.ToTable("payment_receipts", "budgee", t =>
+                        {
+                            t.HasCheckConstraint("payment_receipt_size", "octet_length(\"Data\") BETWEEN 1 AND 2000000");
                         });
                 });
 
@@ -1013,6 +1061,16 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId", "OriginalPaymentId")
                         .HasPrincipalKey("UserId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Obligations.PaymentReceipt", b =>
+                {
+                    b.HasOne("Budgee.Domain.Obligations.Payment", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "PaymentId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

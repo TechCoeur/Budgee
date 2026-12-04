@@ -49,6 +49,10 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | GET | `/obligations/page?limit=100&afterId=UUID` | Stable tenant-scoped obligation page |
 | POST | `/obligations/{id}/pay` | Immutable partial/full payment and confirmed cash reduction |
 | POST | `/debts/{id}/extra-payment` | Additional debt repayment subject to safe-to-spend check |
+| POST | `/debts/{id}/payments` | BG-56 record a payment already made on this debt, optionally against one of its scheduled payments, with reference and private receipt. See [debt payments](debt-payments.md) |
+| GET | `/debts/{id}/payments` | BG-56 payment history for one debt, with linked corrections; never includes receipt bytes |
+| GET | `/debts/{id}/report?from=YYYY-MM-DD&to=YYYY-MM-DD` | BG-56 deterministic period report; defaults to the current month to date; up to one year |
+| GET | `/payments/{id}/receipt` | BG-56 owner-only receipt image (`no-store`); 404 for anyone else |
 | PUT | `/obligations/{id}/reservation` | Replace virtual reserved amount; zero releases it |
 | GET | `/payments` | Recorded payment confirmations |
 | GET | `/payments/page?limit=100&afterId=UUID` | Stable tenant-scoped payment page |

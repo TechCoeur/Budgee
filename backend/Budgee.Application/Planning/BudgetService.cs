@@ -22,7 +22,7 @@ public sealed record CreateDebt(string Name, long BalanceMinor, long MinimumMino
 public sealed record ChangeFutureDebt(long MinimumMinor, DateOnly DueOn, int? AnnualRateBps, string Type, Frequency Frequency);
 public sealed record CorrectDebtBalance(long NewBalanceMinor, string Reason);
 public sealed record ConfirmPayment(long AmountMinor, long? PrincipalMinor = null, long? InterestMinor = null, long? FeesMinor = null, bool AllocationUnknown = false,
-    bool ReportedActual = false, DateOnly? ActualOn = null, string? Reason = null);
+    bool ReportedActual = false, DateOnly? ActualOn = null, string? Reason = null, string? Reference = null);
 public sealed record ConfirmExtraDebtPayment(long AmountMinor, long? PrincipalMinor = null, long? InterestMinor = null, long? FeesMinor = null, bool AllocationUnknown = false, DateOnly? ActualOn = null);
 public sealed record ReversePayment(string Reason);
 public sealed record CorrectPayment(CorrectionKind Kind, long AmountMinor, long? PrincipalMinor, string Reason);
@@ -250,6 +250,8 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         Rules.Require(actualOn <= Today, "INVALID_DATE", "Actual payment date cannot be in the future.");
         var reason = input.Reason?.Trim() ?? "";
         Rules.Require(!input.ReportedActual || reason.Length is >= 1 and <= 200, "REASON_REQUIRED", "Explain the reported actual expense in 200 characters or fewer.");
+        var reference = string.IsNullOrWhiteSpace(input.Reference) ? null : input.Reference.Trim();
+        Rules.Require(reference is null || reference.Length <= 100, "INVALID_REFERENCE", "Enter a reference number of 100 characters or fewer.");
         if (input.ReportedActual)
         {
             item.OriginalEstimateMinor ??= item.AmountMinor;
@@ -283,7 +285,7 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
                     activeMinor = item.ReservedMinor }) });
         var payment = new Payment { UserId = user.Id, ObligationId = id, AmountMinor = input.AmountMinor,
             PrincipalMinor = input.PrincipalMinor, InterestMinor = input.InterestMinor, FeesMinor = input.FeesMinor,
-            AllocationUnknown = input.AllocationUnknown, ActualOn = actualOn, Reason = reason, ConfirmedAt = clock.GetUtcNow() };
+            AllocationUnknown = input.AllocationUnknown, ActualOn = actualOn, Reason = reason, Reference = reference, ConfirmedAt = clock.GetUtcNow() };
         store.Add(payment); Audit("PaymentConfirmed", payment.Id); return new(payment.Id);
     }
     public async Task<MutationResult> Reverse(Guid id, ReversePayment input, CancellationToken ct)
