@@ -18,12 +18,14 @@ class CardsScreen extends ConsumerWidget {
     final institution = TextEditingController();
     final lastFour = TextEditingController();
     final cap = TextEditingController();
+    final creditLimit = TextEditingController();
     final cutoff = TextEditingController(text: '15');
     final due = TextEditingController(text: '5');
     final warning = TextEditingController(text: '80');
     var kind = 0;
     var period = 0;
     String? debtId;
+    ModalRoute<dynamic>? dialogRoute;
     try {
       final debts = await ref.read(recordsProvider('/debts').future);
       if (!context.mounted) return;
@@ -37,124 +39,138 @@ class CardsScreen extends ConsumerWidget {
           .toList();
       final saved = await showDialog<bool>(
         context: context,
-        builder: (dialog) => StatefulBuilder(
-          builder: (context, setDialog) => AlertDialog(
-            title: const Text('Add spending guardrail'),
-            content: SizedBox(
-              width: 420,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Manually entered activity only. Budgee cannot see bank transactions.',
-                    ),
-                    DropdownButtonFormField<int>(
-                      initialValue: kind,
-                      decoration: const InputDecoration(labelText: 'Card type'),
-                      items: const [
-                        DropdownMenuItem(value: 0, child: Text('Credit')),
-                        DropdownMenuItem(value: 1, child: Text('Debit')),
-                      ],
-                      onChanged: (v) => setDialog(() {
-                        kind = v!;
-                        period = kind == 0 ? 0 : 2;
-                      }),
-                    ),
-                    TextField(
-                      controller: name,
-                      decoration: const InputDecoration(
-                        labelText: 'Card nickname',
+        builder: (dialog) {
+          dialogRoute = ModalRoute.of(dialog);
+          return StatefulBuilder(
+            builder: (context, setDialog) => AlertDialog(
+              title: const Text('Add spending guardrail'),
+              content: SizedBox(
+                width: 420,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Manually entered activity only. Budgee cannot see bank transactions.',
                       ),
-                    ),
-                    TextField(
-                      controller: institution,
-                      decoration: const InputDecoration(
-                        labelText: 'Bank or institution',
-                      ),
-                    ),
-                    TextField(
-                      controller: lastFour,
-                      maxLength: 4,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Last four digits (optional)',
-                      ),
-                    ),
-                    if (kind == 0) ...[
-                      DropdownButtonFormField<String>(
-                        initialValue: debtId,
-                        decoration: const InputDecoration(
-                          labelText: 'Existing credit card debt',
-                        ),
-                        items: creditDebts
-                            .map(
-                              (d) => DropdownMenuItem(
-                                value: d['id'] as String,
-                                child: Text(d['name'] as String),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (v) => setDialog(() => debtId = v),
-                      ),
-                      TextField(
-                        controller: cutoff,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Statement cutoff day (1–31)',
-                        ),
-                      ),
-                      TextField(
-                        controller: due,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Payment due day (1–31)',
-                        ),
-                      ),
-                    ] else
                       DropdownButtonFormField<int>(
-                        initialValue: period,
+                        initialValue: kind,
                         decoration: const InputDecoration(
-                          labelText: 'Spending period',
+                          labelText: 'Card type',
                         ),
                         items: const [
-                          DropdownMenuItem(value: 1, child: Text('Weekly')),
-                          DropdownMenuItem(value: 2, child: Text('Monthly')),
+                          DropdownMenuItem(value: 0, child: Text('Credit')),
+                          DropdownMenuItem(value: 1, child: Text('Debit')),
                         ],
-                        onChanged: (v) => setDialog(() => period = v!),
+                        onChanged: (v) => setDialog(() {
+                          kind = v!;
+                          period = kind == 0 ? 0 : 2;
+                        }),
                       ),
-                    TextField(
-                      controller: cap,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                      TextField(
+                        controller: name,
+                        decoration: const InputDecoration(
+                          labelText: 'Card nickname',
+                        ),
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Personal spending cap (PHP)',
+                      TextField(
+                        controller: institution,
+                        decoration: const InputDecoration(
+                          labelText: 'Bank or institution',
+                        ),
                       ),
-                    ),
-                    TextField(
-                      controller: warning,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Early warning at %',
+                      TextField(
+                        controller: lastFour,
+                        maxLength: 4,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Last four digits (optional)',
+                        ),
                       ),
-                    ),
-                  ],
+                      if (kind == 0) ...[
+                        DropdownButtonFormField<String>(
+                          initialValue: debtId,
+                          decoration: const InputDecoration(
+                            labelText: 'Existing credit card debt',
+                          ),
+                          items: creditDebts
+                              .map(
+                                (d) => DropdownMenuItem(
+                                  value: d['id'] as String,
+                                  child: Text(d['name'] as String),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) => setDialog(() => debtId = v),
+                        ),
+                        TextField(
+                          controller: cutoff,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Statement cutoff day (1–31)',
+                          ),
+                        ),
+                        TextField(
+                          controller: due,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Payment due day (1–31)',
+                          ),
+                        ),
+                        TextField(
+                          controller: creditLimit,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            labelText: 'Bank credit limit (PHP, optional)',
+                          ),
+                        ),
+                      ] else
+                        DropdownButtonFormField<int>(
+                          initialValue: period,
+                          decoration: const InputDecoration(
+                            labelText: 'Spending period',
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 1, child: Text('Weekly')),
+                            DropdownMenuItem(value: 2, child: Text('Monthly')),
+                          ],
+                          onChanged: (v) => setDialog(() => period = v!),
+                        ),
+                      TextField(
+                        controller: cap,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Personal spending cap (PHP)',
+                        ),
+                      ),
+                      TextField(
+                        controller: warning,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Early warning at %',
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('Save'),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ),
+          );
+        },
       );
       if (saved != true) return;
       if (kind == 0 && debtId == null) {
@@ -170,6 +186,9 @@ class CardsScreen extends ConsumerWidget {
         'cutoffDay': kind == 0 ? int.parse(cutoff.text) : null,
         'dueDay': kind == 0 ? int.parse(due.text) : null,
         'capMinor': parseMinor(cap.text),
+        'creditLimitMinor': kind == 0 && creditLimit.text.trim().isNotEmpty
+            ? parseMinor(creditLimit.text)
+            : null,
         'warningPercent': int.parse(warning.text),
         'alertsEnabled': true,
       });
@@ -186,11 +205,13 @@ class CardsScreen extends ConsumerWidget {
         );
       }
     } finally {
+      await dialogRoute?.completed;
       for (final field in [
         name,
         institution,
         lastFour,
         cap,
+        creditLimit,
         cutoff,
         due,
         warning,
@@ -290,8 +311,20 @@ class _CardTile extends ConsumerWidget {
                 ),
               ),
             if (credit)
-              Text(
-                'Outstanding: ${formatMinor(summary['outstandingMinor'] as int)} · Due day: ${card['dueDay']}',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Outstanding: ${formatMinor(summary['outstandingMinor'] as int)}',
+                  ),
+                  if (summary['availableCreditMinor'] != null)
+                    Text(
+                      'Estimated available credit: ${formatMinor(summary['availableCreditMinor'] as int)}',
+                    ),
+                  Text(
+                    'Next cutoff: ${summary['periodEnd']} · ${summary['nextPaymentDueOn'] == null ? 'No upcoming payment recorded' : 'Next recorded payment: ${summary['nextPaymentDueOn']}'}',
+                  ),
+                ],
               )
             else
               Text(
@@ -324,50 +357,54 @@ class _CardTile extends ConsumerWidget {
     );
     final warning = TextEditingController(text: '${card['warningPercent']}');
     var enabled = card['alertsEnabled'] as bool;
+    ModalRoute<dynamic>? dialogRoute;
     try {
       final saved = await showDialog<bool>(
         context: context,
-        builder: (dialog) => StatefulBuilder(
-          builder: (context, setDialog) => AlertDialog(
-            title: const Text('Personal spending guardrail'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: cap,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+        builder: (dialog) {
+          dialogRoute = ModalRoute.of(dialog);
+          return StatefulBuilder(
+            builder: (context, setDialog) => AlertDialog(
+              title: const Text('Personal spending guardrail'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: cap,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Spending cap (PHP)',
+                    ),
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Spending cap (PHP)',
+                  TextField(
+                    controller: warning,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Early warning at %',
+                    ),
                   ),
+                  SwitchListTile(
+                    title: const Text('Show early warnings'),
+                    value: enabled,
+                    onChanged: (value) => setDialog(() => enabled = value),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('Cancel'),
                 ),
-                TextField(
-                  controller: warning,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Early warning at %',
-                  ),
-                ),
-                SwitchListTile(
-                  title: const Text('Show early warnings'),
-                  value: enabled,
-                  onChanged: (value) => setDialog(() => enabled = value),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('Save'),
                 ),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-        ),
+          );
+        },
       );
       if (saved != true) return;
       await ref.read(apiProvider).write('/cards/${card['id']}', {
@@ -380,6 +417,7 @@ class _CardTile extends ConsumerWidget {
         'cutoffDay': card['cutoffDay'],
         'dueDay': card['dueDay'],
         'capMinor': parseMinor(cap.text),
+        'creditLimitMinor': card['creditLimitMinor'],
         'warningPercent': int.parse(warning.text),
         'alertsEnabled': enabled,
       }, method: 'PUT');
@@ -398,6 +436,7 @@ class _CardTile extends ConsumerWidget {
         );
       }
     } finally {
+      await dialogRoute?.completed;
       cap.dispose();
       warning.dispose();
     }
@@ -417,76 +456,82 @@ class _CardTile extends ConsumerWidget {
     );
     final credit = card['kind'] == 'Credit';
     var kind = 0;
+    ModalRoute<dynamic>? dialogRoute;
     try {
       final saved = await showDialog<bool>(
         context: context,
-        builder: (dialog) => StatefulBuilder(
-          builder: (context, setDialog) => AlertDialog(
-            title: Text('Record ${card['name']} activity'),
-            content: SizedBox(
-              width: 380,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DropdownButtonFormField<int>(
-                      initialValue: kind,
-                      decoration: const InputDecoration(labelText: 'Activity'),
-                      items: [
-                        const DropdownMenuItem(
-                          value: 0,
-                          child: Text('Purchase'),
+        builder: (dialog) {
+          dialogRoute = ModalRoute.of(dialog);
+          return StatefulBuilder(
+            builder: (context, setDialog) => AlertDialog(
+              title: Text('Record ${card['name']} activity'),
+              content: SizedBox(
+                width: 380,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<int>(
+                        initialValue: kind,
+                        decoration: const InputDecoration(
+                          labelText: 'Activity',
                         ),
-                        if (!credit)
+                        items: [
                           const DropdownMenuItem(
-                            value: 4,
-                            child: Text('Debit deposit'),
+                            value: 0,
+                            child: Text('Purchase'),
                           ),
-                        if (!credit)
-                          const DropdownMenuItem(
-                            value: 5,
-                            child: Text('Debit withdrawal'),
-                          ),
-                      ],
-                      onChanged: (v) => setDialog(() => kind = v!),
-                    ),
-                    TextField(
-                      controller: amount,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                          if (!credit)
+                            const DropdownMenuItem(
+                              value: 4,
+                              child: Text('Debit deposit'),
+                            ),
+                          if (!credit)
+                            const DropdownMenuItem(
+                              value: 5,
+                              child: Text('Debit withdrawal'),
+                            ),
+                        ],
+                        onChanged: (v) => setDialog(() => kind = v!),
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Amount (PHP)',
+                      TextField(
+                        controller: amount,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Amount (PHP)',
+                        ),
                       ),
-                    ),
-                    TextField(
-                      controller: date,
-                      decoration: const InputDecoration(
-                        labelText: 'Date (YYYY-MM-DD)',
+                      TextField(
+                        controller: date,
+                        decoration: const InputDecoration(
+                          labelText: 'Date (YYYY-MM-DD)',
+                        ),
                       ),
-                    ),
-                    TextField(
-                      controller: note,
-                      decoration: const InputDecoration(
-                        labelText: 'Note (optional)',
+                      TextField(
+                        controller: note,
+                        decoration: const InputDecoration(
+                          labelText: 'Note (optional)',
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('Record'),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: const Text('Record'),
-              ),
-            ],
-          ),
-        ),
+          );
+        },
       );
       if (saved != true) return;
       final parsedDate = DateTime.tryParse(date.text);
@@ -513,6 +558,7 @@ class _CardTile extends ConsumerWidget {
         ).showSnackBar(const SnackBar(content: Text('Enter a valid amount.')));
       }
     } finally {
+      await dialogRoute?.completed;
       amount.dispose();
       note.dispose();
       date.dispose();
@@ -618,33 +664,37 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
 
   Future<void> _change(Map<String, dynamic> entry, bool refund) async {
     final input = TextEditingController();
+    ModalRoute<dynamic>? dialogRoute;
     try {
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (dialog) => AlertDialog(
-          title: Text(refund ? 'Record refund' : 'Reverse entry'),
-          content: TextField(
-            controller: input,
-            keyboardType: refund
-                ? const TextInputType.numberWithOptions(decimal: true)
-                : TextInputType.text,
-            decoration: InputDecoration(
-              labelText: refund
-                  ? 'Refund amount (PHP)'
-                  : 'Reason for correction',
+        builder: (dialog) {
+          dialogRoute = ModalRoute.of(dialog);
+          return AlertDialog(
+            title: Text(refund ? 'Record refund' : 'Reverse entry'),
+            content: TextField(
+              controller: input,
+              keyboardType: refund
+                  ? const TextInputType.numberWithOptions(decimal: true)
+                  : TextInputType.text,
+              decoration: InputDecoration(
+                labelText: refund
+                    ? 'Refund amount (PHP)'
+                    : 'Reason for correction',
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Confirm'),
-            ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Confirm'),
+              ),
+            ],
+          );
+        },
       );
       if (confirmed != true) return;
       if (refund) {
@@ -682,6 +732,7 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
         ).showSnackBar(const SnackBar(content: Text('Enter a valid amount.')));
       }
     } finally {
+      await dialogRoute?.completed;
       input.dispose();
     }
   }

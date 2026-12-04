@@ -110,6 +110,37 @@ void main() {
   });
 
   testWidgets(
+    'credit card separates cycle, outstanding and estimated available credit',
+    (tester) async {
+      final api = CardApi();
+      final credit = cardSummary('Credit', 'near');
+      (credit['card'] as Map<String, dynamic>)['kind'] = 'Credit';
+      (credit['card'] as Map<String, dynamic>)['dueDay'] = 5;
+      credit['outstandingMinor'] = 550000;
+      credit['availableCreditMinor'] = 450000;
+      credit['nextPaymentDueOn'] = '2026-12-05';
+      api.cards = [credit];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWith((ref) => api)],
+          child: const MaterialApp(home: CardsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Outstanding: ₱5,500.00'), findsOneWidget);
+      expect(
+        find.textContaining('Estimated available credit: ₱4,500.00'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Next cutoff: 2026-12-31'), findsOneWidget);
+      expect(
+        find.textContaining('Next recorded payment: 2026-12-05'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     'card form sends manual debit settings without card credentials',
     (tester) async {
       final api = CardApi();

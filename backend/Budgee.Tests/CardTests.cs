@@ -94,7 +94,7 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             annualRateBps = 0, dueOn = Today, type = "CreditCard", frequency = "Once" }));
         var card = await Read(await Write(client, "/cards", new { name = "Credit", institution = "Test", kind = "Credit",
             debtId = debt.GetProperty("id").GetGuid(), period = "StatementCycle", cutoffDay = 15, dueDay = 5,
-            capMinor = 2000, warningPercent = 80 }));
+            capMinor = 2000, creditLimitMinor = 10000, warningPercent = 80 }));
         var id = card.GetProperty("id").GetGuid();
         await Read(await Write(client, $"/cards/{id}/entries", new { kind = "Purchase", amountMinor = 1000, actualOn = Today }));
         Assert.Equal(6000, (await client.GetFromJsonAsync<JsonElement>("/api/v1/debts"))[0].GetProperty("balanceMinor").GetInt64());
@@ -106,6 +106,10 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             actualOn = Today, paymentId }));
         Assert.Equal(9500, (await client.GetFromJsonAsync<JsonElement>("/api/v1/me")).GetProperty("availableMinor").GetInt64());
         Assert.Equal(5500, (await client.GetFromJsonAsync<JsonElement>("/api/v1/debts"))[0].GetProperty("balanceMinor").GetInt64());
+        var summary = (await Cards(client))[0];
+        Assert.Equal(4500, summary.GetProperty("availableCreditMinor").GetInt64());
+        Assert.Equal(1000, summary.GetProperty("spentMinor").GetInt64());
+        Assert.Equal(Today, summary.GetProperty("nextPaymentDueOn").GetString());
     }
 
     [Fact]

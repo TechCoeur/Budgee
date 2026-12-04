@@ -30,7 +30,7 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<Card>().Property(x => x.LastFour).HasMaxLength(4);
         b.Entity<Card>().HasOne<Debt>().WithMany().HasForeignKey(x => new { x.UserId, x.DebtId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Card>().HasIndex(x => new { x.UserId, x.DebtId }).IsUnique();
-        b.Entity<Card>().ToTable(t => t.HasCheckConstraint("card_guardrails", "\"CapMinor\" > 0 AND \"WarningPercent\" BETWEEN 1 AND 99 AND (\"CutoffDay\" IS NULL OR \"CutoffDay\" BETWEEN 1 AND 31) AND (\"DueDay\" IS NULL OR \"DueDay\" BETWEEN 1 AND 31)"));
+        b.Entity<Card>().ToTable(t => t.HasCheckConstraint("card_guardrails", "\"CapMinor\" > 0 AND (\"CreditLimitMinor\" IS NULL OR \"CreditLimitMinor\" > 0) AND \"WarningPercent\" BETWEEN 1 AND 99 AND (\"CutoffDay\" IS NULL OR \"CutoffDay\" BETWEEN 1 AND 31) AND (\"DueDay\" IS NULL OR \"DueDay\" BETWEEN 1 AND 31)"));
         b.Entity<CardEntry>().HasOne<Card>().WithMany().HasForeignKey(x => new { x.UserId, x.CardId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<CardEntry>().HasOne<CardEntry>().WithMany().HasForeignKey(x => new { x.UserId, x.OriginalEntryId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<CardEntry>().HasOne<Payment>().WithMany().HasForeignKey(x => new { x.UserId, x.PaymentId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);

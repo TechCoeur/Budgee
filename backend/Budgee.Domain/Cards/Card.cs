@@ -17,6 +17,7 @@ public sealed class Card : OwnedRecord
     public int? CutoffDay { get; set; }
     public int? DueDay { get; set; }
     public long CapMinor { get; set; }
+    public long? CreditLimitMinor { get; set; }
     public int WarningPercent { get; set; } = 80;
     public bool AlertsEnabled { get; set; } = true;
     public DateTimeOffset UpdatedAt { get; set; }

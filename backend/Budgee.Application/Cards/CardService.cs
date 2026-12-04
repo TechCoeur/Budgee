@@ -10,13 +10,14 @@ namespace Budgee.Application.Cards;
 
 public sealed record SaveCard(string Name, string Institution, string? LastFour, CardKind Kind,
     Guid? DebtId, CardPeriod Period, int? CutoffDay, int? DueDay, long CapMinor,
-    int WarningPercent = 80, bool AlertsEnabled = true);
+    int WarningPercent = 80, bool AlertsEnabled = true, long? CreditLimitMinor = null);
 public sealed record AddCardEntry(CardEntryKind Kind, long AmountMinor, DateOnly ActualOn,
     string? Note = null, Guid? OriginalEntryId = null, Guid? PaymentId = null);
 public sealed record CorrectCardEntry(string Reason);
 public sealed record CardSummary(Card Card, DateOnly PeriodStart, DateOnly PeriodEnd,
     long SpentMinor, long RemainingMinor, long? OutstandingMinor, long? AvailableCreditMinor,
-    long? RecordedCashMinor, long? SafeToSpendMinor, string Warning, DateTimeOffset LastUpdatedAt);
+    long? RecordedCashMinor, long? SafeToSpendMinor, string Warning, DateTimeOffset LastUpdatedAt,
+    DateOnly? NextPaymentDueOn);
 
 public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvider clock, BudgetService budget)
 {
@@ -34,6 +35,10 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
             input.WarningPercent is >= 1 and <= 99, "INVALID_CARD", "Check the card type and warning threshold.");
         Rules.Require(input.LastFour is null || input.LastFour.Length == 4 && input.LastFour.All(char.IsAsciiDigit),
             "INVALID_CARD", "Enter only the card's last four digits.");
+        Rules.Require(input.Kind == CardKind.Credit
+            ? input.CreditLimitMinor is null || input.CreditLimitMinor > 0 && input.CreditLimitMinor <= Rules.MaximumAmount
+            : input.CreditLimitMinor is null,
+            "INVALID_CARD", "Credit limit must be positive when known, and only applies to credit cards.");
         Rules.Require(input.Kind == CardKind.Credit
             ? input.DebtId is not null && input.Period == CardPeriod.StatementCycle &&
               input.CutoffDay is >= 1 and <= 31 && input.DueDay is >= 1 and <= 31
@@ -58,6 +63,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
         var card = new Card { UserId = user.Id, Name = input.Name.Trim(), Institution = input.Institution.Trim(),
             LastFour = input.LastFour, Kind = input.Kind, DebtId = input.DebtId, Period = input.Period,
             CutoffDay = input.CutoffDay, DueDay = input.DueDay, CapMinor = input.CapMinor,
+            CreditLimitMinor = input.CreditLimitMinor,
             WarningPercent = input.WarningPercent, AlertsEnabled = input.AlertsEnabled, UpdatedAt = clock.GetUtcNow() };
         store.Add(card); Audit("CardCreated", card.Id);
         return card;
@@ -71,7 +77,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
             "CARD_IDENTITY_FIXED", "Card type and linked debt cannot change after setup.", 409);
         card.Name = input.Name.Trim(); card.Institution = input.Institution.Trim(); card.LastFour = input.LastFour;
         card.Period = input.Period; card.CutoffDay = input.CutoffDay; card.DueDay = input.DueDay;
-        card.CapMinor = input.CapMinor; card.WarningPercent = input.WarningPercent;
+        card.CapMinor = input.CapMinor; card.CreditLimitMinor = input.CreditLimitMinor; card.WarningPercent = input.WarningPercent;
         card.AlertsEnabled = input.AlertsEnabled; card.UpdatedAt = clock.GetUtcNow();
         Audit("CardSettingsChanged", id); return card;
     }
@@ -211,9 +217,14 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
             var warning = spent >= card.CapMinor ? "limit" :
                 card.AlertsEnabled && spent * 100m >= card.CapMinor * card.WarningPercent ? "near" : "ok";
             var debt = card.DebtId is { } debtId ? await store.Find<Debt>(debtId, ct) : null;
+            var due = card.DebtId is { } linkedDebt
+                ? (await store.List<Obligation>(o => o.DebtId == linkedDebt && !o.IsCancelled && o.PaidMinor < o.AmountMinor, ct))
+                    .Where(o => o.DueOn >= Today).OrderBy(o => o.DueOn).Select(o => (DateOnly?)o.DueOn).FirstOrDefault()
+                : null;
             result.Add(new(card, start, end, spent, remaining, debt?.BalanceMinor,
-                null, card.Kind == CardKind.Debit ? wallet.AvailableMinor : null,
-                card.Kind == CardKind.Debit ? forecast.SafeToSpendMinor : null, warning, card.UpdatedAt));
+                card.CreditLimitMinor is { } limit && debt is not null ? Math.Max(0, limit - debt.BalanceMinor) : null,
+                card.Kind == CardKind.Debit ? wallet.AvailableMinor : null,
+                card.Kind == CardKind.Debit ? forecast.SafeToSpendMinor : null, warning, card.UpdatedAt, due));
         }
         return result;
     }
