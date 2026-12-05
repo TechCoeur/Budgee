@@ -20,6 +20,12 @@ Date: 5 December 2026 (Asia/Manila). Baseline `d10cfe1`; isolated review branch 
 | Supabase confirmation/recovery exports | Generated and tested against master, provider URL token preserved; NOT installed remotely |
 | Native device builds/provider auth smoke | NOT RUN locally for this change; CI native build workflow remains available; no device/provider behavior claimed |
 
+## GitHub verification
+
+The implementation at source commit `5e3acc5eec578189985638ef837954d739e3c5aa` subsequently passed [Budgee CI run 298](https://github.com/TechCoeur/Budgee/actions/runs/47534187211): **287/287 backend tests**, mobile formatting/analysis/tests, 17 Python helper tests, EF model drift check, Docker image build and repeatable-migration container smoke checks. The log explicitly records “Container and repeatable migration smoke checks passed.” This resolves the full database/API regression gate despite the local Docker limitation below.
+
+[PWA preview run 241](https://github.com/TechCoeur/Budgee/actions/runs/47534187584) passed its configured web build and artifact upload; `deploy-cloudflare` was **skipped**. [Native build run 243](https://github.com/TechCoeur/Budgee/actions/runs/47534187193) was still running Android APK and unsigned iOS release builds when this evidence was recorded; no native pass is claimed here. Later documentation-only commits do not alter the tested application/API code or assets. See [draft PR #41](https://github.com/TechCoeur/Budgee/pull/41) for current check status.
+
 ## Docker limitation
 
 The full backend suite could not initialize disposable PostgreSQL containers: Testcontainers reported an unavailable Docker endpoint at `/var/run/docker.sock` and `/Users/techcoeur/.docker/run/docker.sock` (`Can't assign requested address`). Docker Desktop was started, but the socket remained unavailable on follow-up. The 159 fixture-setup failures are not evidence of passing financial/database regression checks. Rerun the full suite when Docker is reachable, or inspect the pull-request CI run for the exact reviewed commit. No database tests were disabled or weakened.
@@ -55,7 +61,7 @@ The test harness preloads bundled fonts and original images for screenshots. Ign
 
 ## Remaining release gates
 
-- Obtain a passing complete PostgreSQL/API regression run for the reviewed commit.
+- Confirm native release build results and complete device/provider auth checks; automated builds do not validate real sign-in or secure storage on a device.
 - Host the original PNGs on an approved HTTPS origin and install the reviewed Supabase exports, preserving callback configuration; validate signup and password recovery without sharing codes/signed URLs.
 - Check actual MIME rendering, image blocking, links, wrapping and dark appearance in Gmail, Outlook and Apple Mail. Browser layout and structural tests cannot prove those clients render identically.
 - Complete inbox placement/SPF/DKIM/DMARC under existing [BG-54](https://techcoeur.atlassian.net/browse/BG-54); no duplicate deliverability ticket was created.
