@@ -37,11 +37,14 @@ done
 $ready || { echo 'Disposable PostgreSQL did not become ready.' >&2; exit 1; }
 docker exec -i "$database" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 < database/bootstrap-role.sql
 docker exec "$database" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE budgee_api PASSWORD 'foundation-test-only';" >/dev/null
+# Login MFA stays on: the API refuses to start without SMTP settings. The smoke test never sends mail,
+# so these are placeholders.
 docker run -d --name "$api" --network "$network" -p 127.0.0.1::8080 \
   -e Supabase__Url=https://foundation-test.supabase.co \
   -e ASPNETCORE_ENVIRONMENT=Testing \
   -e PGPASSWORD=foundation-test-only \
   -e "ConnectionStrings__Budgee=Host=$database;Database=postgres;Username=budgee_api" \
+  -e Smtp__Host=smtp.invalid -e Smtp__Username=smoke -e Smtp__Password=smoke-test-only -e Smtp__From=codes@example.invalid \
   -e AllowedHosts=127.0.0.1 "$image" >/dev/null
 api_created=true
 port="$(docker inspect --format '{{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostPort}}' "$api")"

@@ -78,6 +78,9 @@ def main():
         "Logging__LogLevel__Default": "Warning",
         "Logging__LogLevel__Microsoft.EntityFrameworkCore": "None",
     })
+    # Login MFA needs SMTP settings. Without them, run this Development API with MFA off (allowed only in Development).
+    if not env.get("Smtp__Host"):
+        env["Security__MfaRequired"] = "false"
     artifact_dir = ROOT / "artifacts"
     artifact_dir.mkdir(exist_ok=True)
     dll = ROOT / "backend/Budgee.Api/bin/Release/net10.0/Budgee.Api.dll"

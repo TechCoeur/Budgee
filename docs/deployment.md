@@ -61,6 +61,8 @@ Configure secret values in Render, without committing them:
 | `AllowedHosts` | Actual `YOUR_SERVICE.onrender.com` host and any approved custom host, separated by semicolons |
 | `ASPNETCORE_ENVIRONMENT` | `Production` |
 | `ASPNETCORE_HTTP_PORTS` | `8080` |
+| `Smtp__Host`, `Smtp__Port` | `smtp.gmail.com`, `587` (login codes) |
+| `Smtp__Username`, `Smtp__Password`, `Smtp__From` | Sender mailbox, its Google app password, sender address. The API refuses to start without them; see `docs/security-login.md` |
 
 The Docker runtime runs as the built-in non-root .NET app user. Render terminates public HTTPS; the container listens on internal HTTP. The API allows browser requests only from the production Cloudflare Pages origin `https://budgee-1be.pages.dev`; update the `BudgeePwa` CORS policy if the production origin changes. No CORS exception is needed for native mobile clients. Keep the API behind Render's TLS ingress; do not expose internal HTTP elsewhere.
 
