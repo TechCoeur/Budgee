@@ -235,6 +235,7 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                       ),
                       const SizedBox(height: 20),
                       DropdownButtonFormField<int>(
+                        style: Theme.of(context).textTheme.bodyLarge,
                         initialValue: _kind,
                         decoration: const InputDecoration(
                           labelText: 'Card type',
@@ -300,6 +301,7 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                         if (widget.creditDebts.isNotEmpty) ...[
                           const SizedBox(height: 16),
                           DropdownButtonFormField<String>(
+                            style: Theme.of(context).textTheme.bodyLarge,
                             initialValue: _debtId,
                             isExpanded: true,
                             decoration: const InputDecoration(
@@ -364,6 +366,7 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                         ),
                       ] else
                         DropdownButtonFormField<int>(
+                          style: Theme.of(context).textTheme.bodyLarge,
                           initialValue: _period,
                           decoration: const InputDecoration(
                             labelText: 'Spending period',
@@ -615,25 +618,35 @@ class _CardTile extends ConsumerWidget {
               ),
             ],
             const SizedBox(height: Space.md),
-            FilledButton.icon(
-              onPressed: () => _addEntry(context, ref, card),
-              icon: const Icon(Icons.add),
-              label: const Text('Record activity'),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _addEntry(context, ref, card),
+                icon: const Icon(Icons.add),
+                label: const Text('Record activity'),
+              ),
             ),
             const SizedBox(height: Space.xs),
-            Wrap(
-              spacing: Space.sm,
+            Row(
               children: [
-                TextButton(
-                  onPressed: () => _settings(context, ref, card),
-                  child: const Text('Edit cap and warning'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(builder: (_) => _CardHistory(card)),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () => _settings(context, ref, card),
+                    icon: const Icon(Icons.tune, size: 18),
+                    label: const Text('Edit cap'),
                   ),
-                  child: const Text('View activity and corrections'),
+                ),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => _CardHistory(card),
+                      ),
+                    ),
+                    icon: const Icon(Icons.history, size: 18),
+                    label: const Text('Activity'),
+                  ),
                 ),
               ],
             ),
@@ -916,6 +929,7 @@ class _RecordCardActivityDialogState
                     ),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<int>(
+                      style: Theme.of(context).textTheme.bodyLarge,
                       initialValue: _kind,
                       decoration: const InputDecoration(
                         labelText: 'Activity type',
@@ -983,6 +997,7 @@ class _RecordCardActivityDialogState
                     if (_credit && _kind == 0) ...[
                       const SizedBox(height: 8),
                       DropdownButtonFormField<bool>(
+                        style: Theme.of(context).textTheme.bodyLarge,
                         initialValue: _installments,
                         decoration: const InputDecoration(
                           labelText: 'Payment terms',
@@ -1021,6 +1036,7 @@ class _RecordCardActivityDialogState
                         ),
                         const SizedBox(height: 16),
                         DropdownButtonFormField<int>(
+                          style: Theme.of(context).textTheme.bodyLarge,
                           initialValue: _interestMode,
                           decoration: const InputDecoration(
                             labelText: 'Expected interest (optional)',
@@ -1239,6 +1255,7 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
             content: SizedBox(
               width: 400,
               child: DropdownButtonFormField<String>(
+                style: Theme.of(context).textTheme.bodyLarge,
                 initialValue: selected,
                 isExpanded: true,
                 decoration: const InputDecoration(
@@ -1400,71 +1417,112 @@ class _CardHistoryState extends ConsumerState<_CardHistory> {
                 }
               },
             ),
-            const ListTile(
-              title: Text('Card activity'),
-              subtitle: Text(
-                'Link an existing payment to avoid deducting cash twice.',
-              ),
-            ),
             ListTile(
               leading: const Icon(Icons.link),
               title: const Text('Link a confirmed payment'),
+              subtitle: const Text(
+                'Link an existing payment to avoid deducting cash twice.',
+              ),
               onTap: _linkPayment,
             ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: SectionHeading('Entries'),
+            ),
             for (final entry in items)
-              ListTile(
-                title: Text(
-                  (entry['kind'] as String).replaceAllMapped(
-                    RegExp(r'([a-z])([A-Z])'),
-                    (m) => '${m[1]} ${m[2]}',
+              Card(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                (entry['kind'] as String).replaceAllMapped(
+                                  RegExp(r'([a-z])([A-Z])'),
+                                  (m) => '${m[1]} ${m[2]}',
+                                ),
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              formatMinor(entry['amountMinor'] as int),
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      DefaultTextStyle.merge(
+                        style: Theme.of(context).textTheme.bodySmall!
+                            .copyWith(fontSize: 13, height: 1.45),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              [
+                                formatDay(entry['actualOn']),
+                                if (entry['paymentId'] != null)
+                                  'Linked payment; correct in Debts or Expenses'
+                                else if (entry['note'] case final String note
+                                    when note.isNotEmpty)
+                                  note,
+                              ].join(' · '),
+                            ),
+                            if (entry['merchant'] != null)
+                              Text('Merchant: ${entry['merchant']}'),
+                            if (entry['itemReference'] != null)
+                              Text('Item / receipt: ${entry['itemReference']}'),
+                            if (entry['paymentPlan'] == 'Installments')
+                              Text(
+                                '${entry['installmentMonths']} months · Expected interest: ${_interestDescription(entry)}',
+                              ),
+                          ],
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          if (entry['hasApprovalSlip'] == true)
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                              ),
+                              onPressed: () => _viewSlip(entry),
+                              icon: const Icon(Icons.image_outlined, size: 18),
+                              label: const Text('View approval slip'),
+                            ),
+                          const Spacer(),
+                          if (entry['kind'] == 'Purchase' &&
+                              entry['paymentId'] == null)
+                            IconButton(
+                              tooltip: 'Refund purchase',
+                              icon: const Icon(Icons.undo),
+                              onPressed: () => _change(entry, true),
+                            ),
+                          if (entry['paymentId'] == null &&
+                              entry['kind'] != 'Correction' &&
+                              entry['kind'] != 'CreditPayment')
+                            IconButton(
+                              tooltip: 'Reverse entry',
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: () => _change(entry, false),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      entry['paymentId'] == null
-                          ? '${entry['actualOn']} · ${entry['note']}'
-                          : '${entry['actualOn']} · Linked payment; correct in Debts or Expenses',
-                    ),
-                    if (entry['merchant'] != null)
-                      Text('Merchant: ${entry['merchant']}'),
-                    if (entry['itemReference'] != null)
-                      Text('Item / receipt: ${entry['itemReference']}'),
-                    if (entry['paymentPlan'] == 'Installments')
-                      Text(
-                        '${entry['installmentMonths']} months · Expected interest: ${_interestDescription(entry)}',
-                      ),
-                    if (entry['hasApprovalSlip'] == true)
-                      TextButton.icon(
-                        onPressed: () => _viewSlip(entry),
-                        icon: const Icon(Icons.image_outlined),
-                        label: const Text('View approval slip'),
-                      ),
-                  ],
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(formatMinor(entry['amountMinor'] as int)),
-                    if (entry['kind'] == 'Purchase' &&
-                        entry['paymentId'] == null)
-                      IconButton(
-                        tooltip: 'Refund purchase',
-                        icon: const Icon(Icons.undo),
-                        onPressed: () => _change(entry, true),
-                      ),
-                    if (entry['paymentId'] == null &&
-                        entry['kind'] != 'Correction' &&
-                        entry['kind'] != 'CreditPayment')
-                      IconButton(
-                        tooltip: 'Reverse entry',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _change(entry, false),
-                      ),
-                  ],
-                ),
               ),
+            const SizedBox(height: 24),
           ],
         );
       },

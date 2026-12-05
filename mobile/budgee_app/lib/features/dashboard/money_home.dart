@@ -37,7 +37,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
           'My money plan',
           'Payment plan',
           'Room for savings',
-          'Financial Data',
+          'Financial data',
           'More',
         ][_tab],
       ),
@@ -101,39 +101,56 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               ),
   );
   Widget _more(BuildContext context) => ListView(
+    padding: const EdgeInsets.symmetric(vertical: 12),
     children: [
-      const ListTile(
-        title: Text('Settings'),
-        subtitle: Text('PHP · Asia/Manila'),
-        leading: Icon(Icons.settings_outlined),
-      ),
-      ListTile(
-        title: const Text('Wallet preferences'),
-        subtitle: const Text('Protected buffer, savings, and cash corrections'),
-        leading: const Icon(Icons.tune),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => const WalletSettingsScreen()),
+      Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Column(
+          children: [
+            const ListTile(
+              title: Text('Settings'),
+              subtitle: Text('PHP · Asia/Manila'),
+              leading: Icon(Icons.settings_outlined),
+            ),
+            const Divider(indent: 16, endIndent: 16),
+            ListTile(
+              title: const Text('Wallet preferences'),
+              subtitle: const Text(
+                'Protected buffer, savings, and cash corrections',
+              ),
+              leading: const Icon(Icons.tune),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const WalletSettingsScreen(),
+                ),
+              ),
+            ),
+            const Divider(indent: 16, endIndent: 16),
+            ListTile(
+              title: const Text('Privacy and account'),
+              subtitle: const Text(
+                'Review your data, export it, or request deletion',
+              ),
+              leading: const Icon(Icons.privacy_tip_outlined),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()),
+              ),
+            ),
+          ],
         ),
       ),
-      ListTile(
-        title: const Text('Sign out'),
-        leading: const Icon(Icons.logout),
-        onTap: () async {
-          await ref.read(authenticationProvider.notifier).signOut();
-        },
-      ),
-      ListTile(
-        title: const Text('Privacy and account'),
-        subtitle: const Text(
-          'Review your data, export it, or request deletion',
-        ),
-        leading: const Icon(Icons.privacy_tip_outlined),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()),
+      Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: ListTile(
+          title: const Text('Sign out'),
+          leading: const Icon(Icons.logout),
+          onTap: () async {
+            await ref.read(authenticationProvider.notifier).signOut();
+          },
         ),
       ),
       Padding(
@@ -146,9 +163,13 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
   Widget _financialData(BuildContext context) => ListView(
     padding: const EdgeInsets.symmetric(vertical: 12),
     children: [
-      const Padding(
-        padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
-        child: Text('Add and manage the details that shape your money plan.'),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        child: Text(
+          'Add and manage the details that shape your money plan.',
+          style: Theme.of(context).textTheme.bodyMedium!
+              .copyWith(color: inkMuted),
+        ),
       ),
       for (final entry in [
         ('income', 'Income sources', Icons.payments_outlined),
@@ -231,9 +252,9 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
       0,
       (sum, source) => sum + (source['amountMinor'] as int),
     );
-    return '\nConfirmed: ${formatMinor(allocation['confirmedMinor'] as int)}'
-        ' · Reserved: ${formatMinor(allocation['reservedMinor'] as int)}'
-        ' · Expected payday: ${formatMinor(expected)}'
+    return 'Confirmed: ${formatMinor(allocation['confirmedMinor'] as int)}'
+        ' · Reserved: ${formatMinor(allocation['reservedMinor'] as int)}\n'
+        'Expected payday: ${formatMinor(expected)}'
         ' · Shortfall: ${formatMinor(allocation['shortfallMinor'] as int)}';
   }
 
@@ -340,6 +361,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
           if (_tab == 1) ...[
             const SizedBox(height: 8),
             const PaydayPlanPanel(),
+            const SectionHeading('Accepted plan'),
             PlanVersions(forecast: plan),
           ],
           if (_tab == 2) ...[
@@ -353,15 +375,18 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               formatMinor(breakdown['plannedSavingsMinor'] as int),
               'Wallet preference plus active goal allocations. These are virtual protections.',
             ),
-            const Padding(
-              padding: EdgeInsets.all(16),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, Space.sm, 4, 0),
               child: Text(
                 'Additional savings is guidance after protected commitments and earlier shortages. '
                 'Only an explicit recorded contribution changes available cash or goal progress. '
                 'Budgee does not transfer money.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
+            const SectionHeading('Savings goals'),
             const SavingsGoalsPanel(),
+            const SizedBox(height: Space.md),
           ],
           if (shortages.isNotEmpty)
             Card(
@@ -371,10 +396,11 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Your plan has a projected shortage',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
+                    const SizedBox(height: Space.xs),
                     for (final s in shortages)
                       Text(
                         '${formatDay(s['on'])}: ${obligationNames[s['obligationId']] ?? 'Available cash'} '
@@ -406,53 +432,36 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                   ),
               ],
             ),
-          if (_tab != 2) ...[
+          if (_tab == 1 || (_tab == 0 && timeline.isNotEmpty)) ...[
             const SectionHeading('Upcoming in your plan'),
             if (timeline.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.sm),
                 child: Text(
                   'No upcoming items yet. Add income, debts, and expenses from Finance.',
+                  style: Theme.of(context).textTheme.bodyMedium!
+                      .copyWith(color: inkMuted),
                 ),
               ),
             for (final item in timeline)
-              Card(
-                child: ListTile(
-                  isThreeLine: true,
-                  leading: _TimelineIcon(
-                    income: item['kind'] == 'ExpectedIncome',
-                  ),
-                  title: Text(item['name'] as String),
-                  subtitle: Text(
-                    '${formatDay(item['on'])} · ${item['kind'] == 'ExpectedIncome' ? 'Expected income' : 'Planned payment'}\nProjected after: ${formatMinor(item['projectedBalanceMinor'] as int)}'
-                    '${funding[item['id']] == null ? '' : _fundingLabel(funding[item['id']]!)}'
-                    '${MediaQuery.textScalerOf(context).scale(14) >= 28 ? '\nAmount: ${formatMinor(item['amountMinor'] as int)}' : ''}',
-                  ),
-                  trailing: MediaQuery.textScalerOf(context).scale(14) >= 28
-                      ? null
-                      : Text(
-                          '${item['kind'] == 'ExpectedIncome' ? '+' : ''}'
-                          '${formatMinor(item['amountMinor'] as int)}',
-                          style: TextStyle(
-                            color: item['kind'] == 'ExpectedIncome'
-                                ? positive
-                                : ink,
-                          ),
+              _TimelineRow(
+                item: item as Map<String, dynamic>,
+                funding: funding[item['id']] == null
+                    ? null
+                    : _fundingLabel(funding[item['id']]!),
+                onTap: item['kind'] == 'ExpectedIncome'
+                    ? () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RecordsScreen('income'),
                         ),
-                  onTap: item['kind'] == 'ExpectedIncome'
-                      ? () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const RecordsScreen('income'),
-                          ),
-                        )
-                      : () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => ObligationActions(item),
-                          ),
+                      )
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => ObligationActions(item),
                         ),
-                ),
+                      ),
               ),
           ],
           const SizedBox(height: 16),
@@ -498,4 +507,77 @@ class _TimelineIcon extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// One upcoming plan line. The name and amount share the top line so the
+/// details underneath get the full card width, even on narrow phones.
+class _TimelineRow extends StatelessWidget {
+  const _TimelineRow({required this.item, required this.onTap, this.funding});
+  final Map<String, dynamic> item;
+  final String? funding;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final income = item['kind'] == 'ExpectedIncome';
+    final amount = formatMinor(item['amountMinor'] as int);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) >= 28;
+    final projected = item['projectedBalanceMinor'] as int;
+    return Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.fromLTRB(
+          Space.md,
+          Space.xs,
+          Space.md,
+          Space.xs,
+        ),
+        titleAlignment: ListTileTitleAlignment.top,
+        leading: _TimelineIcon(income: income),
+        title: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                item['name'] as String,
+                maxLines: largeText ? null : 2,
+                overflow: largeText ? null : TextOverflow.ellipsis,
+              ),
+            ),
+            if (!largeText) ...[
+              const SizedBox(width: Space.sm),
+              Text(
+                '${income ? '+' : ''}$amount',
+                style: TextStyle(color: income ? positive : ink),
+              ),
+            ],
+          ],
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text:
+                      '${formatDay(item['on'])} · ${income ? 'Expected income' : 'Planned payment'}\n',
+                ),
+                const TextSpan(text: 'Projected after: '),
+                TextSpan(
+                  text: formatMinor(projected),
+                  style: projected < 0
+                      ? const TextStyle(color: alertRed)
+                      : null,
+                ),
+                if (funding != null) TextSpan(text: '\n$funding'),
+                if (largeText) TextSpan(text: '\nAmount: $amount'),
+              ],
+            ),
+            style: text.bodySmall!.copyWith(fontSize: 13, height: 1.45),
+          ),
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
 }

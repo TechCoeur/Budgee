@@ -232,8 +232,8 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                   decimal: true,
                 ),
                 decoration: const InputDecoration(
-                  labelText:
-                      'Annual interest rate (%) — leave blank if unknown',
+                  labelText: 'Annual interest rate (%)',
+                  helperText: 'Leave blank if unknown',
                 ),
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) return null;
@@ -246,10 +246,16 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                 },
               ),
               DropdownButtonFormField<String>(
+                style: Theme.of(context).textTheme.bodyLarge,
                 initialValue: _debtType,
                 decoration: const InputDecoration(labelText: 'Debt type'),
                 items: {'Loan', 'CreditCard', 'Other', _debtType}
-                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .map(
+                      (v) => DropdownMenuItem(
+                        value: v,
+                        child: Text(v == 'CreditCard' ? 'Credit card' : v),
+                      ),
+                    )
                     .toList(),
                 onChanged: _busy ? null : (v) => setState(() => _debtType = v!),
               ),
@@ -276,6 +282,7 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               ),
             if (widget.existing == null || widget.kind == 'debt')
               DropdownButtonFormField<String>(
+                style: Theme.of(context).textTheme.bodyLarge,
                 initialValue: _frequency,
                 decoration: const InputDecoration(labelText: 'Repeat'),
                 items: ['Once', 'Weekly', 'Biweekly', 'Semimonthly', 'Monthly']
@@ -293,6 +300,7 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               ),
             if (widget.kind == 'income')
               SwitchListTile(
+                contentPadding: EdgeInsets.zero,
                 title: const Text('This is a payday'),
                 subtitle: const Text(
                   'Paydays start a payday period in your plan. Turn off for side income that should not split periods.',
@@ -302,12 +310,14 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               ),
             if (widget.kind == 'expense')
               SwitchListTile(
+                contentPadding: EdgeInsets.zero,
                 title: const Text('Variable estimate'),
                 value: _variable,
                 onChanged: _busy ? null : (v) => setState(() => _variable = v),
               ),
             if (widget.kind == 'expense')
               SwitchListTile(
+                contentPadding: EdgeInsets.zero,
                 title: const Text('Essential living expense'),
                 value: _essential,
                 onChanged: _busy ? null : (v) => setState(() => _essential = v),

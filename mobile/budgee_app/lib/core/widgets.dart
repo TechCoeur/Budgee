@@ -63,10 +63,15 @@ class MoneyCard extends StatelessWidget {
               style: text.titleSmall!.copyWith(color: hero ? mint : inkMuted),
             ),
             const SizedBox(height: Space.sm),
-            Text(
-              amount,
-              style: (hero ? text.displaySmall! : text.headlineSmall!).copyWith(
-                color: hero ? Colors.white : teal,
+            // Large balances shrink to fit instead of wrapping mid-number.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                amount,
+                maxLines: 1,
+                style: (hero ? text.displaySmall! : text.headlineSmall!)
+                    .copyWith(color: hero ? Colors.white : teal),
               ),
             ),
             const SizedBox(height: Space.sm),
@@ -231,4 +236,24 @@ class EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Vertical space between stacked form fields, so floating labels never
+/// touch the field above.
+const fieldGap = SizedBox(height: Space.md);
+
+/// A titled white card for grouping related lines on a screen.
+class SectionCard extends StatelessWidget {
+  const SectionCard({required this.children, super.key});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(Space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      ),
+    ),
+  );
 }

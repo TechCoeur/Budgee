@@ -80,6 +80,8 @@ class _IntervalCard extends StatelessWidget {
     return Card(
       child: ExpansionTile(
         initiallyExpanded: current,
+        shape: const Border(),
+        collapsedShape: const Border(),
         title: Text(paydayPeriodLabel(interval)),
         subtitle: Text(
           '${current ? 'Current period · ' : ''}'
@@ -126,7 +128,10 @@ class _IntervalCard extends StatelessWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(Space.sm + 4),
-              color: Theme.of(context).colorScheme.errorContainer,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.errorContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -135,25 +140,20 @@ class _IntervalCard extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   for (final s in shortages)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Tooltip(
-                            message: '${s['name']}',
-                            triggerMode: TooltipTriggerMode.tap,
-                            child: Text(
-                              '${s['name']}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          ' due ${formatDay(s['dueOn'])} is '
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Tooltip(
+                        message: '${s['name']}',
+                        triggerMode: TooltipTriggerMode.tap,
+                        child: Text(
+                          '${s['name']} due ${formatDay(s['dueOn'])} is '
                           '${formatMinor(s['shortfallMinor'] as int)} short',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ],
+                      ),
                     ),
+                  const SizedBox(height: Space.xs),
                   const Text(
                     'Nothing is paid automatically. Income that arrives after a due date cannot cover it.',
                   ),

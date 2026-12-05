@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/money.dart';
+import '../../core/widgets.dart';
+import '../../core/theme.dart';
 import '../../core/providers.dart';
 
 class WalletSettingsScreen extends ConsumerStatefulWidget {
@@ -132,27 +134,22 @@ class _WalletSettingsState extends ConsumerState<WalletSettingsScreen> {
               _loaded = true;
             }
             return ListView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
-                const Text(
+                MoneyCard(
+                  'Confirmed available cash',
+                  formatMinor(wallet['availableMinor'] as int),
                   'Budgee currently supports PHP and Asia/Manila. Changing currency is not available, so existing amounts always keep their original meaning.',
                 ),
-                const SizedBox(height: 20),
-                Text(
-                  'Confirmed available cash: ${formatMinor(wallet['availableMinor'] as int)}',
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Plan preferences',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+                const SectionHeading('Plan preferences'),
                 Form(
                   key: _preferencesForm,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: Space.md,
                     children: [
                       _amountField('Protected buffer', _buffer),
                       _amountField('Planned savings for this month', _savings),
-                      const SizedBox(height: 16),
                       FilledButton(
                         onPressed: _savingPreferences ? null : _savePreferences,
                         child: Text(
@@ -162,20 +159,21 @@ class _WalletSettingsState extends ConsumerState<WalletSettingsScreen> {
                     ],
                   ),
                 ),
-                const Divider(height: 40),
-                Text(
-                  'Correct confirmed cash',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const Padding(
-                  padding: EdgeInsets.only(top: 8, bottom: 12),
+                const SizedBox(height: Space.sm),
+                const SectionHeading('Correct confirmed cash'),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.md),
                   child: Text(
                     'Use this if your recorded cash no longer matches what you actually have. This adds an auditable correction and does not change past income or payments.',
+                    style: Theme.of(context).textTheme.bodyMedium!
+                        .copyWith(color: inkMuted),
                   ),
                 ),
                 Form(
                   key: _adjustmentForm,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: Space.md,
                     children: [
                       _amountField('Confirmed available cash now', _cash),
                       TextFormField(
@@ -188,7 +186,6 @@ class _WalletSettingsState extends ConsumerState<WalletSettingsScreen> {
                             ? null
                             : 'Enter a short reason for this correction.',
                       ),
-                      const SizedBox(height: 16),
                       FilledButton.tonal(
                         onPressed: _savingAdjustment ? null : _adjustCash,
                         child: Text(

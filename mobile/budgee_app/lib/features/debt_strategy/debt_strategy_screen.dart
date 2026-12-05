@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -160,7 +161,7 @@ class DebtStrategyView extends StatelessWidget {
         if (plan['projectionAvailable'] == true)
           MoneyCard(
             'Estimated debt-free',
-            '${plan['debtFreeMonth']}',
+            formatMonth(plan['debtFreeMonth']),
             'About ${plan['debtFreeMonths']} months, with about '
                 '${formatMinor(plan['totalInterestMinor'] as int)} interest.',
           )
@@ -203,7 +204,8 @@ class DebtStrategyView extends StatelessWidget {
       rate == null
           ? 'rate unknown'
           : '${(rate / 100).toStringAsFixed(2)}% a year',
-      if (debt['payoffMonth'] != null) 'paid off about ${debt['payoffMonth']}',
+      if (debt['payoffMonth'] != null)
+        'paid off about ${formatMonth(debt['payoffMonth'])}',
     ];
     final missing = (debt['missing'] as List<dynamic>).join(' ');
     return parts.join(' · ') + (missing.isEmpty ? '' : '\n$missing');

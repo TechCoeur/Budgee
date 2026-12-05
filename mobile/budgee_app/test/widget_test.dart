@@ -176,7 +176,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add financial details'));
     await tester.pumpAndSettle();
-    expect(find.text('Financial Data'), findsOneWidget);
+    expect(find.text('Financial data'), findsOneWidget);
     expect(find.text('Income sources'), findsOneWidget);
     expect(find.text('Debts & loans'), findsOneWidget);
     expect(find.text('Expenses'), findsOneWidget);
@@ -262,7 +262,13 @@ void main() {
         find.textContaining('currently supports PHP and Asia/Manila'),
         findsOneWidget,
       );
-      expect(find.text('Confirmed available cash: ₱100.00'), findsOneWidget);
+      expect(find.text('Confirmed available cash'), findsOneWidget);
+      expect(find.text('₱100.00'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Save cash correction'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Reason for correction'), findsOneWidget);
       expect(find.text('Save preferences'), findsOneWidget);
       expect(find.text('Save cash correction'), findsOneWidget);

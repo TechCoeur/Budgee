@@ -147,9 +147,12 @@ class _LoginState extends ConsumerState<LoginScreen> {
                       ),
                     ),
                   const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _busy ? null : () => _submit(false),
-                    child: Text(_busy ? 'Please wait…' : 'Sign in'),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _busy ? null : () => _submit(false),
+                      child: Text(_busy ? 'Please wait…' : 'Sign in'),
+                    ),
                   ),
                   TextButton(
                     onPressed: _busy ? null : () => _submit(true),
