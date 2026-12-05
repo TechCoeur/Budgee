@@ -25,14 +25,15 @@ services:
         sync: false
       - key: AllowedHosts
         sync: false
-      # Login codes (MFA). Google Workspace SMTP with an app password for the sender account.
-      - key: Smtp__Host
-        value: smtp.gmail.com
-      - key: Smtp__Port
-        value: "587"
-      - key: Smtp__Username
+      # Login codes (MFA). Render's free plan blocks SMTP ports, so send through the Gmail API over HTTPS.
+      # See docs/security-login.md for the one-time Google setup.
+      - key: Mail__Provider
+        value: gmail
+      - key: Gmail__ClientId
         sync: false
-      - key: Smtp__Password
+      - key: Gmail__ClientSecret
         sync: false
-      - key: Smtp__From
+      - key: Gmail__RefreshToken
+        sync: false
+      - key: Gmail__From
         sync: false

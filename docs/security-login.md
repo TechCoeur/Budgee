@@ -34,10 +34,29 @@ Email addresses, codes and SMTP errors are never logged.
 
 ## Deploy settings (Render)
 
-- `Smtp__Host` = `smtp.gmail.com`, `Smtp__Port` = `587`
-- `Smtp__Username` = the sender mailbox, `Smtp__Password` = a Google app password for it, `Smtp__From` = the sender address
+Render's free web services block outbound SMTP ports 25, 465 and 587 ([Render changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)), so production sends through the Gmail API over HTTPS with the same Google Workspace mailbox. The SMTP sender stays available for paid hosts (`Mail__Provider=smtp`).
 
-The API refuses to start without these, and refuses `Security__MfaRequired=false` outside Development or Testing.
+| Variable | Value |
+|---|---|
+| `Mail__Provider` | `gmail` |
+| `Gmail__ClientId`, `Gmail__ClientSecret` | The OAuth client from step 5 below |
+| `Gmail__RefreshToken` | From step 6 below |
+| `Gmail__From` | The sender mailbox address (or a verified "Send mail as" alias of it) |
+| `Gmail__FromName` | Optional, default `Budgee` |
+
+### One-time Google setup (signed in with the Workspace account)
+
+1. In [Google Cloud console](https://console.cloud.google.com/), create a project (for example "Budgee") inside the techcoeur.com organization.
+2. APIs & Services > Library > **Gmail API** > Enable.
+3. Google Auth Platform > Audience: choose **Internal**. Internal apps only serve the Workspace's own users, and their refresh tokens do not expire after 7 days the way External "Testing" apps do.
+4. Google Auth Platform > Data access: add the scope `https://www.googleapis.com/auth/gmail.send` (send only; Budgee cannot read mail).
+5. Google Auth Platform > Clients > Create client > **Web application**. Add the authorized redirect URI `https://developers.google.com/oauthplayground`. Copy the client ID and secret.
+6. Open the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground). Gear icon > tick "Use your own OAuth credentials" and paste the ID and secret. In step 1, type `https://www.googleapis.com/auth/gmail.send`, click Authorize APIs and sign in as the **sender mailbox**. In step 2, click "Exchange authorization code for tokens" and copy the refresh token.
+7. Put the values in Render, deploy, and sign in to test. Remove the `Smtp__*` values.
+
+A Workspace admin step is only needed if Google Admin > Security > API controls restricts apps; then mark this app as Trusted. The refresh token stops working if the sender mailbox's password changes or its access is revoked: repeat step 6 and update `Gmail__RefreshToken`.
+
+Failures are logged as `Login code delivery failed: GmailApiException, status token HTTP 400` (bad client or revoked refresh token) or `send HTTP 403` (scope missing or `Gmail__From` not allowed for that mailbox), without addresses, codes or Google's response body.
 
 Delivery to iCloud depends on BG-54 (SPF, DKIM and DMARC for the sending domain).
 

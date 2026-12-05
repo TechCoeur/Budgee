@@ -44,14 +44,8 @@ public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options) : ILogin
         var settings = options.Value;
         using var message = new MailMessage(new MailAddress(settings.From, settings.FromName), new MailAddress(email))
         {
-            Subject = "Your Budgee sign-in code",
-            Body = $"""
-                Your Budgee sign-in code is {code}
-
-                It expires in {(int)validFor.TotalMinutes} minutes and works once.
-
-                If you did not just sign in to Budgee, someone may know your password. Change it from the Budgee sign-in screen.
-                """,
+            Subject = LoginCodeEmail.Subject,
+            Body = LoginCodeEmail.Body(code, validFor),
             IsBodyHtml = false
         };
         using var client = new SmtpClient(settings.Host, settings.Port)
@@ -60,7 +54,7 @@ public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options) : ILogin
             DeliveryMethod = SmtpDeliveryMethod.Network,
             UseDefaultCredentials = false,
             Credentials = new NetworkCredential(settings.Username, settings.Password),
-            Timeout = 15000
+            Timeout = 10000 // fail fast when the host blocks outbound SMTP
         };
         await client.SendMailAsync(message, ct);
     }
@@ -157,7 +151,10 @@ public sealed partial class SessionSecurityService(
         catch (Exception e) when (e is not OperationCanceledException)
         {
             // Never log the address, code or provider response.
-            logger.LogError("Login code delivery failed: {ExceptionType}", e.GetType().Name);
+            // Safe diagnostics only: SMTP status and exception types, never the message text.
+            logger.LogError("Login code delivery failed: {ExceptionType}, status {SmtpStatus}, inner {InnerExceptionType}, socket error {SocketError}",
+                e.GetType().Name, (e as SmtpException)?.StatusCode.ToString() ?? (e is GmailApiException g ? $"{g.Step} HTTP {g.Status}" : "n/a"), e.InnerException?.GetType().Name ?? "none",
+                FindSocketError(e) ?? "n/a");
             await Execute("""UPDATE budgee.mfa_challenges SET "ClosedAt" = @now WHERE "Id" = @id""", ct, ("now", clock.GetUtcNow()), ("id", id));
             throw new RuleViolation("CODE_SEND_FAILED", "Could not send the code right now. Try again in a minute.", 503);
         }
@@ -217,6 +214,13 @@ public sealed partial class SessionSecurityService(
         var token = await Unlock(ct);
         await transaction.CommitAsync(ct);
         return new(row!.ExpiresAt, token);
+    }
+
+    private static string? FindSocketError(Exception e)
+    {
+        for (Exception? current = e; current is not null; current = current.InnerException)
+            if (current is System.Net.Sockets.SocketException socket) return socket.SocketErrorCode.ToString();
+        return null;
     }
 
     public const string ExpiredMessage = "Your sign-in has ended. Sign in again with your password and email code.";

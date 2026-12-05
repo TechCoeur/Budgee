@@ -86,11 +86,25 @@ builder.Services.AddOptions<SecuritySettings>().BindConfiguration("Security")
     .Validate(s => s.MfaRequired || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"),
         "Login MFA can only be turned off in Development or Testing.")
     .ValidateOnStart();
+// Login codes go out by SMTP (default) or the Gmail API over HTTPS (Mail__Provider=gmail), for
+// hosts such as Render's free plan that block outbound SMTP ports.
+static string MailProvider(IConfiguration config) => (config["Mail:Provider"] ?? "smtp").Trim().ToLowerInvariant();
+static bool CodesRequired(IConfiguration config) => config.GetValue("Security:MfaRequired", true);
 builder.Services.AddOptions<SmtpSettings>().BindConfiguration("Smtp")
-    .Validate<IConfiguration>((smtp, config) => !config.GetValue("Security:MfaRequired", true) || smtp.Complete,
+    .Validate<IConfiguration>((smtp, config) => MailProvider(config) is "smtp" or "gmail", "Set Mail__Provider to smtp or gmail.")
+    .Validate<IConfiguration>((smtp, config) => !CodesRequired(config) || MailProvider(config) != "smtp" || smtp.Complete,
         "Login codes need Smtp__Host, Smtp__Port, Smtp__Username, Smtp__Password and Smtp__From.")
     .ValidateOnStart();
-builder.Services.AddSingleton<ILoginCodeSender, SmtpLoginCodeSender>();
+builder.Services.AddOptions<GmailSettings>().BindConfiguration("Gmail")
+    .Validate<IConfiguration>((gmail, config) => !CodesRequired(config) || MailProvider(config) != "gmail" || gmail.Complete,
+        "Login codes by Gmail API need Gmail__ClientId, Gmail__ClientSecret, Gmail__RefreshToken and Gmail__From.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient(GmailLoginCodeSender.ClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<SmtpLoginCodeSender>();
+builder.Services.AddSingleton<GmailLoginCodeSender>();
+builder.Services.AddSingleton<ILoginCodeSender>(sp => MailProvider(sp.GetRequiredService<IConfiguration>()) == "gmail"
+    ? sp.GetRequiredService<GmailLoginCodeSender>()
+    : sp.GetRequiredService<SmtpLoginCodeSender>());
 builder.Services.AddScoped<SessionSecurityService>();
 builder.Services.AddHttpClient("supabase-auth", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHostedService<AccountDeletionWorker>();
