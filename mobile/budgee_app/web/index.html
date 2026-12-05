@@ -33,6 +33,17 @@
 
   <title>Budgee</title>
   <link rel="manifest" href="manifest.json">
+
+  <!--
+    iOS (Safari 26+ and Home Screen apps) colours the status bar area from the
+    page background, not from theme-color. Without this the page background is
+    white, so iOS draws a white band that fades into the ivory app background.
+    Matching Warm Ivory makes the top look solid. Android keeps using
+    theme-color for its status bar, so it is unchanged.
+  -->
+  <style>
+    html, body { background-color: #FFFCF6; }
+  </style>
 </head>
 <body>
   <!--
