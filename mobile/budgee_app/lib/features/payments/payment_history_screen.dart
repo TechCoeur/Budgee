@@ -115,11 +115,11 @@ class PaymentHistoryScreen extends ConsumerWidget {
                 children: [
                   if (paymentTiles.isNotEmpty) ...[
                     const _Heading('Payments'),
-                    ...paymentTiles,
+                    ...paymentTiles.map(_boxed),
                   ],
                   if (cardTiles.isNotEmpty) ...[
                     const _Heading('Card spending'),
-                    ...cardTiles,
+                    ...cardTiles.map(_boxed),
                   ],
                 ],
               );
@@ -129,6 +129,11 @@ class PaymentHistoryScreen extends ConsumerWidget {
       ),
     );
   }
+
+  static Widget _boxed(Widget tile) => Card(
+    margin: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 4),
+    child: tile,
+  );
 
   Widget _paymentTile(
     BuildContext context,

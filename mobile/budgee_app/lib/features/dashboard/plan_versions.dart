@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 
 class PlanVersions extends ConsumerStatefulWidget {
@@ -82,6 +84,7 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
               Text(
                 'Currently ${formatMinor(allocation['confirmedMinor'] as int)} confirmed.',
               ),
+              fieldGap,
               TextField(
                 controller: controller,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -91,6 +94,7 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
                   labelText: 'New amount in PHP',
                 ),
               ),
+              fieldGap,
               TextField(
                 controller: reason,
                 decoration: const InputDecoration(labelText: 'Reason'),
@@ -150,7 +154,7 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
                 ),
                 for (final item in affected)
                   Text(
-                    '${_name(accepted, item['obligationId'] as String)} · ${item['dueOn']}: '
+                    '${_name(accepted, item['obligationId'] as String)} · ${formatDay(item['dueOn'])}: '
                     '${formatMinor(item['shortfallMinor'] as int)} short after this change',
                   ),
                 if (preview['createsShortfall'] == true)
@@ -204,8 +208,7 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
           loading: () => const LinearProgressIndicator(),
           error: (e, _) =>
               ErrorNotice(e, retry: () => ref.invalidate(acceptedPlanProvider)),
-          data: (accepted) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          data: (accepted) => SectionCard(
             children: [
               if (accepted == null)
                 const Text(
@@ -213,23 +216,38 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
                 ),
               if (accepted != null) ...[
                 Text(
-                  'Accepted ${accepted['createdAt']}',
+                  'Accepted ${formatMoment(accepted['createdAt'])}',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Text('Version ${accepted['id']}'),
+                Text(
+                  'Version ${'${accepted['id']}'.split('-').first}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: Space.sm),
                 if (accepted['status'] == 'stale')
-                  const Text(
-                    'This accepted plan is stale. Create an updated plan before changing funding.',
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.sm),
+                    child: Text(
+                      'This accepted plan is stale. Create an updated plan before changing funding.',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ),
-                const Text(
+                Text(
                   'Refresh and create a new version after your money or commitments change.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
                 for (final item
                     in (accepted['snapshot']['funding'] as List<dynamic>? ??
                         []))
                   ListTile(
+                    contentPadding: EdgeInsets.zero,
                     title: Text(
-                      '${item['dueOn']} · ${_name(accepted, item['obligationId'] as String)}',
+                      [
+                        if (item['dueOn'] != null) formatDay(item['dueOn']),
+                        _name(accepted, item['obligationId'] as String),
+                      ].join(' · '),
                     ),
                     subtitle: Text(
                       'Confirmed ${formatMinor(item['confirmedMinor'] as int)} · '
@@ -242,12 +260,16 @@ class _PlanVersionsState extends ConsumerState<PlanVersions> {
                               _override(accepted, item as Map<String, dynamic>),
                   ),
               ],
-              FilledButton(
-                onPressed: busy ? null : _create,
-                child: Text(
-                  accepted == null
-                      ? 'Review and accept plan'
-                      : 'Create updated plan',
+              const SizedBox(height: Space.md),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: busy ? null : _create,
+                  child: Text(
+                    accepted == null
+                        ? 'Review and accept plan'
+                        : 'Create updated plan',
+                  ),
                 ),
               ),
             ],

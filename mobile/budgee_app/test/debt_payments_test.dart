@@ -172,10 +172,7 @@ void main() {
       '800',
     );
     await tester.enterText(
-      find.widgetWithText(
-        TextFormField,
-        'Reference or transaction number (optional)',
-      ),
+      find.widgetWithText(TextFormField, 'Reference number (optional)'),
       'OR-1',
     );
     await tester.tap(find.text('Confirm payment'));

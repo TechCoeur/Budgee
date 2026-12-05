@@ -82,7 +82,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('₱1,500.00'), findsOneWidget);
     expect(find.textContaining('Toward Loan'), findsOneWidget);
-    expect(find.text('2027-06'), findsOneWidget);
+    expect(find.text('Jun 2027'), findsOneWidget);
 
     await tester.tap(find.text('Avalanche'));
     await tester.pumpAndSettle();

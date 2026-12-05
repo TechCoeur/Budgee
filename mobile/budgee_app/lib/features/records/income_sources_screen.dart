@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../../core/dates.dart';
+import '../../core/theme.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
 import '../../core/widgets.dart';
@@ -37,6 +39,7 @@ class _IncomeSourcesState extends ConsumerState<IncomeSourcesScreen> {
                 maxLength: 100,
                 decoration: const InputDecoration(labelText: 'Source name'),
               ),
+              fieldGap,
               TextField(
                 controller: amount,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -155,36 +158,57 @@ class _IncomeSourcesState extends ConsumerState<IncomeSourcesScreen> {
                   message: 'Add an income source to get started.',
                 )
               : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                   itemCount: sources.length,
                   itemBuilder: (context, index) {
                     final source = sources[index] as Map<String, dynamic>;
                     final active = source['active'] as bool;
-                    return ListTile(
-                      title: Text(source['name'] as String),
-                      subtitle: Text(
-                        '${formatMinor(source['amountMinor'] as int)} · ${source['frequency']} · anchored ${source['anchorOn']} · ${active ? 'Active' : 'Stopped'}${source['isPayday'] == false ? ' · Not a payday' : ' · Payday'}',
+                    return Card(
+                      child: ListTile(
+                        title: Text(source['name'] as String),
+                        subtitle: Text(
+                          '${formatMinor(source['amountMinor'] as int)} · ${_frequency(source['frequency'])} from ${formatDay(source['anchorOn'])}\n'
+                          '${active ? 'Active' : 'Stopped'}${source['isPayday'] == false ? ' · Not a payday' : ' · Payday'}',
+                          style: Theme.of(context).textTheme.bodySmall!
+                              .copyWith(fontSize: 13),
+                        ),
+                        trailing: active
+                            ? PopupMenuButton<String>(
+                                enabled: !_busy,
+                                onSelected: (action) => action == 'edit'
+                                    ? _edit(source)
+                                    : _cancel(source),
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text('Edit source'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'stop',
+                                    child: Text('Stop future income'),
+                                  ),
+                                ],
+                              )
+                            : const Icon(
+                                Icons.pause_circle_outline,
+                                color: inkMuted,
+                              ),
                       ),
-                      trailing: active
-                          ? PopupMenuButton<String>(
-                              enabled: !_busy,
-                              onSelected: (action) => action == 'edit'
-                                  ? _edit(source)
-                                  : _cancel(source),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'edit',
-                                  child: Text('Edit source'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'stop',
-                                  child: Text('Stop future income'),
-                                ),
-                              ],
-                            )
-                          : const Icon(Icons.pause_circle_outline),
                     );
                   },
                 ),
         ),
   );
 }
+
+/// "SemiMonthly" -> "Twice a month", for display only.
+String _frequency(Object? value) => switch ('$value'.toLowerCase()) {
+  'once' => 'Once',
+  'weekly' => 'Weekly',
+  'biweekly' => 'Every 2 weeks',
+  'semimonthly' => 'Twice a month',
+  'monthly' => 'Monthly',
+  'quarterly' => 'Quarterly',
+  'yearly' || 'annually' || 'annual' => 'Yearly',
+  _ => '$value',
+};

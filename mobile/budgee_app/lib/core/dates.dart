@@ -44,3 +44,12 @@ String formatMoment(Object? isoTimestamp, {DateTime? today}) {
       '${local.year == year ? '' : ' ${local.year}'}'
       ', $hour:$minute ${local.hour < 12 ? 'AM' : 'PM'}';
 }
+
+/// "Jun 2027" for a "2027-06" month. Returns the input unchanged otherwise.
+String formatMonth(Object? isoMonth) {
+  final match = RegExp(r'^(\d{4})-(\d{2})$').firstMatch('$isoMonth');
+  if (match == null) return '$isoMonth';
+  final month = int.parse(match[2]!);
+  if (month < 1 || month > 12) return '$isoMonth';
+  return '${_months[month - 1]} ${match[1]}';
+}

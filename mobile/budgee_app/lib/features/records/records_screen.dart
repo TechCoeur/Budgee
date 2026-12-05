@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
@@ -295,7 +296,7 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
               );
             }
             return ListView.builder(
-              padding: const EdgeInsets.only(bottom: 90),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
               itemCount: items.length,
               itemBuilder: (context, index) {
                 final item = items[index];
@@ -304,76 +305,82 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                         as int;
                 final incomeReceived =
                     widget.kind == 'income' && item['confirmedAt'] != null;
-                return ListTile(
-                  onTap: widget.kind == 'debt'
-                      ? () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => DebtDetailScreen(item),
+                return Card(
+                  child: ListTile(
+                    onTap: widget.kind == 'debt'
+                        ? () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => DebtDetailScreen(item),
+                            ),
+                          )
+                        : widget.kind == 'expense' &&
+                              item['isCancelled'] != true
+                        ? () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  RecordForm(widget.kind, existing: item),
+                            ),
+                          )
+                        : null,
+                    title: Text(item['name'] as String),
+                    subtitle: Text(
+                      style: Theme.of(context).textTheme.bodySmall!
+                          .copyWith(fontSize: 13),
+                      widget.kind == 'income'
+                          ? '${formatDay(item['expectedOn'])} · ${item['confirmedAt'] == null ? 'Expected' : 'Received'}'
+                          : widget.kind == 'debt' &&
+                                (item['type'] as String? ?? '')
+                                        .toLowerCase()
+                                        .replaceAll(' ', '') ==
+                                    'creditcard' &&
+                                item['minimumMinor'] == 0
+                          ? 'Card balance · payments follow your card purchases'
+                          : widget.kind == 'debt'
+                          ? 'Minimum ${formatMinor(item['minimumMinor'] as int)}'
+                          : '${formatDay(item['dueOn'])} · ${item['category'] ?? 'Other'} · ${item['isVariable'] == true ? 'Variable estimate' : 'Fixed'}${item['isCancelled'] == true ? ' · Cancelled' : ''}${(item['actualVarianceMinor'] as int? ?? 0) > 0
+                                ? ' · Over estimate ${formatMinor(item['actualVarianceMinor'] as int)}'
+                                : (item['actualVarianceMinor'] as int? ?? 0) < 0
+                                ? ' · Below estimate ${formatMinor(-(item['actualVarianceMinor'] as int))}'
+                                : ''}',
+                    ),
+                    trailing:
+                        widget.kind == 'income' && item['confirmedAt'] == null
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TextButton(
+                                onPressed: _busy ? null : () => _confirm(item),
+                                child: const Text('Received'),
+                              ),
+                              PopupMenuButton<String>(
+                                enabled: !_busy,
+                                onSelected: (value) => value == 'edit'
+                                    ? _editIncome(item)
+                                    : _cancelIncome(item),
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text('Edit expected event'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'cancel',
+                                    child: Text('Cancel expected event'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          )
+                        : Text(
+                            formatMinor(
+                              incomeReceived
+                                  ? (item['actualAmountMinor'] as int? ??
+                                        amount)
+                                  : amount,
+                            ),
                           ),
-                        )
-                      : widget.kind == 'expense' && item['isCancelled'] != true
-                      ? () => Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                RecordForm(widget.kind, existing: item),
-                          ),
-                        )
-                      : null,
-                  title: Text(item['name'] as String),
-                  subtitle: Text(
-                    widget.kind == 'income'
-                        ? '${item['expectedOn']} · ${item['confirmedAt'] == null ? 'Expected' : 'Received'}'
-                        : widget.kind == 'debt' &&
-                              (item['type'] as String? ?? '')
-                                      .toLowerCase()
-                                      .replaceAll(' ', '') ==
-                                  'creditcard' &&
-                              item['minimumMinor'] == 0
-                        ? 'Card balance · payments follow your card purchases'
-                        : widget.kind == 'debt'
-                        ? 'Minimum ${formatMinor(item['minimumMinor'] as int)}'
-                        : '${item['dueOn']} · ${item['category'] ?? 'Other'} · ${item['isVariable'] == true ? 'Variable estimate' : 'Fixed'}${item['isCancelled'] == true ? ' · Cancelled' : ''}${(item['actualVarianceMinor'] as int? ?? 0) > 0
-                              ? ' · Over estimate ${formatMinor(item['actualVarianceMinor'] as int)}'
-                              : (item['actualVarianceMinor'] as int? ?? 0) < 0
-                              ? ' · Below estimate ${formatMinor(-(item['actualVarianceMinor'] as int))}'
-                              : ''}',
                   ),
-                  trailing:
-                      widget.kind == 'income' && item['confirmedAt'] == null
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TextButton(
-                              onPressed: _busy ? null : () => _confirm(item),
-                              child: const Text('Received'),
-                            ),
-                            PopupMenuButton<String>(
-                              enabled: !_busy,
-                              onSelected: (value) => value == 'edit'
-                                  ? _editIncome(item)
-                                  : _cancelIncome(item),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'edit',
-                                  child: Text('Edit expected event'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'cancel',
-                                  child: Text('Cancel expected event'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        )
-                      : Text(
-                          formatMinor(
-                            incomeReceived
-                                ? (item['actualAmountMinor'] as int? ?? amount)
-                                : amount,
-                          ),
-                        ),
                 );
               },
             );

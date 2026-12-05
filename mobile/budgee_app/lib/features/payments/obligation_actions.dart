@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../../core/dates.dart';
 import '../../core/money.dart';
+import '../../core/theme.dart';
+import '../../core/widgets.dart';
 import '../../core/providers.dart';
 
 class ObligationActions extends ConsumerStatefulWidget {
@@ -88,6 +91,7 @@ class _ActionsState extends ConsumerState<ObligationActions> {
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
+                style: Theme.of(context).textTheme.bodyLarge,
                 initialValue: kind,
                 decoration: const InputDecoration(labelText: 'Correction'),
                 items:
@@ -269,21 +273,29 @@ class _ActionsState extends ConsumerState<ObligationActions> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.item['name'] as String)),
     body: SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(Space.lg),
       child: Form(
         key: _form,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.md,
           children: [
             if (widget.item['amountMinor'] != 0) ...[
-              Text(
-                'Due ${widget.item['on']} · ${formatMinor((widget.item['amountMinor'] as int).abs())} remaining',
+              SectionCard(
+                children: [
+                  Text(
+                    '${formatMinor((widget.item['amountMinor'] as int).abs())} remaining',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: Space.xs),
+                  Text('Due ${formatDay(widget.item['on'])}'),
+                  const SizedBox(height: Space.sm),
+                  Text(
+                    'Reserved: ${formatMinor(widget.item['reservedMinor'] as int? ?? 0)}. Reserving money is a virtual allocation for this item.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Reserved: ${formatMinor(widget.item['reservedMinor'] as int)}. Reserving money is a virtual allocation for this item.',
-              ),
-              const SizedBox(height: 24),
               TextFormField(
                 controller: _amount,
                 enabled: !_busy,
@@ -300,7 +312,8 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                   }
                 },
               ),
-              OutlinedButton(
+              OutlinedButton.icon(
+                icon: const Icon(Icons.calendar_today_outlined, size: 18),
                 onPressed: _busy
                     ? null
                     : () async {
@@ -321,10 +334,11 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                           setState(() => _actualDate = chosen);
                         }
                       },
-                child: Text('Paid on $_actualDateText'),
+                label: Text('Paid on ${formatDay(_actualDateText)}'),
               ),
               if (widget.item['kind'] == 'DebtMinimum') ...[
                 SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: const Text('Creditor allocation unknown'),
                   value: _unknownAllocation,
                   onChanged: _busy
@@ -388,6 +402,7 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                 ],
               ] else ...[
                 SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: const Text('This is the final actual expense amount'),
                   value: _reportedActual,
                   onChanged: _busy
@@ -406,11 +421,10 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                   ),
               ],
               if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(_error!),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-              const SizedBox(height: 24),
               FilledButton(
                 onPressed: _busy ? null : () => _save(true),
                 child: const Text('Record payment made'),
@@ -423,10 +437,13 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                     if (!snapshot.hasData) return const SizedBox.shrink();
                     final suggested =
                         snapshot.data!['suggestedExtraRepaymentMinor'] as int;
+                    final through = snapshot.data!['horizonEnd'];
                     return Text(
                       suggested > 0
-                          ? 'Optional extra repayment: up to ${formatMinor(suggested)} after protected commitments through ${snapshot.data!['horizonEnd']}.'
+                          ? 'Optional extra repayment: up to ${formatMinor(suggested)} after protected commitments'
+                                '${through == null ? '' : ' through ${formatDay(through)}'}.'
                           : 'No extra repayment suggested while planned commitments need protection.',
+                      style: Theme.of(context).textTheme.bodySmall,
                     );
                   },
                 ),
@@ -436,7 +453,7 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                   onPressed: _busy ? null : () => _save(true, extra: true),
                   child: const Text('Record extra debt repayment'),
                 ),
-              const SizedBox(height: 12),
+              const Divider(),
               OutlinedButton(
                 onPressed: _busy ? null : () => _save(false),
                 child: const Text('Reserve this amount'),
@@ -456,7 +473,7 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                       title: Text(
                         'Paid ${formatMinor(payment['amountMinor'] as int)}',
                       ),
-                      subtitle: Text(payment['actualOn'] as String? ?? ''),
+                      subtitle: Text(formatDay(payment['actualOn'] ?? '')),
                       trailing: TextButton(
                         onPressed: _busy ? null : () => _correct(payment),
                         child: const Text('Correct'),

@@ -210,7 +210,7 @@ class _Section extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: Theme.of(context).textTheme.titleSmall),
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
         Text(note, style: Theme.of(context).textTheme.bodySmall),
       ],
     ),
@@ -225,11 +225,34 @@ class _Line extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = bold ? const TextStyle(fontWeight: FontWeight.w600) : null;
-    return ListTile(
-      dense: true,
-      title: Text(label, style: style),
-      trailing: Text(formatMinor(minor), style: style),
+    final text = Theme.of(context).textTheme;
+    final base = text.bodyMedium!;
+    final style = bold ? base.merge(weight(FontWeight.w700)) : base;
+    // A label starting with spaces is a breakdown of the line above.
+    final sub = label.startsWith(' ');
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        sub ? Space.md + Space.md : Space.md,
+        5,
+        Space.md,
+        5,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              label.trimLeft(),
+              style: sub ? style.copyWith(color: inkMuted) : style,
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          Text(
+            formatMinor(minor),
+            style: sub ? style.copyWith(color: inkMuted) : style,
+          ),
+        ],
+      ),
     );
   }
 }

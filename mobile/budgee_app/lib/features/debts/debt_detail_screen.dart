@@ -525,137 +525,145 @@ class _RecordDebtPaymentState extends ConsumerState<RecordDebtPaymentScreen> {
       appBar: AppBar(title: Text('Pay ${widget.debt['name']}')),
       body: Form(
         key: _form,
-        child: ListView(
-          padding: const EdgeInsets.all(Space.md),
-          children: [
-            TextFormField(
-              controller: _amount,
-              enabled: !_saving,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(labelText: 'Amount paid (PHP)'),
-              validator: _money,
-            ),
-            DateField(
-              controller: _date,
-              label: 'Payment date',
-              pickerOnly: true,
-              enabled: !_saving,
-              firstDate: today.subtract(const Duration(days: 366)),
-              lastDate: today,
-            ),
-            DropdownButtonFormField<String?>(
-              isExpanded: true,
-              initialValue: _obligationId,
-              decoration: const InputDecoration(labelText: 'Apply to'),
-              items: [
-                const DropdownMenuItem(
-                  value: null,
-                  child: Text('Additional payment (not scheduled)'),
-                ),
-                for (final o in due)
-                  DropdownMenuItem(
-                    value: o['id'] as String,
-                    child: Text(
-                      'Due ${formatDay(o['dueOn'])} · ${formatMinor((o['amountMinor'] as int) - (o['paidMinor'] as int))} left',
-                    ),
-                  ),
-              ],
-              onChanged: _saving
-                  ? null
-                  : (v) => setState(() => _obligationId = v),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('I know the principal and interest split'),
-              subtitle: const Text(
-                'From your creditor’s receipt or statement. If unknown, Budgee shows the payment but does not reduce principal.',
-              ),
-              value: _knownSplit,
-              onChanged: _saving
-                  ? null
-                  : (v) => setState(() => _knownSplit = v),
-            ),
-            if (_knownSplit) ...[
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(Space.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.md,
+            children: [
               TextFormField(
-                controller: _principal,
+                controller: _amount,
                 enabled: !_saving,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(labelText: 'Principal (PHP)'),
+                decoration: const InputDecoration(
+                  labelText: 'Amount paid (PHP)',
+                ),
                 validator: _money,
               ),
-              TextFormField(
-                controller: _interest,
+              DateField(
+                controller: _date,
+                label: 'Payment date',
+                pickerOnly: true,
                 enabled: !_saving,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Interest (PHP, optional)',
-                ),
-                validator: (v) => _money(v, optional: true),
+                firstDate: today.subtract(const Duration(days: 366)),
+                lastDate: today,
               ),
-              TextFormField(
-                controller: _fees,
-                enabled: !_saving,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Fees (PHP, optional)',
-                ),
-                validator: (v) => _money(v, optional: true),
-              ),
-            ],
-            TextFormField(
-              controller: _reference,
-              enabled: !_saving,
-              maxLength: 100,
-              decoration: const InputDecoration(
-                labelText: 'Reference or transaction number (optional)',
-              ),
-            ),
-            Row(
-              children: [
-                OutlinedButton.icon(
-                  onPressed: _saving ? null : _pickReceipt,
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  label: Text(
-                    _receipt == null
-                        ? 'Attach receipt image'
-                        : 'Change receipt',
+              DropdownButtonFormField<String?>(
+                style: Theme.of(context).textTheme.bodyLarge,
+                isExpanded: true,
+                initialValue: _obligationId,
+                decoration: const InputDecoration(labelText: 'Apply to'),
+                items: [
+                  const DropdownMenuItem(
+                    value: null,
+                    child: Text('Additional payment (not scheduled)'),
                   ),
+                  for (final o in due)
+                    DropdownMenuItem(
+                      value: o['id'] as String,
+                      child: Text(
+                        'Due ${formatDay(o['dueOn'])} · ${formatMinor((o['amountMinor'] as int) - (o['paidMinor'] as int))} left',
+                      ),
+                    ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (v) => setState(() => _obligationId = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('I know the principal and interest split'),
+                subtitle: const Text(
+                  'From your creditor’s receipt or statement. If unknown, Budgee shows the payment but does not reduce principal.',
                 ),
-                const SizedBox(width: Space.sm),
-                if (_receipt != null)
-                  Expanded(
-                    child: Text(
-                      _receipt!['fileName'] as String,
-                      overflow: TextOverflow.ellipsis,
+                value: _knownSplit,
+                onChanged: _saving
+                    ? null
+                    : (v) => setState(() => _knownSplit = v),
+              ),
+              if (_knownSplit) ...[
+                TextFormField(
+                  controller: _principal,
+                  enabled: !_saving,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Principal (PHP)',
+                  ),
+                  validator: _money,
+                ),
+                TextFormField(
+                  controller: _interest,
+                  enabled: !_saving,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Interest (PHP, optional)',
+                  ),
+                  validator: (v) => _money(v, optional: true),
+                ),
+                TextFormField(
+                  controller: _fees,
+                  enabled: !_saving,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Fees (PHP, optional)',
+                  ),
+                  validator: (v) => _money(v, optional: true),
+                ),
+              ],
+              TextFormField(
+                controller: _reference,
+                enabled: !_saving,
+                maxLength: 100,
+                decoration: const InputDecoration(
+                  labelText: 'Reference number (optional)',
+                  helperText:
+                      'Transaction or receipt number from your creditor',
+                ),
+              ),
+              Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : _pickReceipt,
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    label: Text(
+                      _receipt == null
+                          ? 'Attach receipt image'
+                          : 'Change receipt',
                     ),
                   ),
-              ],
-            ),
-            const Text(
-              'JPEG or PNG under 2 MB. Receipts are private to your account.',
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: Space.sm),
-                child: Text(
+                  const SizedBox(width: Space.sm),
+                  if (_receipt != null)
+                    Expanded(
+                      child: Text(
+                        _receipt!['fileName'] as String,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+              Text(
+                'JPEG or PNG under 2 MB. Receipts are private to your account.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (_error != null)
+                Text(
                   _error!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Saving…' : 'Confirm payment'),
               ),
-            const SizedBox(height: Space.md),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving…' : 'Confirm payment'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

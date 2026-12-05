@@ -87,9 +87,12 @@ class _RecoveryState extends ConsumerState<RecoveryScreen> {
                       child: Semantics(liveRegion: true, child: Text(_error!)),
                     ),
                   const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: Text(_busy ? 'Please wait…' : 'Update password'),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: Text(_busy ? 'Please wait…' : 'Update password'),
+                    ),
                   ),
                   TextButton(
                     onPressed: _busy

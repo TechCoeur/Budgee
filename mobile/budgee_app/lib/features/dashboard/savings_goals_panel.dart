@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../core/providers.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 
 class SavingsGoalsPanel extends ConsumerStatefulWidget {
@@ -45,6 +47,7 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
                   controller: name,
                   decoration: const InputDecoration(labelText: 'Goal name'),
                 ),
+                fieldGap,
                 TextField(
                   controller: target,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -52,7 +55,9 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
                   ),
                   decoration: const InputDecoration(labelText: 'Target in PHP'),
                 ),
+                fieldGap,
                 DateField(controller: date, label: 'Target date (optional)'),
+                fieldGap,
                 TextField(
                   controller: planned,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -62,7 +67,9 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
                     labelText: 'Outstanding planned amount in PHP',
                   ),
                 ),
-                const Text(
+                fieldGap,
+                Text(
+                  style: Theme.of(context).textTheme.bodySmall,
                   'Planned money is protected in your forecast. Recording a contribution moves money out of available cash and consumes matching protection; no bank transfer occurs.',
                 ),
               ],
@@ -127,8 +134,10 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
                 ),
                 decoration: const InputDecoration(labelText: 'Amount in PHP'),
               ),
-              const Text(
+              fieldGap,
+              Text(
                 'This records money outside your available wallet. It does not transfer money at your bank.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
@@ -227,7 +236,12 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
                   ListTile(
                     title: Text(formatMinor(row['amountMinor'] as int)),
                     subtitle: Text(
-                      '${row['confirmedAt']} · ${row['reason'] ?? ''}',
+                      [
+                        formatMoment(row['confirmedAt']),
+                        if (row['reason'] case final String reason
+                            when reason.isNotEmpty)
+                          reason,
+                      ].join(' · '),
                     ),
                     trailing: row['originalContributionId'] == null
                         ? IconButton(
@@ -270,6 +284,7 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
               Text(
                 'Original: ${formatMinor(contribution['amountMinor'] as int)}',
               ),
+              fieldGap,
               TextField(
                 controller: amount,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -279,6 +294,7 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
                   labelText: 'Amount to restore in PHP',
                 ),
               ),
+              fieldGap,
               TextField(
                 controller: reason,
                 decoration: const InputDecoration(labelText: 'Reason'),
@@ -348,89 +364,24 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (goals.isEmpty)
-                  const Text(
-                    'No savings goals yet. Set a target to track progress.',
-                  ),
-                for (final value in goals)
-                  Card(
-                    child: Column(
-                      children: [
-                        ListTile(
-                          title: Text(value['name'] as String),
-                          subtitle: Text(
-                            '${formatMinor(value['savedMinor'] as int)} of '
-                            '${formatMinor(value['targetMinor'] as int)} recorded · ${value['status']}'
-                            '${value['targetOn'] == null ? '' : ' · Target ${value['targetOn']}'}\n'
-                            'Future protection: ${value['status'] == 'Active' ? formatMinor(value['plannedMinor'] as int) : 'Suspended'}',
-                          ),
-                          onTap: () => _history(value as Map<String, dynamic>),
-                        ),
-                        LinearProgressIndicator(
-                          value:
-                              (value['savedMinor'] as int) /
-                              (value['targetMinor'] as int),
-                        ),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => _contribute(
-                                      value as Map<String, dynamic>,
-                                    ),
-                              child: const Text('Record savings'),
-                            ),
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => _saveGoal(
-                                      value as Map<String, dynamic>,
-                                    ),
-                              child: const Text('Edit'),
-                            ),
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () =>
-                                        _history(value as Map<String, dynamic>),
-                              child: const Text('History'),
-                            ),
-                            if (value['status'] == 'Active')
-                              TextButton(
-                                onPressed: busy
-                                    ? null
-                                    : () => _changeStatus(
-                                        value as Map<String, dynamic>,
-                                        'Suspended',
-                                      ),
-                                child: const Text('Suspend'),
-                              ),
-                            if (value['status'] == 'Suspended')
-                              TextButton(
-                                onPressed: busy
-                                    ? null
-                                    : () => _changeStatus(
-                                        value as Map<String, dynamic>,
-                                        'Active',
-                                      ),
-                                child: const Text('Resume'),
-                              ),
-                            if (value['status'] != 'Archived')
-                              TextButton(
-                                onPressed: busy
-                                    ? null
-                                    : () => _changeStatus(
-                                        value as Map<String, dynamic>,
-                                        'Archived',
-                                      ),
-                                child: const Text('Archive'),
-                              ),
-                          ],
-                        ),
-                      ],
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Space.sm),
+                    child: Text(
+                      'No savings goals yet. Set a target to track progress.',
+                      style: Theme.of(context).textTheme.bodyMedium!
+                          .copyWith(color: inkMuted),
                     ),
                   ),
+                for (final value in goals)
+                  _GoalCard(
+                    goal: value as Map<String, dynamic>,
+                    busy: busy,
+                    onContribute: () => _contribute(value),
+                    onEdit: () => _saveGoal(value),
+                    onHistory: () => _history(value),
+                    onStatus: (status) => _changeStatus(value, status),
+                  ),
+                const SizedBox(height: Space.sm),
                 FilledButton.icon(
                   onPressed: busy ? null : _saveGoal,
                   icon: const Icon(Icons.add),
@@ -441,4 +392,118 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
           ),
     ],
   );
+}
+
+class _GoalCard extends StatelessWidget {
+  const _GoalCard({
+    required this.goal,
+    required this.busy,
+    required this.onContribute,
+    required this.onEdit,
+    required this.onHistory,
+    required this.onStatus,
+  });
+  final Map<String, dynamic> goal;
+  final bool busy;
+  final VoidCallback onContribute, onEdit, onHistory;
+  final ValueChanged<String> onStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final status = goal['status'] as String;
+    final saved = goal['savedMinor'] as int;
+    final target = goal['targetMinor'] as int;
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onHistory,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.md,
+            Space.md,
+            Space.sm,
+            Space.xs,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: Space.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(goal['name'] as String, style: text.titleMedium),
+                    const SizedBox(height: Space.xs),
+                    Text(
+                      '${formatMinor(saved)} of ${formatMinor(target)} recorded',
+                    ),
+                    const SizedBox(height: Space.sm),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        minHeight: 8,
+                        value: target <= 0 ? 0 : saved / target,
+                      ),
+                    ),
+                    const SizedBox(height: Space.sm),
+                    Text(
+                      [
+                        status,
+                        if (goal['targetOn'] != null)
+                          'Target ${formatDay(goal['targetOn'])}',
+                        'Future protection: ${status == 'Active' ? formatMinor(goal['plannedMinor'] as int) : 'Suspended'}',
+                      ].join(' · '),
+                      style: text.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                    onPressed: busy ? null : onContribute,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Record savings'),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: busy ? null : onHistory,
+                    child: const Text('History'),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'More goal actions',
+                    enabled: !busy,
+                    onSelected: (action) =>
+                        action == 'Edit' ? onEdit() : onStatus(action),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'Edit', child: Text('Edit')),
+                      if (status == 'Active')
+                        const PopupMenuItem(
+                          value: 'Suspended',
+                          child: Text('Suspend'),
+                        ),
+                      if (status == 'Suspended')
+                        const PopupMenuItem(
+                          value: 'Active',
+                          child: Text('Resume'),
+                        ),
+                      if (status != 'Archived')
+                        const PopupMenuItem(
+                          value: 'Archived',
+                          child: Text('Archive'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
