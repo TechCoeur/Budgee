@@ -24,9 +24,21 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/
+    - assets/fonts/poppins/OFL.txt
+    - assets/fonts/inter/OFL.txt
   fonts:
-    - family: Nunito
+    - family: Poppins
       fonts:
-        - asset: assets/fonts/Nunito.ttf
-        - asset: assets/fonts/Nunito.ttf
+        - asset: assets/fonts/poppins/Poppins-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/poppins/Poppins-Bold.ttf
+          weight: 700
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter.ttf
+        - asset: assets/fonts/inter/Inter.ttf
+          weight: 500
+        - asset: assets/fonts/inter/Inter.ttf
+          weight: 600
+        - asset: assets/fonts/inter/Inter.ttf
           weight: 700

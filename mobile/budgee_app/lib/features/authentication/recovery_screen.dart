@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../core/branding.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/authentication.dart';
@@ -57,6 +60,8 @@ class _RecoveryState extends ConsumerState<RecoveryScreen> {
               key: _form,
               child: Column(
                 children: [
+                  const BudgeeBrand(showTagline: true),
+                  const SizedBox(height: 24),
                   Text(
                     'Choose a new password',
                     style: Theme.of(context).textTheme.headlineSmall,

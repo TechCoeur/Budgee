@@ -7,4 +7,5 @@
 <PackageReference Include="Testcontainers.PostgreSql" Version="4.16.0" />
 <Using Include="Xunit" />
 <Content Include="../../database/*.sql" Link="database/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+<Content Include="../../emails/supabase/*.html" Link="emails/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
 </ItemGroup></Project>

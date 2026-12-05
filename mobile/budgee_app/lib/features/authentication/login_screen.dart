@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../../core/branding.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/authentication.dart';
@@ -106,10 +109,10 @@ class _LoginState extends ConsumerState<LoginScreen> {
               key: _form,
               child: Column(
                 children: [
-                  Image.asset('assets/brand/budgee-full.png', width: 300),
+                  const BudgeeBrand(),
                   const SizedBox(height: 24),
                   Text(
-                    'Make room for what matters.',
+                    budgeeTagline,
                     style: Theme.of(context).textTheme.headlineSmall,
                     textAlign: TextAlign.center,
                   ),
@@ -169,6 +172,8 @@ class _LoginState extends ConsumerState<LoginScreen> {
                       icon: const Icon(Icons.qr_code_2_outlined),
                       label: const Text('Use Budgee on your phone'),
                     ),
+                  const SizedBox(height: 24),
+                  const TechCoeurSignature(),
                 ],
               ),
             ),

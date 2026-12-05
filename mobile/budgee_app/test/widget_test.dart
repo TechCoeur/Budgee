@@ -12,6 +12,7 @@ import 'package:budgee_app/core/api_client.dart';
 import 'package:budgee_app/core/providers.dart';
 import 'package:budgee_app/core/authentication.dart';
 import 'package:budgee_app/core/theme.dart';
+import 'package:budgee_app/core/branding.dart';
 import 'package:budgee_app/features/dashboard/money_home.dart';
 import 'package:budgee_app/features/onboarding/wallet_settings_screen.dart';
 import 'package:budgee_app/features/records/records_screen.dart';
@@ -533,7 +534,7 @@ void main() {
       const ProviderScope(child: BudgeeApp(configured: false)),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Make room for what matters.'), findsOneWidget);
+    expect(find.text(budgeeTagline), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
@@ -541,9 +542,14 @@ void main() {
     (tester) async {
       final previewPath = Platform.environment['BUDGEE_PREVIEW_PATH'];
       if (previewPath != null) {
-        final loader = FontLoader('Nunito')
-          ..addFont(rootBundle.load('assets/fonts/Nunito.ttf'));
-        await tester.runAsync(loader.load);
+        for (final entry in {
+          'Inter': 'assets/fonts/inter/Inter.ttf',
+          'Poppins': 'assets/fonts/poppins/Poppins-Bold.ttf',
+        }.entries) {
+          final loader = FontLoader(entry.key)
+            ..addFont(rootBundle.load(entry.value));
+          await tester.runAsync(loader.load);
+        }
         final icons = FontLoader('MaterialIcons')
           ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
         await tester.runAsync(icons.load);

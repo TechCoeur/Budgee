@@ -189,9 +189,9 @@ class _IncomeSourcesState extends ConsumerState<IncomeSourcesScreen> {
                                   ),
                                 ],
                               )
-                            : const Icon(
+                            : Icon(
                                 Icons.pause_circle_outline,
-                                color: inkMuted,
+                                color: context.colors.onSurfaceVariant,
                               ),
                       ),
                     );

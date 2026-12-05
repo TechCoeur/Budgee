@@ -296,7 +296,7 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               Text(
                 'Semimonthly uses the 15th and month end. Recurring entries cover the next year.',
                 style: Theme.of(context).textTheme.bodyMedium!
-                    .copyWith(color: inkMuted),
+                    .copyWith(color: context.colors.onSurfaceVariant),
               ),
             if (widget.kind == 'income')
               SwitchListTile(

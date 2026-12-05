@@ -358,7 +358,11 @@ class DebtReportCard extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.info_outline, size: 18, color: inkMuted),
+                    Icon(
+                      Icons.info_outline,
+                      size: 18,
+                      color: context.colors.onSurfaceVariant,
+                    ),
                     const SizedBox(width: Space.sm),
                     Expanded(child: Text('$note')),
                   ],

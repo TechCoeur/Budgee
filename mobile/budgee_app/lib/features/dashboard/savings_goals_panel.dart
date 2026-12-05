@@ -369,7 +369,7 @@ class _SavingsGoalsPanelState extends ConsumerState<SavingsGoalsPanel> {
                     child: Text(
                       'No savings goals yet. Set a target to track progress.',
                       style: Theme.of(context).textTheme.bodyMedium!
-                          .copyWith(color: inkMuted),
+                          .copyWith(color: context.colors.onSurfaceVariant),
                     ),
                   ),
                 for (final value in goals)

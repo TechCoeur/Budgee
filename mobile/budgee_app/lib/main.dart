@@ -4,11 +4,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config.dart';
+import 'core/branding.dart';
 import 'core/authentication.dart';
 import 'core/secure_session_storage.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerBrandFontLicenses();
   var configured = AppConfig.ready;
   if (configured) {
     try {

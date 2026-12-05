@@ -22,7 +22,7 @@
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#28584F">
+  <meta name="theme-color" content="#07574F">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Budgee">
@@ -38,11 +38,12 @@
     iOS (Safari 26+ and Home Screen apps) colours the status bar area from the
     page background, not from theme-color. Without this the page background is
     white, so iOS draws a white band that fades into the ivory app background.
-    Matching Warm Ivory makes the top look solid. Android keeps using
+    Matching Warm White makes the top look solid. Android keeps using
     theme-color for its status bar, so it is unchanged.
   -->
   <style>
-    html, body { background-color: #FFFCF6; }
+    html, body { background-color: #FAFCFA; }
+    @media (prefers-color-scheme: dark) { html, body { background-color: #101E1B; } }
   </style>
 </head>
 <body>

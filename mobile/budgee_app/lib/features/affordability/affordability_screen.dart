@@ -146,16 +146,20 @@ class AffordabilityResultView extends StatelessWidget {
     final status = result['status'] as String;
     final affected = result['affected'] as List<dynamic>;
     final (title, icon, color) = switch (status) {
-      'Safe' => ('You can afford this', Icons.check_circle_outline, positive),
+      'Safe' => (
+        'You can afford this',
+        Icons.check_circle_outline,
+        context.positiveText,
+      ),
       'Constrained' => (
         'Possible, but it uses protected money',
         Icons.info_outline,
-        ink,
+        context.colors.onSurface,
       ),
       _ => (
         'This would leave a payment short',
         Icons.warning_amber_rounded,
-        alertRed,
+        context.colors.error,
       ),
     };
     final text = Theme.of(context).textTheme;

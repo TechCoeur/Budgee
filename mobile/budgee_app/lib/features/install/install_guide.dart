@@ -30,7 +30,12 @@ class InstallGuide extends StatelessWidget {
                 'then add it to your Home Screen.',
               ),
               const SizedBox(height: 16),
-              const Center(child: QrCodeView(data: stablePwaUrl, size: 200)),
+              const Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: QrCodeView(data: stablePwaUrl, size: 200),
+                ),
+              ),
               const SizedBox(height: 12),
               Row(
                 children: [

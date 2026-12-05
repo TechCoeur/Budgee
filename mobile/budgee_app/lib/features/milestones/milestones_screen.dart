@@ -88,7 +88,7 @@ class MilestonesView extends StatelessWidget {
         if (summary['paused'] == true)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.info_outline, color: alertRed),
+              leading: Icon(Icons.info_outline, color: context.colors.error),
               title: const Text('Covering your bills comes first'),
               subtitle: Text('${summary['pausedReason']}'),
             ),
@@ -144,9 +144,9 @@ class MilestonesView extends StatelessWidget {
             for (final m in earned)
               Card(
                 child: ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.emoji_events_outlined,
-                    color: golden,
+                    color: context.warningText,
                   ),
                   title: Text(m['title'] as String),
                   subtitle: Text(formatDay(m['earnedOn'])),

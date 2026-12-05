@@ -166,7 +166,7 @@ class _WalletSettingsState extends ConsumerState<WalletSettingsScreen> {
                   child: Text(
                     'Use this if your recorded cash no longer matches what you actually have. This adds an auditable correction and does not change past income or payments.',
                     style: Theme.of(context).textTheme.bodyMedium!
-                        .copyWith(color: inkMuted),
+                        .copyWith(color: context.colors.onSurfaceVariant),
                   ),
                 ),
                 Form(

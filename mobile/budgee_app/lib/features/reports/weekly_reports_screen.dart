@@ -243,13 +243,17 @@ class _Line extends StatelessWidget {
           Expanded(
             child: Text(
               label.trimLeft(),
-              style: sub ? style.copyWith(color: inkMuted) : style,
+              style: sub
+                  ? style.copyWith(color: context.colors.onSurfaceVariant)
+                  : style,
             ),
           ),
           const SizedBox(width: Space.sm),
           Text(
             formatMinor(minor),
-            style: sub ? style.copyWith(color: inkMuted) : style,
+            style: sub
+                ? style.copyWith(color: context.colors.onSurfaceVariant)
+                : style,
           ),
         ],
       ),

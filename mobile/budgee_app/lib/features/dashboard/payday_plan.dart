@@ -261,7 +261,9 @@ class PaydayLineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final small = text.bodySmall?.copyWith(color: inkMuted);
+    final small = text.bodySmall?.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
     return Semantics(
       label:
           '$typeLabel, $name, $date, ${formatMinor(amountMinor)}'
@@ -273,8 +275,16 @@ class PaydayLineRow extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 14,
-              backgroundColor: done ? mint : ivory,
-              child: Icon(icon, size: 16, color: done ? teal : inkMuted),
+              backgroundColor: done
+                  ? context.colors.primaryContainer
+                  : context.colors.surface,
+              child: Icon(
+                icon,
+                size: 16,
+                color: done
+                    ? context.colors.primary
+                    : context.colors.onSurfaceVariant,
+              ),
             ),
             const SizedBox(width: Space.sm + 4),
             Expanded(
@@ -288,7 +298,9 @@ class PaydayLineRow extends StatelessWidget {
                       name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: done ? TextStyle(color: inkMuted) : null,
+                      style: done
+                          ? TextStyle(color: context.colors.onSurfaceVariant)
+                          : null,
                     ),
                   ),
                   Text.rich(
@@ -300,7 +312,11 @@ class PaydayLineRow extends StatelessWidget {
                             text: ' · $status',
                             style: statusColor == null
                                 ? null
-                                : TextStyle(color: statusColor),
+                                : TextStyle(
+                                    color: statusColor == positive
+                                        ? context.positiveText
+                                        : context.colors.error,
+                                  ),
                           ),
                       ],
                     ),
@@ -315,7 +331,7 @@ class PaydayLineRow extends StatelessWidget {
             Text(
               formatMinor(amountMinor),
               style: done
-                  ? const TextStyle(color: inkMuted)
+                  ? TextStyle(color: context.colors.onSurfaceVariant)
                   : const TextStyle(fontWeight: FontWeight.w600),
             ),
           ],

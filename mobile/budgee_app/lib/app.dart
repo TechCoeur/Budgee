@@ -5,6 +5,7 @@ import 'core/providers.dart';
 import 'core/api_client.dart';
 import 'core/theme.dart';
 import 'core/widgets.dart';
+import 'core/branding.dart';
 import 'features/authentication/email_code_screen.dart';
 import 'features/authentication/login_screen.dart';
 import 'features/authentication/pin_screens.dart';
@@ -24,6 +25,8 @@ class BudgeeApp extends ConsumerWidget {
     title: 'Budgee',
     debugShowCheckedModeBanner: false,
     theme: budgeeTheme(),
+    darkTheme: budgeeTheme(brightness: Brightness.dark),
+    themeMode: ThemeMode.system,
     builder: (context, child) => ResponsiveFrame(child: child!),
     home: configured ? const AuthGate() : const GettingReady(),
   );
@@ -39,7 +42,7 @@ class ResponsiveFrame extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     if (width <= contentMaxWidth) return child;
     return ColoredBox(
-      color: const Color(0xFFF3EFE6),
+      color: context.colors.surfaceContainer,
       child: Center(
         child: DecoratedBox(
           decoration: const BoxDecoration(
@@ -71,10 +74,10 @@ class GettingReady extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset('assets/brand/budgee-full.png', width: 300),
+              const BudgeeBrand(),
               const SizedBox(height: 24),
               Text(
-                'Make room for what matters.',
+                budgeeTagline,
                 style: Theme.of(context).textTheme.headlineSmall,
                 textAlign: TextAlign.center,
               ),

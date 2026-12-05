@@ -1,3 +1,4 @@
+using Budgee.Api.Emails;
 using System.Data.Common;
 using System.Net;
 using System.Net.Mail;
@@ -37,17 +38,13 @@ public interface ILoginCodeSender
     Task Send(string email, string code, TimeSpan validFor, CancellationToken ct);
 }
 
-public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options) : ILoginCodeSender
+public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options, TimeProvider clock) : ILoginCodeSender
 {
     public async Task Send(string email, string code, TimeSpan validFor, CancellationToken ct)
     {
         var settings = options.Value;
-        using var message = new MailMessage(new MailAddress(settings.From, settings.FromName), new MailAddress(email))
-        {
-            Subject = LoginCodeEmail.Subject,
-            Body = LoginCodeEmail.Body(code, validFor),
-            IsBodyHtml = false
-        };
+        using var message = new MailMessage(new MailAddress(settings.From, settings.FromName), new MailAddress(email));
+        EmailTransportContent.Attach(message, LoginCodeEmail.Render(code, validFor, clock.GetUtcNow().Year));
         using var client = new SmtpClient(settings.Host, settings.Port)
         {
             EnableSsl = true, // STARTTLS on 587
