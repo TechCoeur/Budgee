@@ -85,4 +85,44 @@ public sealed class ConfigurationTests
         var exception = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
         Assert.Contains(exception.Failures, failure => failure.Contains(expected, StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("gmail", "", "Login codes by Gmail API need")]
+    [InlineData("carrier-pigeon", "token", "Set Mail__Provider to smtp or gmail")]
+    public void GmailProviderSettingsAreRequired(string provider, string refreshToken, string expected)
+    {
+        using var factory = new StartupValidationFactory().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Supabase:Url"] = "https://test.supabase.co",
+                ["ConnectionStrings:Budgee"] = "Host=localhost;Database=unused;Username=budgee_api",
+                ["Mail:Provider"] = provider,
+                ["Smtp:Host"] = "smtp.example.test", ["Smtp:Username"] = "sender", ["Smtp:Password"] = "unused", ["Smtp:From"] = "codes@example.test",
+                ["Gmail:ClientId"] = "client", ["Gmail:ClientSecret"] = "secret", ["Gmail:RefreshToken"] = refreshToken, ["Gmail:From"] = "codes@example.test"
+            }));
+        });
+        var exception = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains(exception.Failures, failure => failure.Contains(expected, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GmailProviderStartsWithoutSmtpSettings()
+    {
+        using var factory = new StartupValidationFactory().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Supabase:Url"] = "https://test.supabase.co",
+                ["ConnectionStrings:Budgee"] = "Host=localhost;Database=unused;Username=budgee_api",
+                ["Mail:Provider"] = "gmail",
+                ["Gmail:ClientId"] = "client", ["Gmail:ClientSecret"] = "secret", ["Gmail:RefreshToken"] = "token", ["Gmail:From"] = "codes@example.test"
+            }));
+        });
+        using var client = factory.CreateClient();
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+        Assert.IsType<Budgee.Api.Security.GmailLoginCodeSender>(factory.Services.GetService(typeof(Budgee.Api.Security.ILoginCodeSender)));
+    }
 }

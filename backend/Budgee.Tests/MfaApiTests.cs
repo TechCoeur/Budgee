@@ -182,7 +182,7 @@ public sealed class MfaApiTests(MfaFixture fixture) : IClassFixture<MfaFixture>
         }
         finally { fixture.FailDelivery = false; }
         Assert.DoesNotContain(fixture.Logs, line => line.Contains("fail@example.test", StringComparison.Ordinal) || line.Contains("smtp down", StringComparison.Ordinal));
-        Assert.Contains(fixture.Logs, line => line.Contains("SmtpException, SMTP status GeneralFailure, inner IOException, socket error TimedOut", StringComparison.Ordinal));
+        Assert.Contains(fixture.Logs, line => line.Contains("SmtpException, status GeneralFailure, inner IOException, socket error TimedOut", StringComparison.Ordinal));
     }
 
     [Fact]

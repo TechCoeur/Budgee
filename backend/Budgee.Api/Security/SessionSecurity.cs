@@ -44,14 +44,8 @@ public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options) : ILogin
         var settings = options.Value;
         using var message = new MailMessage(new MailAddress(settings.From, settings.FromName), new MailAddress(email))
         {
-            Subject = "Your Budgee sign-in code",
-            Body = $"""
-                Your Budgee sign-in code is {code}
-
-                It expires in {(int)validFor.TotalMinutes} minutes and works once.
-
-                If you did not just sign in to Budgee, someone may know your password. Change it from the Budgee sign-in screen.
-                """,
+            Subject = LoginCodeEmail.Subject,
+            Body = LoginCodeEmail.Body(code, validFor),
             IsBodyHtml = false
         };
         using var client = new SmtpClient(settings.Host, settings.Port)
@@ -158,8 +152,8 @@ public sealed partial class SessionSecurityService(
         {
             // Never log the address, code or provider response.
             // Safe diagnostics only: SMTP status and exception types, never the message text.
-            logger.LogError("Login code delivery failed: {ExceptionType}, SMTP status {SmtpStatus}, inner {InnerExceptionType}, socket error {SocketError}",
-                e.GetType().Name, (e as SmtpException)?.StatusCode.ToString() ?? "n/a", e.InnerException?.GetType().Name ?? "none",
+            logger.LogError("Login code delivery failed: {ExceptionType}, status {SmtpStatus}, inner {InnerExceptionType}, socket error {SocketError}",
+                e.GetType().Name, (e as SmtpException)?.StatusCode.ToString() ?? (e is GmailApiException g ? $"{g.Step} HTTP {g.Status}" : "n/a"), e.InnerException?.GetType().Name ?? "none",
                 FindSocketError(e) ?? "n/a");
             await Execute("""UPDATE budgee.mfa_challenges SET "ClosedAt" = @now WHERE "Id" = @id""", ct, ("now", clock.GetUtcNow()), ("id", id));
             throw new RuleViolation("CODE_SEND_FAILED", "Could not send the code right now. Try again in a minute.", 503);
