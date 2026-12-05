@@ -1,5 +1,6 @@
 using Budgee.Application.Shared;
 using Budgee.Domain.Audit;
+using Budgee.Domain.Cards;
 using Budgee.Domain.Identity;
 using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
@@ -315,6 +316,14 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         var wallet = await Wallet(ct);
         wallet.AvailableMinor = Rules.Ledger(checked(wallet.AvailableMinor + input.AmountMinor));
         item.PaidMinor -= input.AmountMinor;
+        // An additional debt payment's obligation exists only to record that payment. Undoing
+        // money on it must not leave a new bill behind: shrink it to what is still paid, or
+        // cancel it when nothing is left.
+        if (item.Kind == ObligationKind.DebtAdditional)
+        {
+            if (item.PaidMinor > 0) item.AmountMinor = item.PaidMinor;
+            else { item.IsCancelled = true; item.ReservedMinor = 0; }
+        }
         if (item.OriginalEstimateMinor is { } estimate)
             item.AmountMinor = item.PaidMinor > 0 ? item.PaidMinor : estimate;
         if (item.DebtId is { } debtId && input.PrincipalMinor is { } restoredPrincipal)
@@ -393,8 +402,10 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         income = income.Where(i => i.ExpectedOn >= currentStart).ToList();
         var unpaid = input.Obligations.Select(o => o.Id).ToHashSet();
         var paid = await store.List<Obligation>(o => !o.IsCancelled && o.PaidMinor > 0 && o.DueOn >= currentStart && o.DueOn <= end, ct);
+        // Paid or part-paid items the forecast left out have nothing left to protect (settled or
+        // capped card dues), so show them as settled rather than with a remainder nobody funds.
         var obligations = input.Obligations.Where(o => o.DueOn <= end)
-            .Concat(paid.Where(o => !unpaid.Contains(o.Id))).ToList();
+            .Concat(paid.Where(o => !unpaid.Contains(o.Id)).Select(o => o.RemainingMinor > 0 ? Capped(o, o.PaidMinor) : o)).ToList();
         return Domain.Planning.PaydayPlan.Build(Today, end, input.AvailableMinor, income, obligations, forecast.Funding ?? [])
             with { CalculatedAt = clock.GetUtcNow() };
     }
@@ -406,6 +417,30 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         Rules.Require(end >= Today && end <= Today.AddDays(90), "INVALID_HORIZON", "Choose a forecast horizon of up to 90 days.");
         return Domain.Planning.Affordability.Simulate(await BuildForecastInput(end, ct), purchaseMinor, on);
     }
+    internal static List<Obligation> CapToBalance(IReadOnlyList<Obligation> obligations, IReadOnlyDictionary<Guid, long> balances)
+    {
+        var left = new Dictionary<Guid, long>(balances);
+        var result = new List<Obligation>(obligations.Count);
+        foreach (var o in obligations.OrderBy(o => o.DueOn).ThenBy(o => o.Id))
+        {
+            if (o.DebtId is not { } debtId || !left.TryGetValue(debtId, out var budget)) { result.Add(o); continue; }
+            var protect = Math.Min(o.RemainingMinor, budget);
+            left[debtId] = budget - protect;
+            if (protect == o.RemainingMinor) { result.Add(o); continue; }
+            if (protect == 0) continue;
+            result.Add(Capped(o, o.PaidMinor + protect));
+        }
+        var kept = result.ToDictionary(r => r.Id);
+        return obligations.Where(o => kept.ContainsKey(o.Id)).Select(o => kept[o.Id]).ToList();
+    }
+    // A read-only copy for planning; the stored obligation is never changed.
+    internal static Obligation Capped(Obligation o, long amountMinor) => new()
+    {
+        Id = o.Id, UserId = o.UserId, SeriesId = o.SeriesId, Name = o.Name, Kind = o.Kind, AmountMinor = amountMinor,
+        OriginalEstimateMinor = o.OriginalEstimateMinor, PaidMinor = o.PaidMinor,
+        ReservedMinor = Math.Min(o.ReservedMinor, amountMinor - o.PaidMinor), DueOn = o.DueOn, DebtId = o.DebtId,
+        Category = o.Category, IsVariable = o.IsVariable, IsCancelled = o.IsCancelled
+    };
     private async Task<ForecastInput> BuildForecastInput(DateOnly end, CancellationToken ct)
     {
         var wallet = await Wallet(ct);
@@ -418,6 +453,11 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         // A zero recorded balance has no remaining minimum to protect. Keep the scheduled
         // records intact so a later statement correction or payment reversal can restore them.
         obligations = obligations.Where(o => o.DebtId is null || openDebtIds.Contains(o.DebtId.Value)).ToList();
+        // Card dues are the card's outstanding purchases, so together they can never exceed the
+        // card's recorded balance. A payment recorded on the card's debt without picking a due
+        // lowers the balance but not the dues; cap them (earliest due first) so it isn't counted twice.
+        var cardDebtIds = (await store.List<Card>(c => c.DebtId != null, ct)).Select(c => c.DebtId!.Value).ToHashSet();
+        obligations = CapToBalance(obligations, debts.Where(d => cardDebtIds.Contains(d.Id)).ToDictionary(d => d.Id, d => d.BalanceMinor));
         return new(wallet.AvailableMinor, wallet.BufferMinor, plannedSavings, Today, end,
             await store.List<IncomeEvent>(i => i.ConfirmedAt == null && i.CancelledAt == null && i.ExpectedOn >= Today && i.ExpectedOn <= end, ct),
             obligations);

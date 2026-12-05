@@ -30,7 +30,9 @@ Writes to this endpoint and to `POST /cards/{id}/entries` may be up to 3 MB so t
 
 `GET /api/v1/debts/{id}/payments` lists the debt's payments, newest first, with their split, `principalImpact`, reference, `hasReceipt`, the scheduled payment they were applied to, and linked corrections (`status`: `confirmed`, `corrected` or `reversed`, plus `netAmountMinor`). Receipt bytes are only returned by `GET /api/v1/payments/{id}/receipt`, with `Cache-Control: no-store`.
 
-Payments are immutable. Use the existing `POST /payments/{id}/reverse` or `/correct`; the original payment, its reference and receipt stay in history with the linked correction.
+Payments are immutable. Use the existing `POST /payments/{id}/reverse` or `/correct`; the original payment, its reference and receipt stay in history with the linked correction. Reversing or refunding an additional payment shrinks its one-off obligation to what is still paid, or cancels it when nothing is left, so no new bill appears in the plan.
+
+For a credit card's linked debt, an additional payment lowers the card balance without touching individual statement dues. Planning (Plan, By payday, affordability, savings checks) caps the card's unpaid dues, earliest first, at the card's recorded balance, so that payment is not protected twice. Stored dues are unchanged, so a reversal restores them.
 
 Receipts are stored in `budgee.payment_receipts` under the same tenant row-level security as other financial records. Another user gets 404 for the debt, its history, its report and the receipt, without any reference or image bytes. Receipts are included in the account export and removed with the account's payments on deletion.
 
