@@ -25,3 +25,14 @@ services:
         sync: false
       - key: AllowedHosts
         sync: false
+      # Login codes (MFA). Google Workspace SMTP with an app password for the sender account.
+      - key: Smtp__Host
+        value: smtp.gmail.com
+      - key: Smtp__Port
+        value: "587"
+      - key: Smtp__Username
+        sync: false
+      - key: Smtp__Password
+        sync: false
+      - key: Smtp__From
+        sync: false

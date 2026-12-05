@@ -5,6 +5,7 @@ using System.Text.Json;
 using Budgee.Application.Planning;
 using Budgee.Application.Account;
 using Budgee.Api.Account;
+using Budgee.Api.Security;
 using Budgee.Application.Shared;
 using Budgee.Application.Savings;
 using Budgee.Application.Cards;
@@ -24,6 +25,10 @@ public static class BudgetEndpoints
     public static void MapBudget(this WebApplication app)
     {
         var api = app.MapGroup("/api/v1").RequireAuthorization().RequireRateLimiting("user");
+        api.MapGet("/security/session", (SessionSecurityService security, CancellationToken ct) => security.Status(ct));
+        api.MapPost("/security/mfa/email/send", (SessionSecurityService security, CancellationToken ct) => security.SendEmailCode(ct));
+        api.MapPost("/security/mfa/email/verify", (VerifyLoginCode input, SessionSecurityService security, CancellationToken ct) =>
+            security.VerifyEmailCode(input.Code, ct));
         api.MapGet("/privacy/consent", (AccountPrivacyService privacy, CancellationToken ct) => privacy.Consent(ct));
         api.MapPost("/privacy/consent", (AcceptPrivacyNotice input, AccountPrivacyService privacy, CancellationToken ct) =>
             privacy.Accept(input.NoticeVersion, ct));

@@ -20,7 +20,8 @@ public sealed class ConfigurationTests
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Supabase:Url"] = url,
-                ["ConnectionStrings:Budgee"] = connection
+                ["ConnectionStrings:Budgee"] = connection,
+                ["Smtp:Host"] = "smtp.example.test", ["Smtp:Username"] = "sender", ["Smtp:Password"] = "unused", ["Smtp:From"] = "codes@example.test"
             }));
         });
         var exception = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
@@ -38,7 +39,8 @@ public sealed class ConfigurationTests
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Supabase:Url"] = url,
-                ["ConnectionStrings:Budgee"] = connection
+                ["ConnectionStrings:Budgee"] = connection,
+                ["Smtp:Host"] = "smtp.example.test", ["Smtp:Username"] = "sender", ["Smtp:Password"] = "unused", ["Smtp:From"] = "codes@example.test"
             }));
         });
         var failure = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
@@ -55,10 +57,32 @@ public sealed class ConfigurationTests
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Supabase:Url"] = "https://test.supabase.co",
-                ["ConnectionStrings:Budgee"] = "Host=localhost;Database=unused;Username=budgee_api"
+                ["ConnectionStrings:Budgee"] = "Host=localhost;Database=unused;Username=budgee_api",
+                ["Smtp:Host"] = "smtp.example.test", ["Smtp:Username"] = "sender", ["Smtp:Password"] = "unused", ["Smtp:From"] = "codes@example.test"
             }));
         });
         using var client = factory.CreateClient();
         Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Testing", null, "", "Login codes need Smtp__Host")]
+    [InlineData("Testing", null, "not-an-address", "Login codes need Smtp__Host")]
+    [InlineData("Production", "false", "codes@example.test", "Login MFA can only be turned off")]
+    public void LoginCodeSettingsAreRequired(string environment, string? mfaRequired, string from, string expected)
+    {
+        using var factory = new StartupValidationFactory().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(environment);
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Supabase:Url"] = "https://test.supabase.co",
+                ["ConnectionStrings:Budgee"] = "Host=localhost;Database=unused;Username=budgee_api",
+                ["Security:MfaRequired"] = mfaRequired,
+                ["Smtp:Host"] = "smtp.example.test", ["Smtp:Username"] = "sender", ["Smtp:Password"] = "unused", ["Smtp:From"] = from
+            }));
+        });
+        var exception = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains(exception.Failures, failure => failure.Contains(expected, StringComparison.Ordinal));
     }
 }

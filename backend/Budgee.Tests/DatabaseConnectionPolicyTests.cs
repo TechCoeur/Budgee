@@ -44,7 +44,8 @@ public sealed class DatabaseConnectionPolicyTests
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Supabase:Url"] = "https://test.supabase.co",
-                ["ConnectionStrings:Budgee"] = "Host=db.example;Username=budgee_api;Password=DO-NOT-PRINT;SSL Mode=Require"
+                ["ConnectionStrings:Budgee"] = "Host=db.example;Username=budgee_api;Password=DO-NOT-PRINT;SSL Mode=Require",
+                ["Smtp:Host"] = "smtp.example.test", ["Smtp:Username"] = "sender", ["Smtp:Password"] = "unused", ["Smtp:From"] = "codes@example.test"
             }));
         });
         var failure = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());

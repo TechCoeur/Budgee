@@ -282,9 +282,11 @@ class Authentication extends Notifier<AuthSnapshot> {
     }
   }
 
-  Future<void> reject(int epoch) async {
+  Future<void> reject(int epoch, {String? notice}) async {
     if (isCurrent(epoch)) {
-      await signOut(notice: 'Your session ended. Please sign in again.');
+      await signOut(
+        notice: notice ?? 'Your session ended. Please sign in again.',
+      );
     }
   }
 }

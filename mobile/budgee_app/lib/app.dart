@@ -5,6 +5,7 @@ import 'core/providers.dart';
 import 'core/api_client.dart';
 import 'core/theme.dart';
 import 'core/widgets.dart';
+import 'features/authentication/email_code_screen.dart';
 import 'features/authentication/login_screen.dart';
 import 'features/authentication/recovery_screen.dart';
 import 'features/dashboard/money_home.dart';
@@ -108,8 +109,31 @@ class AuthGate extends ConsumerWidget {
       );
     }
     if (auth.recovering) return const RecoveryScreen();
-    return auth.session == null ? const LoginScreen() : const PrivacyGate();
+    return auth.session == null ? const LoginScreen() : const SecurityGate();
   }
+}
+
+/// Every sign-in passes an emailed code before any money screen loads.
+class SecurityGate extends ConsumerWidget {
+  const SecurityGate({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(securityStatusProvider)
+      .when(
+        // Keep the code screen (and its typed code) while re-checking.
+        skipLoadingOnRefresh: false,
+        loading: () =>
+            const Scaffold(body: Center(child: CircularProgressIndicator())),
+        error: (error, stack) => Scaffold(
+          body: ErrorNotice(
+            error,
+            retry: () => ref.invalidate(securityStatusProvider),
+          ),
+        ),
+        data: (status) => status['verified'] == true
+            ? const PrivacyGate()
+            : EmailCodeScreen(email: status['email'] as String?),
+      );
 }
 
 class PrivacyGate extends ConsumerWidget {
