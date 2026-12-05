@@ -29,7 +29,9 @@ public sealed class MfaFixture : ApiFixture
     {
         public Task Send(string email, string code, TimeSpan validFor, CancellationToken ct)
         {
-            if (fixture.FailDelivery) throw new InvalidOperationException("smtp down");
+            if (fixture.FailDelivery)
+                throw new System.Net.Mail.SmtpException("smtp down",
+                    new IOException("io", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.TimedOut)));
             fixture.Sent.Enqueue((email, code));
             return Task.CompletedTask;
         }
@@ -180,6 +182,7 @@ public sealed class MfaApiTests(MfaFixture fixture) : IClassFixture<MfaFixture>
         }
         finally { fixture.FailDelivery = false; }
         Assert.DoesNotContain(fixture.Logs, line => line.Contains("fail@example.test", StringComparison.Ordinal) || line.Contains("smtp down", StringComparison.Ordinal));
+        Assert.Contains(fixture.Logs, line => line.Contains("SmtpException, SMTP status GeneralFailure, inner IOException, socket error TimedOut", StringComparison.Ordinal));
     }
 
     [Fact]
