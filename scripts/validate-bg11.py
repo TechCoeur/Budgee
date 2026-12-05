@@ -465,6 +465,9 @@ def start_api(database, port, logs):
     env.update({"PGPASSWORD": database.password, "ASPNETCORE_ENVIRONMENT": "Development", "ASPNETCORE_URLS": f"http://127.0.0.1:{port}",
                 "Supabase__Url": AUTH, "AllowedHosts": "127.0.0.1;localhost", "ConnectionStrings__Budgee": f'Host={HOST};Port=5432;Database=postgres;Username={USER};SSL Mode=VerifyFull;Root Certificate="{CERT}";Maximum Pool Size=5;Application Name=BG11Validation',
                 "Logging__LogLevel__Default": "Warning", "Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command": "Trace", "Logging__LogLevel__Npgsql.Command": "Trace", "Logging__LogLevel__Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler": "Trace"})
+    # Login MFA needs SMTP settings. Without them, run this Development API with MFA off (allowed only in Development).
+    if not env.get("Smtp__Host"):
+        env["Security__MfaRequired"] = "false"
     try:
         process = subprocess.Popen(["dotnet", str(ROOT/"backend/Budgee.Api/bin/Release/net10.0/Budgee.Api.dll")], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     finally:
