@@ -342,6 +342,7 @@ void main() {
       ProviderScope(
         overrides: [
           authenticationProvider.overrideWith(() => auth),
+          securityStatusProvider.overrideWith((_) async => {'verified': true}),
           deletionStatusProvider.overrideWith((_) async => 'active'),
           privacyConsentProvider.overrideWith(
             (_) async => {'noticeVersion': privacyNoticeVersion},
@@ -423,6 +424,9 @@ void main() {
         ProviderScope(
           overrides: [
             authenticationProvider.overrideWith(() => auth),
+            securityStatusProvider.overrideWith(
+              (_) async => {'verified': true},
+            ),
             deletionStatusProvider.overrideWith((_) async => 'active'),
             privacyConsentProvider.overrideWith(
               (_) async => {'noticeVersion': privacyNoticeVersion},

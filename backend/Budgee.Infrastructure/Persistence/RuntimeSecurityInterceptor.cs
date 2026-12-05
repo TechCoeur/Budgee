@@ -21,8 +21,8 @@ public sealed class RuntimeSecurityInterceptor : DbConnectionInterceptor
           AND (SELECT bool_and(COALESCE(c.relrowsecurity AND c.relforcerowsecurity
               AND has_table_privilege(current_user, c.oid, 'SELECT')
               AND has_table_privilege(current_user, c.oid, 'INSERT')
-              AND has_table_privilege(current_user, c.oid, 'UPDATE') = (t.name IN ('wallets','income_events','debts','obligations','savings_goals','privacy_consents','reminder_settings','in_app_notices','milestone_settings','milestones'))
-              AND has_any_column_privilege(current_user, c.oid, 'UPDATE') = (t.name IN ('wallets','income_events','debts','obligations','savings_goals','privacy_consents','reminder_settings','in_app_notices','milestone_settings','milestones'))
+              AND has_table_privilege(current_user, c.oid, 'UPDATE') = (t.name IN ('wallets','income_events','debts','obligations','savings_goals','privacy_consents','reminder_settings','in_app_notices','milestone_settings','milestones','auth_sessions','mfa_challenges','user_security'))
+              AND has_any_column_privilege(current_user, c.oid, 'UPDATE') = (t.name IN ('wallets','income_events','debts','obligations','savings_goals','privacy_consents','reminder_settings','in_app_notices','milestone_settings','milestones','auth_sessions','mfa_challenges','user_security'))
               AND NOT has_any_column_privilege(current_user, c.oid, 'REFERENCES')
               AND NOT has_table_privilege(current_user, c.oid, 'DELETE,TRUNCATE,REFERENCES,TRIGGER')
               AND (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) = 1
@@ -30,7 +30,7 @@ public sealed class RuntimeSecurityInterceptor : DbConnectionInterceptor
                   AND p.polcmd = '*' AND p.polpermissive AND p.polroles = ARRAY[0::oid]
                   AND pg_get_expr(p.polqual, p.polrelid) = '(("UserId")::text = current_setting(''budgee.user_id''::text, true))'
                   AND pg_get_expr(p.polwithcheck, p.polrelid) = '(("UserId")::text = current_setting(''budgee.user_id''::text, true))'), false))
-            FROM unnest(ARRAY['wallets','income_events','debts','obligations','payments','payment_corrections','debt_balance_corrections','audit_events','mutation_receipts','savings_goals','savings_contributions','privacy_consents','weekly_reports','reminder_settings','in_app_notices','milestone_settings','milestones']) t(name)
+            FROM unnest(ARRAY['wallets','income_events','debts','obligations','payments','payment_corrections','debt_balance_corrections','audit_events','mutation_receipts','savings_goals','savings_contributions','privacy_consents','weekly_reports','reminder_settings','in_app_notices','milestone_settings','milestones','auth_sessions','mfa_challenges','user_security']) t(name)
             LEFT JOIN pg_class c ON c.oid = to_regclass('budgee.' || t.name))
           AND to_regclass('budgee.account_deletion_jobs') IS NOT NULL
           AND NOT COALESCE(has_table_privilege(current_user, to_regclass('budgee.account_deletion_jobs'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'), true)

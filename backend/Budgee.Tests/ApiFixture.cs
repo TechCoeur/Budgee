@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 namespace Budgee.Tests;
 
-public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
+public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
     private string RuntimeConnection()
@@ -71,6 +71,8 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
             ["Supabase:Url"] = "https://test.supabase.co",
             ["ConnectionStrings:Budgee"] = RuntimeConnection(),
             ["AllowedHosts"] = "*",
+            // Feature tests use plain sessions; MfaApiTests runs the real second-factor gate.
+            ["Security:MfaRequired"] = "false",
             // Deliberately hostile diagnostic config must not expose financial SQL or provider errors.
             ["Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command"] = "Trace",
             ["Logging:LogLevel:Microsoft.EntityFrameworkCore.Update"] = "Trace",

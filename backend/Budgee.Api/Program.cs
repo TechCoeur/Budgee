@@ -82,6 +82,16 @@ builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o
 builder.Services.AddScoped<IBudgetStore, BudgetStore>();
 builder.Services.AddScoped<AccountExportService>();
 builder.Services.AddScoped<AccountPrivacyService>();
+builder.Services.AddOptions<SecuritySettings>().BindConfiguration("Security")
+    .Validate(s => s.MfaRequired || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"),
+        "Login MFA can only be turned off in Development or Testing.")
+    .ValidateOnStart();
+builder.Services.AddOptions<SmtpSettings>().BindConfiguration("Smtp")
+    .Validate<IConfiguration>((smtp, config) => !config.GetValue("Security:MfaRequired", true) || smtp.Complete,
+        "Login codes need Smtp__Host, Smtp__Port, Smtp__Username, Smtp__Password and Smtp__From.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<ILoginCodeSender, SmtpLoginCodeSender>();
+builder.Services.AddScoped<SessionSecurityService>();
 builder.Services.AddHttpClient("supabase-auth", client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddHostedService<AccountDeletionWorker>();
 builder.Services.AddSingleton<Budgee.Api.Jobs.ScheduledJobRunner>();
@@ -156,7 +166,18 @@ app.UseCors("BudgeePwa");
 app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();
 app.Use(async (context, next) =>
 {
+    // Second factor and the 15-day session cap come before every other gate. Only the
+    // security endpoints, which perform the second factor, are reachable without it.
     if (context.User.Identity?.IsAuthenticated == true && context.Request.Path.StartsWithSegments("/api/v1") &&
+        !context.Request.Path.StartsWithSegments("/api/v1/security"))
+    {
+        var gate = await context.RequestServices.GetRequiredService<SessionSecurityService>().Gate(context.RequestAborted);
+        Rules.Require(gate != SessionGate.Expired, "SESSION_EXPIRED", SessionSecurityService.ExpiredMessage, 401);
+        Rules.Require(gate != SessionGate.MfaRequired, "MFA_REQUIRED", "Enter the code we emailed you to continue.", 403);
+        Rules.Require(gate == SessionGate.Allowed, "PIN_REQUIRED", "Enter your PIN to continue.", 423);
+    }
+    if (context.User.Identity?.IsAuthenticated == true && context.Request.Path.StartsWithSegments("/api/v1") &&
+        !context.Request.Path.StartsWithSegments("/api/v1/security") &&
         !context.Request.Path.StartsWithSegments("/api/v1/privacy") &&
         !context.Request.Path.StartsWithSegments("/api/v1/me/deletion"))
     {

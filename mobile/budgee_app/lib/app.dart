@@ -5,7 +5,9 @@ import 'core/providers.dart';
 import 'core/api_client.dart';
 import 'core/theme.dart';
 import 'core/widgets.dart';
+import 'features/authentication/email_code_screen.dart';
 import 'features/authentication/login_screen.dart';
+import 'features/authentication/pin_screens.dart';
 import 'features/authentication/recovery_screen.dart';
 import 'features/dashboard/money_home.dart';
 import 'features/onboarding/opening_balance_screen.dart';
@@ -108,7 +110,71 @@ class AuthGate extends ConsumerWidget {
       );
     }
     if (auth.recovering) return const RecoveryScreen();
-    return auth.session == null ? const LoginScreen() : const PrivacyGate();
+    return auth.session == null ? const LoginScreen() : const SecurityGate();
+  }
+}
+
+/// Every sign-in passes an emailed code before any money screen loads. With a
+/// PIN, every app launch (and a return after 5 minutes away) asks for it.
+class SecurityGate extends ConsumerStatefulWidget {
+  const SecurityGate({super.key});
+  static const relockAfter = Duration(minutes: 5);
+  @override
+  ConsumerState<SecurityGate> createState() => _SecurityGateState();
+}
+
+class _SecurityGateState extends ConsumerState<SecurityGate> {
+  late final AppLifecycleListener _lifecycle;
+  DateTime? _hiddenAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: () => _hiddenAt = DateTime.now(),
+      onShow: () {
+        final hiddenAt = _hiddenAt;
+        _hiddenAt = null;
+        if (hiddenAt != null &&
+            DateTime.now().difference(hiddenAt) >= SecurityGate.relockAfter) {
+          ref.read(unlockTokenProvider.notifier).clear();
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unlocked = ref.watch(unlockTokenProvider) != null;
+    return ref
+        .watch(securityStatusProvider)
+        .when(
+          loading: () =>
+              const Scaffold(body: Center(child: CircularProgressIndicator())),
+          error: (error, stack) => Scaffold(
+            body: ErrorNotice(
+              error,
+              retry: () => ref.invalidate(securityStatusProvider),
+            ),
+          ),
+          data: (status) {
+            if (status['verified'] != true) {
+              return EmailCodeScreen(email: status['email'] as String?);
+            }
+            final pin = status['pin'] as Map<String, dynamic>? ?? const {};
+            if (pin['set'] == true && !unlocked) return const PinUnlockScreen();
+            if (pin['promptPending'] == true) {
+              return const PinSetupScreen(firstTime: true);
+            }
+            return const PrivacyGate();
+          },
+        );
   }
 }
 
