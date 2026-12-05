@@ -29,6 +29,11 @@ public static class BudgetEndpoints
         api.MapPost("/security/mfa/email/send", (SessionSecurityService security, CancellationToken ct) => security.SendEmailCode(ct));
         api.MapPost("/security/mfa/email/verify", (VerifyLoginCode input, SessionSecurityService security, CancellationToken ct) =>
             security.VerifyEmailCode(input.Code, ct));
+        api.MapPost("/security/pin", (PinInput input, SessionSecurityService security, CancellationToken ct) => security.SetPin(input.Pin, ct));
+        api.MapPost("/security/pin/verify", (PinInput input, SessionSecurityService security, CancellationToken ct) => security.VerifyPin(input.Pin, ct));
+        api.MapPost("/security/pin/remove", async (SessionSecurityService security, CancellationToken ct) => { await security.RemovePin(ct); return Results.NoContent(); });
+        api.MapPost("/security/pin/skip", async (SessionSecurityService security, CancellationToken ct) => { await security.SkipPin(ct); return Results.NoContent(); });
+        api.MapPost("/security/pin/forgot", async (SessionSecurityService security, CancellationToken ct) => { await security.ForgotPin(ct); return Results.NoContent(); });
         api.MapGet("/privacy/consent", (AccountPrivacyService privacy, CancellationToken ct) => privacy.Consent(ct));
         api.MapPost("/privacy/consent", (AcceptPrivacyNotice input, AccountPrivacyService privacy, CancellationToken ct) =>
             privacy.Accept(input.NoticeVersion, ct));

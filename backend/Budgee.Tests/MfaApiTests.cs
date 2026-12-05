@@ -188,4 +188,120 @@ public sealed class MfaApiTests(MfaFixture fixture) : IClassFixture<MfaFixture>
         var client = Session(Guid.NewGuid(), Guid.NewGuid(), email: null);
         Assert.Equal("MFA_EMAIL_MISSING", await Code(await client.PostAsync("/api/v1/security/mfa/email/send", null)));
     }
+
+    private async Task<(HttpClient Client, string Token)> SignedIn(Guid user, string email = "owner@example.test")
+    {
+        var client = Session(user, Guid.NewGuid(), email);
+        var verified = await Verify(client, await SendCode(client, email));
+        Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
+        return (client, (await verified.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("unlockToken").GetString()!);
+    }
+
+    private static HttpClient WithUnlock(HttpClient client, string? token)
+    {
+        client.DefaultRequestHeaders.Remove(SessionSecurityService.UnlockHeader);
+        if (token is not null) client.DefaultRequestHeaders.Add(SessionSecurityService.UnlockHeader, token);
+        return client;
+    }
+
+    private static async Task<string> Token(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("unlockToken").GetString()!;
+    }
+
+    [Theory]
+    [InlineData("246810", true)]
+    [InlineData("135790", true)]
+    [InlineData("111111", false)]
+    [InlineData("123456", false)]
+    [InlineData("987654", false)]
+    [InlineData("12345", false)]
+    [InlineData("12a456", false)]
+    public void PinRules(string pin, bool valid) => Assert.Equal(valid, SessionSecurityService.ValidPin(pin));
+
+    [Fact]
+    public async Task FirstSetupOffersAPinThatThenGuardsEveryRequest()
+    {
+        var user = Guid.NewGuid();
+        var (client, _) = await SignedIn(user, "pin@example.test");
+        var status = await client.GetFromJsonAsync<JsonElement>("/api/v1/security/session");
+        Assert.True(status.GetProperty("pin").GetProperty("promptPending").GetBoolean());
+        Assert.False(status.GetProperty("pin").GetProperty("set").GetBoolean());
+
+        Assert.Equal("PIN_WEAK", await Code(await client.PostAsJsonAsync("/api/v1/security/pin", new { pin = "123456" })));
+        var token = await Token(await client.PostAsJsonAsync("/api/v1/security/pin", new { pin = "246810" }));
+        status = await WithUnlock(client, token).GetFromJsonAsync<JsonElement>("/api/v1/security/session");
+        Assert.False(status.GetProperty("pin").GetProperty("promptPending").GetBoolean());
+        Assert.True(status.GetProperty("pin").GetProperty("unlocked").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/me")).StatusCode);
+
+        // Reopening the app (no token in memory) needs the PIN.
+        var locked = await WithUnlock(client, null).GetAsync("/api/v1/me");
+        Assert.Equal((HttpStatusCode)423, locked.StatusCode);
+        Assert.Equal("PIN_REQUIRED", await Code(locked));
+        Assert.Equal("PIN_REQUIRED", await Code(await client.PostAsJsonAsync("/api/v1/security/pin", new { pin = "135790" })));
+        Assert.Equal("PIN_REQUIRED", await Code(await client.PostAsync("/api/v1/security/pin/remove", null)));
+        var wrong = await client.PostAsJsonAsync("/api/v1/security/pin/verify", new { pin = "135790" });
+        Assert.Equal("PIN_INVALID", await Code(wrong));
+        Assert.Contains("4 tries left", await wrong.Content.ReadAsStringAsync());
+        var next = await Token(await client.PostAsJsonAsync("/api/v1/security/pin/verify", new { pin = "246810" }));
+        Assert.Equal(HttpStatusCode.NotFound, (await WithUnlock(client, next).GetAsync("/api/v1/me")).StatusCode);
+        // An older unlock stops working once the app unlocks again.
+        Assert.Equal("PIN_REQUIRED", await Code(await WithUnlock(client, token).GetAsync("/api/v1/me")));
+
+        // Turning the PIN off needs the unlocked app, then no PIN is asked.
+        Assert.Equal(HttpStatusCode.NoContent, (await WithUnlock(client, next).PostAsync("/api/v1/security/pin/remove", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await WithUnlock(client, null).GetAsync("/api/v1/me")).StatusCode);
+        status = await client.GetFromJsonAsync<JsonElement>("/api/v1/security/session");
+        Assert.False(status.GetProperty("pin").GetProperty("promptPending").GetBoolean());
+    }
+
+    [Fact]
+    public async Task NotNowHidesTheFirstSetupPrompt()
+    {
+        var (client, _) = await SignedIn(Guid.NewGuid(), "skip@example.test");
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/v1/security/pin/skip", null)).StatusCode);
+        var status = await client.GetFromJsonAsync<JsonElement>("/api/v1/security/session");
+        Assert.False(status.GetProperty("pin").GetProperty("promptPending").GetBoolean());
+        Assert.False(status.GetProperty("pin").GetProperty("set").GetBoolean());
+    }
+
+    [Fact]
+    public async Task FiveWrongPinsSignOutEveryDevice()
+    {
+        var user = Guid.NewGuid();
+        var (phone, token) = await SignedIn(user, "lock@example.test");
+        await Token(await phone.PostAsJsonAsync("/api/v1/security/pin", new { pin = "246810" }));
+        await fixture.OwnerSql($"UPDATE budgee.mfa_challenges SET \"CreatedAt\" = \"CreatedAt\" - interval '2 minutes' WHERE \"UserId\" = '{user}'");
+        var (laptop, laptopToken) = await SignedIn(user, "lock@example.test");
+        WithUnlock(phone, null);
+        for (var i = 0; i < 4; i++)
+            Assert.Equal("PIN_INVALID", await Code(await phone.PostAsJsonAsync("/api/v1/security/pin/verify", new { pin = "135790" })));
+        var last = await phone.PostAsJsonAsync("/api/v1/security/pin/verify", new { pin = "135790" });
+        Assert.Equal(HttpStatusCode.Unauthorized, last.StatusCode);
+        Assert.Equal("SESSION_EXPIRED", await Code(last));
+        Assert.Equal("SESSION_EXPIRED", await Code(await phone.GetAsync("/api/v1/security/session")));
+        Assert.Equal("SESSION_EXPIRED", await Code(await WithUnlock(laptop, laptopToken).GetAsync("/api/v1/me")));
+        // The right PIN does not bring an ended sign-in back.
+        Assert.Equal("SESSION_EXPIRED", await Code(await phone.PostAsJsonAsync("/api/v1/security/pin/verify", new { pin = "246810" })));
+    }
+
+    [Fact]
+    public async Task ForgotPinEndsSignInsAndOffersANewPinAfterTheEmailCode()
+    {
+        var user = Guid.NewGuid();
+        var (client, _) = await SignedIn(user, "forgot@example.test");
+        await Token(await client.PostAsJsonAsync("/api/v1/security/pin", new { pin = "246810" }));
+        WithUnlock(client, null);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/v1/security/pin/forgot", null)).StatusCode);
+        Assert.Equal("SESSION_EXPIRED", await Code(await client.GetAsync("/api/v1/me")));
+
+        await fixture.OwnerSql($"UPDATE budgee.mfa_challenges SET \"CreatedAt\" = \"CreatedAt\" - interval '2 minutes' WHERE \"UserId\" = '{user}'");
+        var (again, _) = await SignedIn(user, "forgot@example.test");
+        var status = await again.GetFromJsonAsync<JsonElement>("/api/v1/security/session");
+        Assert.False(status.GetProperty("pin").GetProperty("set").GetBoolean());
+        Assert.True(status.GetProperty("pin").GetProperty("promptPending").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await again.GetAsync("/api/v1/me")).StatusCode);
+    }
 }

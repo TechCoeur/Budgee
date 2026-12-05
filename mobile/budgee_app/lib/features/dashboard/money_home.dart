@@ -10,6 +10,7 @@ import '../payments/obligation_actions.dart';
 import '../records/records_screen.dart';
 import '../onboarding/wallet_settings_screen.dart';
 import '../privacy/privacy_screen.dart';
+import '../authentication/pin_screens.dart';
 import '../cards/cards_screen.dart';
 import 'payday_plan.dart';
 import 'plan_versions.dart';
@@ -124,6 +125,19 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                 context,
                 MaterialPageRoute<void>(
                   builder: (_) => const WalletSettingsScreen(),
+                ),
+              ),
+            ),
+            const Divider(indent: 16, endIndent: 16),
+            ListTile(
+              title: const Text('App PIN'),
+              subtitle: const Text('Ask for a PIN every time Budgee opens'),
+              leading: const Icon(Icons.pin_outlined),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const PinSettingsScreen(),
                 ),
               ),
             ),

@@ -18,6 +18,8 @@ final Provider<ApiClient> apiProvider = Provider.autoDispose<ApiClient>((ref) {
     onUnauthorized: () => auth.reject(epoch),
     onSessionExpired: (message) => auth.reject(epoch, notice: message),
     onSecondFactorRequired: () => ref.invalidate(securityStatusProvider),
+    unlockToken: () => ref.read(unlockTokenProvider),
+    onPinRequired: () => ref.read(unlockTokenProvider.notifier).clear(),
     requestKeys: SecureRequestKeys(
       '${Uri.parse(AppConfig.supabaseUrl).host}.${snapshot.session?.user.id}',
     ),
@@ -25,6 +27,23 @@ final Provider<ApiClient> apiProvider = Provider.autoDispose<ApiClient>((ref) {
   ref.onDispose(client.close);
   return client;
 });
+
+/// Proof that this app run was unlocked (PIN or a fresh email code). Kept in
+/// memory only, so every app launch asks for the PIN again. Cleared on sign-out.
+final unlockTokenProvider = NotifierProvider<UnlockToken, String?>(
+  UnlockToken.new,
+);
+
+class UnlockToken extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(authenticationProvider.select((s) => s.epoch));
+    return null;
+  }
+
+  void set(String token) => state = token;
+  void clear() => state = null;
+}
 
 /// Whether this sign-in passed its email code, and until when it lasts (15 days).
 final FutureProvider<Map<String, dynamic>> securityStatusProvider =

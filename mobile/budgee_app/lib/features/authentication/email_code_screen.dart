@@ -93,10 +93,14 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen> {
       _notice = null;
     });
     try {
-      await ref.read(apiProvider).write('/security/mfa/email/verify', {
-        'code': code,
-      });
-      if (mounted) ref.invalidate(securityStatusProvider);
+      final result = await ref.read(apiProvider).write(
+        '/security/mfa/email/verify',
+        {'code': code},
+      ) as Map<String, dynamic>?;
+      if (!mounted) return;
+      final token = result?['unlockToken'];
+      if (token is String) ref.read(unlockTokenProvider.notifier).set(token);
+      ref.invalidate(securityStatusProvider);
     } on ApiFailure catch (error) {
       if (mounted) {
         setState(() => _notice = error.message);

@@ -66,11 +66,12 @@ public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options) : ILogin
     }
 }
 
-public enum SessionGate { Allowed, MfaRequired, Expired }
+public enum SessionGate { Allowed, MfaRequired, Expired, PinRequired }
 
-public sealed record SecurityStatus(bool MfaRequired, bool Verified, DateTimeOffset? ExpiresAt, string[] Factors, string? Email);
+public sealed record PinStatus(bool Set, bool Unlocked, bool PromptPending);
+public sealed record SecurityStatus(bool MfaRequired, bool Verified, DateTimeOffset? ExpiresAt, string[] Factors, string? Email, PinStatus Pin);
 public sealed record CodeSent(string SentTo, int ExpiresInSeconds, int ResendAfterSeconds);
-public sealed record CodeVerified(DateTimeOffset ExpiresAt);
+public sealed record CodeVerified(DateTimeOffset ExpiresAt, string UnlockToken);
 public sealed record VerifyLoginCode(string Code);
 
 /// <summary>
@@ -78,7 +79,7 @@ public sealed record VerifyLoginCode(string Code);
 /// (the JWT session_id) that passed MFA. A row lasts SessionLifetime from verification;
 /// token refreshes never extend it, so the user signs in again with MFA after 15 days.
 /// </summary>
-public sealed class SessionSecurityService(
+public sealed partial class SessionSecurityService(
     BudgeeDbContext db, IHttpContextAccessor http, ICurrentUser user, ILoginCodeSender sender,
     IOptions<SecuritySettings> settings, TimeProvider clock, ILogger<SessionSecurityService> logger)
 {
@@ -92,20 +93,24 @@ public sealed class SessionSecurityService(
     private Guid SessionId => Guid.TryParse(http.HttpContext?.User.FindFirst("session_id")?.Value, out var id) ? id : Guid.Empty;
     private string? Email => http.HttpContext?.User.FindFirst("email")?.Value is { Length: > 0 } email && MailAddress.TryCreate(email, out _) ? email : null;
 
-    public async Task<SessionGate> Gate(CancellationToken ct)
+    public async Task<SessionGate> Gate(CancellationToken ct) => Classify(settings.Value.MfaRequired ? await Session(ct) : null);
+
+    private SessionGate Classify(SessionRow? row)
     {
         if (!settings.Value.MfaRequired) return SessionGate.Allowed;
-        var row = await Session(ct);
         if (row is null) return SessionGate.MfaRequired;
-        return row.Value.RevokedAt is not null || row.Value.ExpiresAt <= clock.GetUtcNow() ? SessionGate.Expired : SessionGate.Allowed;
+        if (row.RevokedAt is not null || row.ExpiresAt <= clock.GetUtcNow()) return SessionGate.Expired;
+        return row.PinSet && !Unlocked(row) ? SessionGate.PinRequired : SessionGate.Allowed;
     }
 
     public async Task<SecurityStatus> Status(CancellationToken ct)
     {
-        var gate = await Gate(ct);
-        ThrowIfExpired(gate);
         var row = settings.Value.MfaRequired ? await Session(ct) : null;
-        return new(settings.Value.MfaRequired, gate == SessionGate.Allowed, row?.ExpiresAt, [EmailFactor], Email is { } email ? Mask(email) : null);
+        var gate = Classify(row);
+        ThrowIfExpired(gate);
+        var verified = gate is SessionGate.Allowed or SessionGate.PinRequired;
+        var pin = new PinStatus(row?.PinSet ?? false, gate == SessionGate.Allowed, verified && row is { PinSet: false, PinPrompted: false });
+        return new(settings.Value.MfaRequired, verified, row?.ExpiresAt, [EmailFactor], Email is { } email ? Mask(email) : null, pin);
     }
 
     public async Task<CodeSent> SendEmailCode(CancellationToken ct)
@@ -207,9 +212,11 @@ public sealed class SessionSecurityService(
             VALUES (@session, @user, 'email', @now, @expires) ON CONFLICT ("SessionId") DO NOTHING
             """, ct, ("session", SessionId), ("user", user.Id), ("now", now), ("expires", now + SessionLifetime));
         var row = await Session(ct);
+        Rules.Require(row is { RevokedAt: null } && row.ExpiresAt > now, "SESSION_EXPIRED", ExpiredMessage, 401);
+        // A fresh second factor also unlocks this app session, so no PIN is asked right after sign-in.
+        var token = await Unlock(ct);
         await transaction.CommitAsync(ct);
-        Rules.Require(row is { RevokedAt: null } && row.Value.ExpiresAt > now, "SESSION_EXPIRED", ExpiredMessage, 401);
-        return new(row!.Value.ExpiresAt);
+        return new(row!.ExpiresAt, token);
     }
 
     public const string ExpiredMessage = "Your sign-in has ended. Sign in again with your password and email code.";
@@ -243,18 +250,23 @@ public sealed class SessionSecurityService(
         return (reader.IsDBNull(0) ? null : reader.GetFieldValue<DateTimeOffset>(0), reader.GetInt64(1));
     }
 
-    private async Task<(DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt)?> Session(CancellationToken ct)
+    private sealed record SessionRow(DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt, byte[]? UnlockHash, bool PinSet, bool PinPrompted);
+
+    private async Task<SessionRow?> Session(CancellationToken ct)
     {
         if (SessionId == Guid.Empty) return null;
         await db.Database.OpenConnectionAsync(ct);
         try
         {
             await using var command = Command("""
-                SELECT "ExpiresAt", "RevokedAt" FROM budgee.auth_sessions WHERE "SessionId" = @session AND "UserId" = @user
+                SELECT s."ExpiresAt", s."RevokedAt", s."UnlockHash", u."PinHash" IS NOT NULL, u."PinPromptedAt" IS NOT NULL
+                FROM budgee.auth_sessions s LEFT JOIN budgee.user_security u ON u."UserId" = s."UserId"
+                WHERE s."SessionId" = @session AND s."UserId" = @user
                 """, ("session", SessionId), ("user", user.Id));
             await using var reader = await command.ExecuteReaderAsync(ct);
             if (!await reader.ReadAsync(ct)) return null;
-            return (reader.GetFieldValue<DateTimeOffset>(0), reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1));
+            return new(reader.GetFieldValue<DateTimeOffset>(0), reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1),
+                reader.IsDBNull(2) ? null : reader.GetFieldValue<byte[]>(2), reader.GetBoolean(3), reader.GetBoolean(4));
         }
         finally { await db.Database.CloseConnectionAsync(); }
     }

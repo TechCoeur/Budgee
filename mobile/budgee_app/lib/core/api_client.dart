@@ -23,6 +23,8 @@ class ApiClient {
     this.onUnauthorized,
     this.onSessionExpired,
     this.onSecondFactorRequired,
+    this.unlockToken,
+    this.onPinRequired,
   }) : _client = client ?? http.Client(),
        _requestKeys = requestKeys ?? MemoryRequestKeys();
   final String baseUrl;
@@ -37,6 +39,12 @@ class ApiClient {
 
   /// This sign-in has not passed its second factor (email code) yet.
   final void Function()? onSecondFactorRequired;
+
+  /// The in-memory token from the last PIN unlock or email code, if any.
+  final String? Function()? unlockToken;
+
+  /// The app must be unlocked with the PIN again.
+  final void Function()? onPinRequired;
   bool _closed = false;
   void _checkSession() {
     if (_closed || !(isCurrent?.call() ?? true)) {
@@ -84,6 +92,8 @@ class ApiClient {
       Uri.parse('${baseUrl.replaceFirst(RegExp(r'/+$'), '')}/api/v1$path'),
     );
     request.headers['Authorization'] = 'Bearer $accessToken';
+    final unlock = unlockToken?.call();
+    if (unlock != null) request.headers['X-Budgee-Unlock'] = unlock;
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       // Preserve the same key after a timeout/error so a retry cannot duplicate the write.
@@ -137,6 +147,9 @@ class ApiClient {
     }
     if (response.statusCode == 403 && code == 'MFA_REQUIRED') {
       onSecondFactorRequired?.call();
+    }
+    if (response.statusCode == 423 && code == 'PIN_REQUIRED') {
+      onPinRequired?.call();
     }
     throw ApiFailure(
       serverMessage ?? 'Could not save or load this information. Try again.',

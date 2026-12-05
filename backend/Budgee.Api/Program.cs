@@ -173,7 +173,8 @@ app.Use(async (context, next) =>
     {
         var gate = await context.RequestServices.GetRequiredService<SessionSecurityService>().Gate(context.RequestAborted);
         Rules.Require(gate != SessionGate.Expired, "SESSION_EXPIRED", SessionSecurityService.ExpiredMessage, 401);
-        Rules.Require(gate == SessionGate.Allowed, "MFA_REQUIRED", "Enter the code we emailed you to continue.", 403);
+        Rules.Require(gate != SessionGate.MfaRequired, "MFA_REQUIRED", "Enter the code we emailed you to continue.", 403);
+        Rules.Require(gate == SessionGate.Allowed, "PIN_REQUIRED", "Enter your PIN to continue.", 423);
     }
     if (context.User.Identity?.IsAuthenticated == true && context.Request.Path.StartsWithSegments("/api/v1") &&
         !context.Request.Path.StartsWithSegments("/api/v1/security") &&

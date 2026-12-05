@@ -40,3 +40,20 @@ Email addresses, codes and SMTP errors are never logged.
 The API refuses to start without these, and refuses `Security__MfaRequired=false` outside Development or Testing.
 
 Delivery to iCloud depends on BG-54 (SPF, DKIM and DMARC for the sending domain).
+
+## App PIN (optional)
+
+Offered once after the first verified sign-in ("Add a PIN?" with "Not now"), and any time from More > App PIN.
+
+| Setting | Value | Why |
+|---|---|---|
+| PIN | 6 digits, not all the same, not a straight run like 123456 | Stronger than 4 digits, still quick |
+| Storage | Server side, PBKDF2-SHA256 (100,000 rounds, random salt), one PIN per account | A copied phone or browser profile cannot guess it offline |
+| When asked | Every app launch or page reload, and after 5 minutes in the background | "Every time they open the app" |
+| Wrong PINs | 5 in a row signs the user out on every device | They sign in again with password and email code |
+| Forgot PIN | Signs out on every device and turns the PIN off; after the next sign-in, "Add a PIN?" is shown again | Turning it off alone would unlock other devices |
+| Change or turn off | Needs the app to be unlocked (PIN or a fresh email code) | |
+
+How it is enforced: a correct PIN (or a fresh email code) returns an unlock token. The app keeps it in memory only and sends it as `X-Budgee-Unlock`. The API stores its SHA-256 on the session row and answers `423 PIN_REQUIRED` without it, so the PIN cannot be skipped by editing the app. Each unlock replaces the previous token.
+
+Endpoints: `POST /api/v1/security/pin` (set or change), `/pin/verify`, `/pin/remove`, `/pin/skip`, `/pin/forgot`. `GET /api/v1/security/session` returns `pin.set`, `pin.unlocked` and `pin.promptPending`.
