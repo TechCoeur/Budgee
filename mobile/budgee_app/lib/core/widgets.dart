@@ -14,8 +14,12 @@ class ErrorNotice extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ExcludeSemantics(
-            child: Icon(Icons.cloud_off_outlined, size: 40, color: inkMuted),
+          ExcludeSemantics(
+            child: Icon(
+              Icons.cloud_off_outlined,
+              size: 40,
+              color: context.colors.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: Space.sm + 4),
           Text(
@@ -47,7 +51,7 @@ class MoneyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final fg = hero ? Colors.white : ink;
+    final fg = hero ? Colors.white : context.colors.onSurface;
     return Card(
       color: hero ? teal : null,
       shape: hero
@@ -60,7 +64,9 @@ class MoneyCard extends StatelessWidget {
           children: [
             Text(
               title,
-              style: text.titleSmall!.copyWith(color: hero ? mint : inkMuted),
+              style: text.titleSmall!.copyWith(
+                color: hero ? mint : context.colors.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: Space.sm),
             // Large balances shrink to fit instead of wrapping mid-number.
@@ -71,14 +77,18 @@ class MoneyCard extends StatelessWidget {
                 amount,
                 maxLines: 1,
                 style: (hero ? text.displaySmall! : text.headlineSmall!)
-                    .copyWith(color: hero ? Colors.white : teal),
+                    .copyWith(
+                      color: hero ? Colors.white : context.colors.primary,
+                    ),
               ),
             ),
             const SizedBox(height: Space.sm),
             Text(
               detail,
               style: text.bodyMedium!.copyWith(
-                color: hero ? fg.withValues(alpha: 0.9) : inkMuted,
+                color: hero
+                    ? fg.withValues(alpha: 0.9)
+                    : context.colors.onSurfaceVariant,
               ),
             ),
           ],
@@ -224,7 +234,9 @@ class EmptyState extends StatelessWidget {
             const SizedBox(height: Space.sm),
             Text(
               message,
-              style: text.bodyMedium!.copyWith(color: inkMuted),
+              style: text.bodyMedium!.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
               textAlign: TextAlign.center,
             ),
             if (actionLabel != null && onAction != null) ...[

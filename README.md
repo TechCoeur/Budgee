@@ -13,7 +13,7 @@ Implemented in this first slice:
 - Recurring essential/discretionary expenses, virtual reservations, and partial payment recording.
 - A deterministic 30-day forecast, safe-to-spend breakdown, due-date shortages, and cautious savings guidance.
 - User ownership enforced in the API and PostgreSQL RLS; atomic financial mutations with durable idempotency keys and audit records.
-- Mobile Home / Plan / Goals / Finance / More navigation, with income sources, debts, and expenses grouped under Finance; wallet preferences and reasoned cash corrections; actual Budgee logos, Nunito typography, empty/loading/error states, and financial entry forms.
+- Mobile Home / Plan / Goals / Finance / More navigation, with income sources, debts, and expenses grouped under Finance; wallet preferences and reasoned cash corrections; original Budgee/TechCoeur logos, Poppins headings and Inter body typography, empty/loading/error states, and financial entry forms.
 
 This is a development foundation, not a completed or production-certified MVP. Editing, reversals, plan allocation overrides, recurrence maintenance, savings goals and export/deletion remain on the roadmap. Password recovery and session isolation are implemented in BG-10, with real-provider/native closeout still required; see [BG-10 validation](docs/bg-10-validation.md). See [requirements coverage](docs/requirements-coverage.md).
 
@@ -27,6 +27,7 @@ Install the SDKs listed in [development](docs/development.md), put `dotnet`, `fl
 4. [Supabase and Render deployment](docs/deployment.md)
 5. [Requirements/design review and next steps](docs/requirements-coverage.md)
 6. [Validation results and platform limits](docs/validation.md)
+7. [Budgee Signature branding and reusable emails](docs/budgee-signature.md)
 
 Reference copies of the supplied [BRD](docs/reference/Budgee_Business_Requirements_Document.md), [technical specification](docs/reference/Budgee_Technical_Specifications.md), and [Figma export](docs/design/Budgee.fig) are retained unchanged. The old TypeScript API recommendation is superseded by the approved C# stack; the original document is preserved.
 

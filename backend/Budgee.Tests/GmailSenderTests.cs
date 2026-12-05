@@ -62,9 +62,15 @@ public sealed class GmailSenderTests
         var mime = Encoding.UTF8.GetString(Convert.FromBase64String(raw.Replace('-', '+').Replace('_', '/').PadRight((raw.Length + 3) / 4 * 4, '=')));
         Assert.Contains("From: =?UTF-8?B?QnVkZ2Vl?= <codes@example.test>\r\n", mime);
         Assert.Contains("To: <owner@example.test>\r\n", mime);
-        var body = Encoding.UTF8.GetString(Convert.FromBase64String(mime[(mime.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4)..]));
-        Assert.Contains("Your Budgee sign-in code is 123456", body);
-        Assert.Contains("expires in 10 minutes", body);
+        Assert.Contains("Content-Type: multipart/alternative;", mime);
+        var parts = EmailTemplateTests.DecodeTextParts(mime);
+        Assert.Equal(2, parts.Count);
+        Assert.Contains("Your Budgee sign-in code is 123456", parts[0]);
+        Assert.Contains("expires in 10 minutes", parts[0]);
+        Assert.Contains("123456", parts[1]);
+        Assert.Contains("cid:budgee-symbol", parts[1]);
+        Assert.Contains("Content-ID: <budgee-symbol>", mime);
+        Assert.Contains("Content-ID: <techcoeur-logo>", mime);
 
         // The access token is cached until shortly before it expires.
         await sender.Send("owner@example.test", "654321", TimeSpan.FromMinutes(10), default);

@@ -1,3 +1,4 @@
+using Budgee.Api.Emails;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.Mail;
@@ -45,7 +46,7 @@ public sealed class GmailLoginCodeSender(IOptions<GmailSettings> options, IHttpC
     public async Task Send(string email, string code, TimeSpan validFor, CancellationToken ct)
     {
         var settings = options.Value;
-        var raw = Base64Url(Encoding.UTF8.GetBytes(Mime(settings, email, code, validFor)));
+        var raw = Base64Url(Encoding.UTF8.GetBytes(Mime(settings, email, code, validFor, clock.GetUtcNow().Year)));
         var token = await AccessToken(settings, ct);
         using var request = new HttpRequestMessage(HttpMethod.Post, SendUrl) { Content = JsonContent.Create(new { raw }) };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -85,19 +86,16 @@ public sealed class GmailLoginCodeSender(IOptions<GmailSettings> options, IHttpC
         finally { tokenLock.Release(); }
     }
 
-    public static string Mime(GmailSettings settings, string email, string code, TimeSpan validFor)
+    public static string Mime(GmailSettings settings, string email, string code, TimeSpan validFor, int? year = null)
     {
         Rules(settings.From); Rules(email);
-        var body = LoginCodeEmail.Body(code, validFor);
+        var body = LoginCodeEmail.Render(code, validFor, year ?? DateTimeOffset.UtcNow.Year);
         return string.Join("\r\n",
             $"From: {EncodedWord(settings.FromName)} <{settings.From}>",
             $"To: <{email}>",
-            $"Subject: {EncodedWord(LoginCodeEmail.Subject)}",
+            $"Subject: {EncodedWord(body.Subject)}",
             "MIME-Version: 1.0",
-            "Content-Type: text/plain; charset=UTF-8",
-            "Content-Transfer-Encoding: base64",
-            "",
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(body), Base64FormattingOptions.InsertLineBreaks));
+            EmailTransportContent.MimeBody(body));
     }
 
     // Header injection guard: addresses never contain line breaks or angle brackets.
@@ -116,11 +114,8 @@ public sealed class GmailLoginCodeSender(IOptions<GmailSettings> options, IHttpC
 public static class LoginCodeEmail
 {
     public const string Subject = "Your Budgee sign-in code";
-    public static string Body(string code, TimeSpan validFor) => $"""
-        Your Budgee sign-in code is {code}
-
-        It expires in {(int)validFor.TotalMinutes} minutes and works once.
-
-        If you did not just sign in to Budgee, someone may know your password. Change it from the Budgee sign-in screen.
-        """;
+    public static RenderedEmail Render(string code, TimeSpan validFor, int year) =>
+        BudgeeEmailRenderer.Render(BudgeeEmailVariant.Security, new BudgeeEmailContent
+        { SecurityCode = code, ValidMinutes = (int)validFor.TotalMinutes }, year);
+    public static string Body(string code, TimeSpan validFor) => Render(code, validFor, DateTimeOffset.UtcNow.Year).Text;
 }

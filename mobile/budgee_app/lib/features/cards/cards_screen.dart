@@ -84,7 +84,7 @@ class CardsScreen extends ConsumerWidget {
               Text(
                 'Budgee totals reflect your entries, which may differ from your bank. A personal cap does not block a payment.',
                 style: Theme.of(context).textTheme.bodyMedium!
-                    .copyWith(color: inkMuted),
+                    .copyWith(color: context.colors.onSurfaceVariant),
               ),
               const SizedBox(height: Space.sm),
               if (cards.isEmpty)
@@ -460,9 +460,9 @@ class _CardTile extends ConsumerWidget {
     final spent = summary['spentMinor'] as int;
     final ratio = cap <= 0 ? 0.0 : (spent / cap).clamp(0.0, 1.0);
     final barColor = switch (warning) {
-      'limit' => alertRed,
-      'near' => const Color(0xFFE08A3C),
-      _ => teal,
+      'limit' => context.colors.error,
+      'near' => context.warningText,
+      _ => context.colors.primary,
     };
     Widget detail(String label, String value) => Padding(
       padding: const EdgeInsets.only(top: Space.xs),
@@ -472,7 +472,9 @@ class _CardTile extends ConsumerWidget {
           Expanded(
             child: Text(
               label,
-              style: text.bodyMedium!.copyWith(color: inkMuted),
+              style: text.bodyMedium!.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(width: Space.sm),
@@ -497,12 +499,12 @@ class _CardTile extends ConsumerWidget {
                 ExcludeSemantics(
                   child: CircleAvatar(
                     radius: 20,
-                    backgroundColor: mint,
+                    backgroundColor: context.colors.primaryContainer,
                     child: Icon(
                       credit
                           ? Icons.credit_card
                           : Icons.account_balance_wallet_outlined,
-                      color: teal,
+                      color: context.colors.primary,
                       size: 20,
                     ),
                   ),
@@ -515,7 +517,9 @@ class _CardTile extends ConsumerWidget {
                       Text(card['name'] as String, style: text.titleMedium),
                       Text(
                         '${card['institution']} · ${credit ? 'Credit' : 'Debit'}${card['lastFour'] == null ? '' : ' · ••••${card['lastFour']}'}',
-                        style: text.bodyMedium!.copyWith(color: inkMuted),
+                        style: text.bodyMedium!.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -555,8 +559,8 @@ class _CardTile extends ConsumerWidget {
                   ),
                   decoration: BoxDecoration(
                     color: warning == 'limit'
-                        ? const Color(0xFFFBE3E3)
-                        : const Color(0xFFFFF1DE),
+                        ? context.colors.errorContainer
+                        : context.warningSurface,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -568,8 +572,8 @@ class _CardTile extends ConsumerWidget {
                             : Icons.warning_amber_rounded,
                         size: 18,
                         color: warning == 'limit'
-                            ? const Color(0xFFB3261E)
-                            : const Color(0xFF8A4B00),
+                            ? context.colors.onErrorContainer
+                            : context.warningText,
                       ),
                       const SizedBox(width: 6),
                       Flexible(
@@ -579,8 +583,8 @@ class _CardTile extends ConsumerWidget {
                               : 'Approaching your personal spending cap',
                           style: text.labelLarge!.copyWith(
                             color: warning == 'limit'
-                                ? const Color(0xFFB3261E)
-                                : const Color(0xFF8A4B00),
+                                ? context.colors.onErrorContainer
+                                : context.warningText,
                           ),
                         ),
                       ),

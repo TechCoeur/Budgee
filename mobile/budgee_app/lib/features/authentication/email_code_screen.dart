@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../../core/branding.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -125,7 +128,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.mark_email_read_outlined, size: 48),
+                  const BudgeeBrand(),
                   const SizedBox(height: 16),
                   Text(
                     'Check your email',

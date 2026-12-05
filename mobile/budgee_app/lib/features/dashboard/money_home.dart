@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../../core/branding.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/dates.dart';
@@ -108,6 +111,13 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: Column(
           children: [
+            const AboutListTile(
+              icon: Icon(Icons.info_outline),
+              applicationName: 'Budgee',
+              applicationLegalese: 'Thoughtfully built by TechCoeur',
+              aboutBoxChildren: [Text(budgeeTagline)],
+              child: Text('About Budgee'),
+            ),
             const ListTile(
               title: Text('Settings'),
               subtitle: Text('PHP · Asia/Manila'),
@@ -169,7 +179,13 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
       ),
       Padding(
         padding: const EdgeInsets.all(24),
-        child: Image.asset('assets/brand/budgee-full.png', height: 110),
+        child: const Column(
+          children: [
+            BudgeeBrand(showTagline: true),
+            SizedBox(height: 24),
+            TechCoeurSignature(),
+          ],
+        ),
       ),
     ],
   );
@@ -182,7 +198,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         child: Text(
           'Add and manage the details that shape your money plan.',
           style: Theme.of(context).textTheme.bodyMedium!
-              .copyWith(color: inkMuted),
+              .copyWith(color: context.colors.onSurfaceVariant),
         ),
       ),
       for (final entry in [
@@ -454,7 +470,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
                 child: Text(
                   'No upcoming items yet. Add income, debts, and expenses from Finance.',
                   style: Theme.of(context).textTheme.bodyMedium!
-                      .copyWith(color: inkMuted),
+                      .copyWith(color: context.colors.onSurfaceVariant),
                 ),
               ),
             for (final item in timeline)
@@ -480,7 +496,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
           ],
           const SizedBox(height: 16),
           Card(
-            color: const Color(0xFFEFF7F1),
+            color: context.colors.primaryContainer,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
@@ -489,7 +505,11 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.info_outline, color: teal, size: 20),
+                  Icon(
+                    Icons.info_outline,
+                    color: context.colors.primary,
+                    size: 20,
+                  ),
                   const SizedBox(width: Space.sm + 4),
                   Expanded(
                     child: Text(
@@ -513,11 +533,15 @@ class _TimelineIcon extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
     child: CircleAvatar(
       radius: 18,
-      backgroundColor: income ? mint : const Color(0xFFFFE9DE),
+      backgroundColor: income
+          ? context.colors.primaryContainer
+          : context.colors.tertiaryContainer,
       child: Icon(
         income ? Icons.south_west : Icons.north_east,
         size: 18,
-        color: income ? teal : const Color(0xFF9A4A33),
+        color: income
+            ? context.colors.onPrimaryContainer
+            : context.colors.onTertiaryContainer,
       ),
     ),
   );
@@ -562,7 +586,11 @@ class _TimelineRow extends StatelessWidget {
               const SizedBox(width: Space.sm),
               Text(
                 '${income ? '+' : ''}$amount',
-                style: TextStyle(color: income ? positive : ink),
+                style: TextStyle(
+                  color: income
+                      ? context.positiveText
+                      : context.colors.onSurface,
+                ),
               ),
             ],
           ],
@@ -580,7 +608,7 @@ class _TimelineRow extends StatelessWidget {
                 TextSpan(
                   text: formatMinor(projected),
                   style: projected < 0
-                      ? const TextStyle(color: alertRed)
+                      ? TextStyle(color: context.colors.error)
                       : null,
                 ),
                 if (funding != null) TextSpan(text: '\n$funding'),
