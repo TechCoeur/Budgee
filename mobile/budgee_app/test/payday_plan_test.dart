@@ -151,6 +151,62 @@ void main() {
     expect(find.text('Projected shortage'), findsOneWidget);
   });
 
+  testWidgets('keeps long names on one line and shows paid as a status', (
+    tester,
+  ) async {
+    const longName =
+        'BG11-a5033d45-ab7d-4b87-83fd-7dbc341ed2aa-B-expense-with-a-long-tail';
+    await pump(tester, {
+      'confirmedAvailableMinor': 0,
+      'paydays': ['2026-10-15'],
+      'intervals': [
+        interval(
+          start: '2026-10-15',
+          end: '2026-12-09',
+          current: true,
+          confirmed: 2000,
+          due: 2000,
+          income: [
+            {
+              'name': 'Salary',
+              'expectedOn': '2026-10-15',
+              'expectedMinor': 2000,
+              'confirmedMinor': 2000,
+              'status': 'confirmed',
+            },
+          ],
+          obligations: [
+            {
+              'name': longName,
+              'kind': 'OtherExpense',
+              'dueOn': '2026-10-15',
+              'amountMinor': 1000,
+              'paidMinor': 1000,
+              'overdue': false,
+            },
+            {
+              'name': 'Card loan',
+              'kind': 'DebtMinimum',
+              'dueOn': '2026-10-20',
+              'amountMinor': 1000,
+              'paidMinor': 400,
+              'overdue': true,
+            },
+          ],
+        ),
+      ],
+    });
+    final name = tester.widget<Text>(find.text(longName));
+    expect(name.maxLines, 1);
+    expect(name.overflow, TextOverflow.ellipsis);
+    expect(find.textContaining('(paid'), findsNothing);
+    expect(find.textContaining('Paid'), findsOneWidget);
+    expect(find.textContaining('₱4.00 paid'), findsOneWidget);
+    expect(find.textContaining('Received'), findsOneWidget);
+    expect(find.byIcon(Icons.account_balance_outlined), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('prompts to mark a payday when none exist', (tester) async {
     await pump(tester, {
       'confirmedAvailableMinor': 0,
