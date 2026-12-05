@@ -111,22 +111,16 @@ class _IntervalCard extends StatelessWidget {
             bold: true,
           ),
           const SizedBox(height: Space.sm),
-          if (income.isNotEmpty) Text('Income', style: text.titleSmall),
-          for (final item in income)
-            Text(
-              '${formatDay(item['expectedOn'])} · ${item['name']} · '
-              '${_incomeStatus(item as Map<String, dynamic>)}',
-            ),
-          const SizedBox(height: Space.sm),
+          if (income.isNotEmpty) ...[
+            Text('Income', style: text.titleSmall),
+            for (final item in income)
+              PaydayLineRow.income(item as Map<String, dynamic>),
+            const SizedBox(height: Space.sm),
+          ],
           Text('Bills and payments', style: text.titleSmall),
           if (obligations.isEmpty) const Text('Nothing due in this period.'),
           for (final item in obligations)
-            Text(
-              '${formatDay(item['dueOn'])} · ${item['name']} · '
-              '${formatMinor(item['amountMinor'] as int)}'
-              '${(item['paidMinor'] as int) > 0 ? ' (paid ${formatMinor(item['paidMinor'] as int)})' : ''}'
-              '${item['overdue'] == true ? ' · Overdue' : ''}',
-            ),
+            PaydayLineRow.obligation(item as Map<String, dynamic>),
           if (shortages.isNotEmpty) ...[
             const SizedBox(height: Space.sm),
             Container(
@@ -141,9 +135,24 @@ class _IntervalCard extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   for (final s in shortages)
-                    Text(
-                      '${s['name']} due ${formatDay(s['dueOn'])} is '
-                      '${formatMinor(s['shortfallMinor'] as int)} short',
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Tooltip(
+                            message: '${s['name']}',
+                            triggerMode: TooltipTriggerMode.tap,
+                            child: Text(
+                              '${s['name']}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          ' due ${formatDay(s['dueOn'])} is '
+                          '${formatMinor(s['shortfallMinor'] as int)} short',
+                        ),
+                      ],
                     ),
                   const Text(
                     'Nothing is paid automatically. Income that arrives after a due date cannot cover it.',
@@ -156,16 +165,6 @@ class _IntervalCard extends StatelessWidget {
       ),
     );
   }
-
-  static String _incomeStatus(
-    Map<String, dynamic> item,
-  ) => switch (item['status']) {
-    'confirmed' => 'Received ${formatMinor(item['confirmedMinor'] as int)}',
-    'late' =>
-      'Expected ${formatMinor(item['expectedMinor'] as int)} · Late, not counted',
-    _ =>
-      'Expected ${formatMinor(item['expectedMinor'] as int)} · Not yet received',
-  };
 
   static Widget _row(String label, String value, {bool bold = false}) =>
       Padding(
@@ -180,4 +179,148 @@ class _IntervalCard extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// One compact line in a payday period: a type icon, the name on a single
+/// line (full name on tap), the date and status underneath, and the amount
+/// on the right. Long names never push the amount onto another line.
+class PaydayLineRow extends StatelessWidget {
+  const PaydayLineRow({
+    super.key,
+    required this.name,
+    required this.icon,
+    required this.typeLabel,
+    required this.date,
+    required this.amountMinor,
+    this.status,
+    this.statusColor,
+    this.done = false,
+  });
+
+  factory PaydayLineRow.income(Map<String, dynamic> item) {
+    final status = item['status'];
+    final confirmed = status == 'confirmed';
+    return PaydayLineRow(
+      name: '${item['name']}',
+      icon: Icons.south_west,
+      typeLabel: 'Income',
+      date: formatDay(item['expectedOn']),
+      amountMinor:
+          (confirmed ? item['confirmedMinor'] : item['expectedMinor']) as int,
+      status: switch (status) {
+        'confirmed' => 'Received',
+        'late' => 'Late, not counted',
+        _ => 'Not yet received',
+      },
+      statusColor: switch (status) {
+        'confirmed' => positive,
+        'late' => alertRed,
+        _ => null,
+      },
+      done: confirmed,
+    );
+  }
+
+  factory PaydayLineRow.obligation(Map<String, dynamic> item) {
+    final amount = item['amountMinor'] as int;
+    final paid = item['paidMinor'] as int;
+    final overdue = item['overdue'] == true;
+    final debt = '${item['kind']}'.startsWith('Debt');
+    final fullyPaid = paid >= amount && amount > 0;
+    return PaydayLineRow(
+      name: '${item['name']}',
+      icon: debt ? Icons.account_balance_outlined : Icons.receipt_long_outlined,
+      typeLabel: debt ? 'Debt payment' : 'Bill',
+      date: formatDay(item['dueOn']),
+      amountMinor: amount,
+      status: fullyPaid
+          ? 'Paid'
+          : paid > 0
+          ? '${formatMinor(paid)} paid'
+          : overdue
+          ? 'Overdue'
+          : null,
+      statusColor: fullyPaid
+          ? positive
+          : overdue
+          ? alertRed
+          : null,
+      done: fullyPaid,
+    );
+  }
+
+  final String name;
+  final IconData icon;
+  final String typeLabel;
+  final String date;
+  final int amountMinor;
+  final String? status;
+  final Color? statusColor;
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final small = text.bodySmall?.copyWith(color: inkMuted);
+    return Semantics(
+      label:
+          '$typeLabel, $name, $date, ${formatMinor(amountMinor)}'
+          '${status == null ? '' : ', $status'}',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 14,
+              backgroundColor: done ? mint : ivory,
+              child: Icon(icon, size: 16, color: done ? teal : inkMuted),
+            ),
+            const SizedBox(width: Space.sm + 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Tooltip(
+                    message: name,
+                    triggerMode: TooltipTriggerMode.tap,
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: done ? TextStyle(color: inkMuted) : null,
+                    ),
+                  ),
+                  Text.rich(
+                    TextSpan(
+                      text: date,
+                      children: [
+                        if (status != null)
+                          TextSpan(
+                            text: ' · $status',
+                            style: statusColor == null
+                                ? null
+                                : TextStyle(color: statusColor),
+                          ),
+                      ],
+                    ),
+                    style: small,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: Space.sm),
+            Text(
+              formatMinor(amountMinor),
+              style: done
+                  ? const TextStyle(color: inkMuted)
+                  : const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
