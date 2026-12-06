@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api_client.dart';
+import 'browser_location.dart';
 import 'config.dart';
 import 'secure_session_storage.dart';
 
@@ -16,6 +17,9 @@ final authenticationProvider = NotifierProvider<Authentication, AuthSnapshot>(
   Authentication.new,
 );
 
+/// The address the web app was opened at. Overridden in tests.
+final launchUriProvider = Provider<Uri?>((ref) => kIsWeb ? Uri.base : null);
+
 class AuthSnapshot {
   const AuthSnapshot({
     this.session,
@@ -24,20 +28,25 @@ class AuthSnapshot {
     this.initializing = false,
     this.storageFailed = false,
     this.notice,
+    this.recoveryLinkPending = false,
   });
   final Session? session;
   final bool recovering, initializing, storageFailed;
+
+  /// A recovery email link was opened and waits for the user to continue.
+  /// Its one-time token is held only in memory by [Authentication].
+  final bool recoveryLinkPending;
   final int epoch;
   final String? notice;
   bool get canAccessMoney =>
-      !initializing && !storageFailed && !recovering && session != null;
+      !initializing &&
+      !storageFailed &&
+      !recovering &&
+      !recoveryLinkPending &&
+      session != null;
 }
 
-/// Accept PKCE codes and provider error-only callbacks at this exact address.
-/// Supabase returns expired/used-link errors in fragments. Session-token
-/// fragments remain forbidden; errors must never become an implicit login.
-bool isAuthCallback(Uri uri, {Uri? webOrigin}) {
-  final origin = webOrigin ?? (kIsWeb ? Uri.base : null);
+bool _isCallbackAddress(Uri uri, Uri? origin) {
   final addressMatches = origin == null
       ? uri.scheme == 'com.techcoeur.budgee' &&
             uri.host == 'auth-callback' &&
@@ -48,11 +57,38 @@ bool isAuthCallback(Uri uri, {Uri? webOrigin}) {
             uri.host == origin.host &&
             uri.port == origin.port &&
             uri.path == '/auth-callback';
-  if (!addressMatches ||
-      uri.userInfo.isNotEmpty ||
-      (origin == null && uri.hasPort)) {
-    return false;
+  return addressMatches && uri.userInfo.isEmpty;
+}
+
+/// BG-60: the recovery email links to the app's callback with the provider's
+/// one-time `token_hash` (Supabase's token-hash flow). Unlike a PKCE code it
+/// needs no verifier saved by the browser that asked for the email, so the
+/// link works when Gmail opens it outside the installed PWA. Returns the hash
+/// only for the exact `?token_hash=…&type=recovery` shape.
+String? recoveryTokenHash(Uri uri, {Uri? webOrigin}) {
+  final origin = webOrigin ?? (kIsWeb ? Uri.base : null);
+  if (!_isCallbackAddress(uri, origin) || uri.fragment.isNotEmpty) return null;
+  try {
+    final query = uri.queryParametersAll;
+    if (query.length != 2 ||
+        query['type']?.length != 1 ||
+        query['type']!.single != 'recovery' ||
+        query['token_hash']?.length != 1) {
+      return null;
+    }
+    final hash = query['token_hash']!.single;
+    return RegExp(r'^[A-Za-z0-9_-]{8,256}$').hasMatch(hash) ? hash : null;
+  } on FormatException {
+    return null;
   }
+}
+
+/// Accept PKCE codes and provider error-only callbacks at this exact address.
+/// Supabase returns expired/used-link errors in fragments. Session-token
+/// fragments remain forbidden; errors must never become an implicit login.
+bool isAuthCallback(Uri uri, {Uri? webOrigin}) {
+  final origin = webOrigin ?? (kIsWeb ? Uri.base : null);
+  if (!_isCallbackAddress(uri, origin)) return false;
   try {
     final query = uri.queryParametersAll;
     if (uri.fragment.isEmpty &&
@@ -100,12 +136,42 @@ class Authentication extends Notifier<AuthSnapshot> {
       'Check Spam or All Mail if it is not in your inbox, then open it on this device.';
   static const resetUnreachable =
       'Could not reach the sign-in service. Check your connection and try again.';
+  static const linkUnusable =
+      'This recovery link has expired, was already used or is not valid. '
+      'To request a new link, enter your email and tap Forgot password?';
+  static const linkOtherBrowser =
+      'This link was opened in a different browser or app from the one that '
+      'asked for it. To request a new link, enter your email and tap Forgot password?';
+  static const linkUnverified =
+      'Could not verify your session or recovery link. Check your connection or request a new link.';
+
+  /// Safe, actionable text for a failed email link. Provider details are
+  /// never shown.
+  static String linkFailureNotice(Object error) {
+    if (error is AuthRetryableFetchException) return linkUnverified;
+    if (error is AuthException) {
+      final codes = {error.code, error.statusCode};
+      if (codes.contains('otp_expired') ||
+          codes.contains('flow_state_expired') ||
+          codes.contains('flow_state_not_found') ||
+          codes.contains('access_denied') ||
+          error.statusCode == '403') {
+        return linkUnusable;
+      }
+      if (error.message.startsWith('Code verifier could not be found')) {
+        return linkOtherBrowser;
+      }
+    }
+    return linkUnverified;
+  }
+
   final _storage = const FlutterSecureStorage();
   late SupabaseClient _client;
   StreamSubscription<AuthState>? _subscription;
   Future<void> _storageQueue = Future.value();
   bool _disposed = false;
   bool _signingOut = false;
+  String? _recoveryTokenHash;
   String get _recoveryKey =>
       'budgee.recovery.${Uri.parse(AppConfig.supabaseUrl).host}';
 
@@ -121,6 +187,14 @@ class Authentication extends Notifier<AuthSnapshot> {
   }
 
   Future<void> _start() async {
+    final launch = ref.read(launchUriProvider);
+    final hash = launch == null ? null : recoveryTokenHash(launch);
+    if (hash != null) {
+      // Nothing is sent until the user taps Continue, so link scanners that
+      // open the page cannot spend the one-time token.
+      _recoveryTokenHash = hash;
+      replaceBrowserLocation('/');
+    }
     try {
       final recovering = await _storage.read(key: _recoveryKey) == 'true';
       if (_disposed) return;
@@ -128,6 +202,7 @@ class Authentication extends Notifier<AuthSnapshot> {
         epoch: state.epoch + 1,
         session: _client.auth.currentSession,
         recovering: recovering && _client.auth.currentSession != null,
+        recoveryLinkPending: _recoveryTokenHash != null,
       );
       // The SDK replays startup events, including a cold-start recovery link.
       _subscription = _client.auth.onAuthStateChange.listen(
@@ -140,7 +215,8 @@ class Authentication extends Notifier<AuthSnapshot> {
             // Replace a signed-out form's stale local delivery/success notice.
             epoch: state.epoch + (state.session == null ? 1 : 0),
             storageFailed: state.storageFailed,
-            notice: 'Could not verify your session or recovery link. Check your connection or request a new link.',
+            recoveryLinkPending: state.recoveryLinkPending,
+            notice: linkFailureNotice(error),
           );
         },
       );
@@ -167,6 +243,7 @@ class Authentication extends Notifier<AuthSnapshot> {
       epoch: state.epoch + (reset ? 1 : 0),
       storageFailed: state.storageFailed,
       initializing: _signingOut,
+      recoveryLinkPending: _recoveryTokenHash != null,
       notice: session == null ? state.notice : null,
     );
     _storageQueue = _storageQueue.then((_) async {
@@ -212,6 +289,48 @@ class Authentication extends Notifier<AuthSnapshot> {
     } catch (_) {
       // Deliberately identical for unknown accounts, quotas and delivery errors.
     }
+  }
+
+  /// Verifies the recovery link's one-time token after the user taps
+  /// Continue. On success the provider emits a password-recovery session
+  /// and the new-password form opens. A network failure keeps the link for
+  /// a retry; any provider rejection drops it and returns to sign in.
+  Future<void> openRecoveryLink() async {
+    final hash = _recoveryTokenHash;
+    if (hash == null) throw const ApiFailure(linkUnusable);
+    try {
+      await _client.auth.verifyOTP(type: OtpType.recovery, tokenHash: hash);
+    } on AuthRetryableFetchException catch (error) {
+      if (error.statusCode == null) rethrow;
+      _dropRecoveryLink(linkUnverified);
+      rethrow;
+    } on AuthException catch (error) {
+      _dropRecoveryLink(linkFailureNotice(error));
+      rethrow;
+    }
+    _recoveryTokenHash = null;
+    if (_disposed) return;
+    state = AuthSnapshot(
+      session: state.session,
+      recovering: state.recovering,
+      epoch: state.epoch,
+      storageFailed: state.storageFailed,
+      notice: state.notice,
+    );
+  }
+
+  void cancelRecoveryLink() => _dropRecoveryLink(null);
+
+  void _dropRecoveryLink(String? notice) {
+    _recoveryTokenHash = null;
+    if (_disposed) return;
+    state = AuthSnapshot(
+      session: state.session,
+      recovering: state.recovering,
+      epoch: state.epoch + 1,
+      storageFailed: state.storageFailed,
+      notice: notice,
+    );
   }
 
   Future<void> updatePassword(String password) async {

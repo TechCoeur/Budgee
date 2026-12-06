@@ -113,6 +113,7 @@ class AuthGate extends ConsumerWidget {
       );
     }
     if (auth.recovering) return const RecoveryScreen();
+    if (auth.recoveryLinkPending) return const RecoveryLinkScreen();
     return auth.session == null ? const LoginScreen() : const SecurityGate();
   }
 }
