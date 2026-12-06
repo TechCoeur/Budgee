@@ -275,7 +275,9 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
             final items = records
                 .cast<Map<String, dynamic>>()
                 .where(
-                  (item) => widget.kind != 'expense' || item['debtId'] == null,
+                  (item) =>
+                      widget.kind != 'expense' ||
+                      item['debtId'] == null && item['isBill'] != true,
                 )
                 .toList();
             if (items.isEmpty) {

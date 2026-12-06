@@ -127,6 +127,15 @@ public static class BudgetEndpoints
             Write(context, store, new { id, input }, () => service.ChangeExpense(id, input, ct), ct));
         api.MapPost("/expenses/{id:guid}/cancel-future", (Guid id, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id }, () => service.CancelExpense(id, ct), ct));
+        // BG-62: bills and obligations (utilities, rent, school fees). Paid per period via /obligations/{id}/pay.
+        api.MapGet("/bills", (BudgetService service, CancellationToken ct) => service.Bills(ct));
+        api.MapGet("/bills/categories", () => BillCategories.All);
+        api.MapPost("/bills", (CreateBill input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => service.CreateBill(input, ct), ct));
+        api.MapPut("/bills/{id:guid}/future", (Guid id, ChangeFutureBill input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.ChangeBill(id, input, ct), ct));
+        api.MapPost("/bills/{id:guid}/cancel-future", (Guid id, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id }, () => service.CancelBill(id, ct), ct));
         api.MapGet("/obligations", (IBudgetStore store, CancellationToken ct) => store.List<Obligation>(ct: ct));
         api.MapGet("/obligations/statuses", async (IBudgetStore store, BudgetService service, CancellationToken ct) =>
             Results.Ok((await store.List<Obligation>(ct: ct)).Select(o => new {

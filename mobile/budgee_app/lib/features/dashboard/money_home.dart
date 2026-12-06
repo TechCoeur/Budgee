@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../bills/bills_screen.dart';
+
 import '../../core/branding.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -203,6 +205,7 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
       ),
       for (final entry in [
         ('income', 'Income sources', Icons.payments_outlined),
+        ('bill', 'Bills & obligations', Icons.bolt_outlined),
         ('debt', 'Debts & loans', Icons.credit_card_outlined),
         ('expense', 'Expenses', Icons.receipt_long_outlined),
       ])
@@ -211,11 +214,19 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
           child: ListTile(
             leading: Icon(entry.$3),
             title: Text(entry.$2),
-            subtitle: Text('View or add ${entry.$2.toLowerCase()}'),
+            subtitle: Text(switch (entry.$1) {
+              'bill' => 'Utilities, rent, school fees: paid on a schedule',
+              'debt' => 'Money you owe, with a balance to pay down',
+              _ => 'View or add ${entry.$2.toLowerCase()}',
+            }),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute<void>(builder: (_) => RecordsScreen(entry.$1)),
+              MaterialPageRoute<void>(
+                builder: (_) => entry.$1 == 'bill'
+                    ? const BillsScreen()
+                    : RecordsScreen(entry.$1),
+              ),
             ),
           ),
         ),
