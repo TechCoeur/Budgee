@@ -55,18 +55,27 @@ class ApiClient {
   final _keyLoads = <String, Future<String>>{};
 
   Future<dynamic> get(String path) => _send('GET', path);
+
   Future<dynamic> write(
     String path,
     Map<String, dynamic> body, {
     String method = 'POST',
   }) => _send(method, path, body);
+
+  /// A POST that may take longer than usual, such as BG-57 AI commentary.
+  Future<dynamic> slowWrite(
+    String path,
+    Map<String, dynamic> body,
+    Duration timeout,
+  ) => _send('POST', path, body, timeout);
   Future<dynamic> _send(
     String method,
     String path, [
     Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 15),
   ]) async {
     try {
-      return await _sendAuthenticated(method, path, body);
+      return await _sendAuthenticated(method, path, body, timeout);
     } on ApiFailure {
       rethrow;
     } catch (_) {
@@ -78,6 +87,7 @@ class ApiClient {
     String method,
     String path,
     Map<String, dynamic>? body,
+    Duration timeout,
   ) async {
     _checkSession();
     final accessToken = await token();
@@ -107,8 +117,8 @@ class ApiClient {
     http.Response response;
     try {
       response = await http.Response.fromStream(
-        await _client.send(request).timeout(const Duration(seconds: 15)),
-      ).timeout(const Duration(seconds: 15));
+        await _client.send(request).timeout(timeout),
+      ).timeout(timeout);
     } catch (_) {
       throw const ApiFailure(
         'Could not connect. Check your connection and retry.',

@@ -37,3 +37,6 @@ services:
         sync: false
       - key: Gmail__From
         sync: false
+      # BG-57: optional AI commentary on debt reports (Anthropic Claude). Leave unset to keep it off.
+      - key: Ai__AnthropicApiKey
+        sync: false

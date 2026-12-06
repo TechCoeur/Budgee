@@ -19,8 +19,8 @@ BEGIN
      OR has_schema_privilege('budgee_api', 'budgee', 'CREATE') THEN
     RAISE EXCEPTION 'Runtime schema privileges are incorrect.';
   END IF;
-  FOREACH table_name IN ARRAY ARRAY['wallets', 'income_events', 'debts', 'obligations', 'payments', 'payment_corrections', 'debt_balance_corrections', 'audit_events', 'mutation_receipts', 'savings_goals', 'savings_contributions', 'privacy_consents', 'weekly_reports', 'reminder_settings', 'in_app_notices', 'milestone_settings', 'milestones', 'payment_receipts', 'auth_sessions', 'mfa_challenges', 'user_security', 'planned_payments'] LOOP
-    mutable := table_name IN ('wallets', 'income_events', 'debts', 'obligations', 'savings_goals', 'privacy_consents', 'reminder_settings', 'in_app_notices', 'milestone_settings', 'milestones', 'auth_sessions', 'mfa_challenges', 'user_security', 'planned_payments');
+  FOREACH table_name IN ARRAY ARRAY['wallets', 'income_events', 'debts', 'obligations', 'payments', 'payment_corrections', 'debt_balance_corrections', 'audit_events', 'mutation_receipts', 'savings_goals', 'savings_contributions', 'privacy_consents', 'weekly_reports', 'reminder_settings', 'in_app_notices', 'milestone_settings', 'milestones', 'payment_receipts', 'auth_sessions', 'mfa_challenges', 'user_security', 'planned_payments', 'ai_consents'] LOOP
+    mutable := table_name IN ('wallets', 'income_events', 'debts', 'obligations', 'savings_goals', 'privacy_consents', 'reminder_settings', 'in_app_notices', 'milestone_settings', 'milestones', 'auth_sessions', 'mfa_challenges', 'user_security', 'planned_payments', 'ai_consents');
     IF NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                    WHERE n.nspname = 'budgee' AND c.relname = table_name AND c.relrowsecurity AND c.relforcerowsecurity)
        OR NOT EXISTS (SELECT FROM pg_policies WHERE schemaname = 'budgee' AND tablename = table_name AND policyname = 'tenant_isolation')

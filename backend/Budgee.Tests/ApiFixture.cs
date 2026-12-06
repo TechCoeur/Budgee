@@ -46,6 +46,8 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         }
     }
     public ConcurrentQueue<string> Logs { get; } = new();
+    // BG-57: tests never call a real AI provider.
+    public FakeAiCommentaryClient Ai { get; } = new();
     public async Task InitializeAsync()
     {
         await postgres.StartAsync();
@@ -80,6 +82,7 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
             ["Logging:LogLevel:Npgsql.Command"] = "Trace"
         }));
         builder.ConfigureLogging(logging => logging.AddProvider(new CaptureLogs(Logs)));
+        builder.ConfigureServices(s => s.AddSingleton<Budgee.Application.Planning.IAiCommentaryClient>(Ai));
         builder.ConfigureServices(s => s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
         {
             // Real JWT handler and claim/lifetime validation; only key discovery uses local test keys.
@@ -197,5 +200,19 @@ public class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
             logs.Enqueue(category + ": " + formatter(state, exception) + (exception is null ? "" : " " + exception));
+    }
+}
+
+public sealed class FakeAiCommentaryClient : Budgee.Application.Planning.IAiCommentaryClient
+{
+    public bool Configured { get; set; } = true;
+    public string Model => "fake-model";
+    public string? Reply { get; set; } = "You paid steadily this month.";
+    public bool Refuse { get; set; }
+    public ConcurrentQueue<(string System, string User)> Calls { get; } = new();
+    public Task<Budgee.Application.Planning.AiTextResult> Complete(string system, string user, CancellationToken ct)
+    {
+        Calls.Enqueue((system, user));
+        return Task.FromResult(new Budgee.Application.Planning.AiTextResult(Refuse ? null : Reply, Model, Refuse));
     }
 }
