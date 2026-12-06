@@ -10,6 +10,57 @@ const stablePwaUrl = 'https://budgee-1be.pages.dev/';
 Future<void> showInstallGuide(BuildContext context) =>
     showDialog<void>(context: context, builder: (_) => const InstallGuide());
 
+/// Opens Home Screen steps for the phone browser Budgee is open in (BG-59).
+Future<void> showHomeScreenGuide(BuildContext context) =>
+    showDialog<void>(context: context, builder: (_) => const HomeScreenGuide());
+
+class HomeScreenGuide extends StatelessWidget {
+  const HomeScreenGuide({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return AlertDialog(
+      title: const Text('Add Budgee to your Home Screen'),
+      content: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Open Budgee from your Home Screen like an app, full screen '
+                'and one tap away.',
+              ),
+              const SizedBox(height: 12),
+              Text('iPhone or iPad (Safari)', style: text.titleSmall),
+              const Text('Tap Share, then Add to Home Screen.'),
+              const SizedBox(height: 8),
+              Text('Android (Chrome)', style: text.titleSmall),
+              const Text(
+                'Tap the ⋮ menu, then Install app or Add to Home screen.',
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'This adds the Budgee web app. It is not an App Store or '
+                'Google Play app.',
+                style: text.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
 class InstallGuide extends StatelessWidget {
   const InstallGuide({super.key});
 
