@@ -102,10 +102,10 @@ void main() {
       expect(find.text('By payday'), findsOneWidget);
       expect(find.text('Actual available money'), findsOneWidget);
       expect(
-        find.textContaining('Due ₱12,000.00 · Left ₱8,000.00'),
+        find.textContaining('Set aside ₱12,000.00 · Left ₱8,000.00'),
         findsOneWidget,
       );
-      expect(find.text('Projected remainder'), findsOneWidget);
+      expect(find.text('Left to spend after bills'), findsOneWidget);
       expect(find.textContaining('Not yet received'), findsOneWidget);
       expect(find.textContaining('Groceries'), findsOneWidget);
     },
@@ -205,6 +205,61 @@ void main() {
     expect(find.textContaining('Received'), findsOneWidget);
     expect(find.byIcon(Icons.account_balance_outlined), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('BG-64 shows the total to set aside with a breakdown', (
+    tester,
+  ) async {
+    await pump(tester, {
+      'confirmedAvailableMinor': 0,
+      'paydays': ['2026-12-10'],
+      'intervals': [
+        {
+          ...interval(
+            start: '2026-12-10',
+            end: '2026-12-24',
+            current: true,
+            expected: 3000000,
+            due: 1200000,
+            obligations: [
+              {
+                'name': 'Internet',
+                'kind': 'EssentialExpense',
+                'type': 'bills',
+                'dueOn': '2026-12-01',
+                'amountMinor': 150000,
+                'paidMinor': 0,
+                'overdue': true,
+                'carriedOver': true,
+              },
+              {
+                'name': 'Visa',
+                'kind': 'DebtMinimum',
+                'type': 'cards',
+                'dueOn': '2026-12-15',
+                'amountMinor': 1050000,
+                'paidMinor': 0,
+                'overdue': false,
+              },
+            ],
+          ),
+          'toSetAsideMinor': 1200000,
+          'carriedOverMinor': 150000,
+          'payables': [
+            {'type': 'bills', 'remainingMinor': 150000, 'count': 1},
+            {'type': 'cards', 'remainingMinor': 1050000, 'count': 1},
+          ],
+        },
+      ],
+    });
+    expect(find.text('To set aside'), findsOneWidget);
+    expect(find.text('₱12,000.00'), findsOneWidget);
+    expect(find.text('   Bills'), findsOneWidget);
+    expect(find.text('   Card dues'), findsOneWidget);
+    expect(find.text('   Includes carried over from earlier'), findsOneWidget);
+    expect(find.textContaining('Carried over, overdue'), findsOneWidget);
+    expect(find.byIcon(Icons.credit_card), findsOneWidget);
+    expect(find.text('Left to spend after bills'), findsOneWidget);
   });
 
   testWidgets('prompts to mark a payday when none exist', (tester) async {

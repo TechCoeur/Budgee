@@ -406,7 +406,8 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         // capped card dues), so show them as settled rather than with a remainder nobody funds.
         var obligations = input.Obligations.Where(o => o.DueOn <= end)
             .Concat(paid.Where(o => !unpaid.Contains(o.Id)).Select(o => o.RemainingMinor > 0 ? Capped(o, o.PaidMinor) : o)).ToList();
-        return Domain.Planning.PaydayPlan.Build(Today, end, input.AvailableMinor, income, obligations, forecast.Funding ?? [])
+        var debtTypes = (await store.List<Debt>(ct: ct)).ToDictionary(d => d.Id, d => d.Type);
+        return Domain.Planning.PaydayPlan.Build(Today, end, input.AvailableMinor, income, obligations, forecast.Funding ?? [], debtTypes)
             with { CalculatedAt = clock.GetUtcNow() };
     }
     // BG-37: read-only what-if. Uses the same inputs as the live forecast and saves nothing.

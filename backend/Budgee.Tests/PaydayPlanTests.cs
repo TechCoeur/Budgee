@@ -167,6 +167,53 @@ public sealed class PaydayPlanTests
         var plan = Plan(0, new(2026, 12, 31), [Pay(dec10)], optional, essential);
         Assert.Equal(["Essential", "Optional"], Starting(plan, dec10).Obligations.Select(o => o.Name));
     }
+
+    // BG-64: totals to set aside per payday, by type, excluding paid amounts.
+    [Fact]
+    public void TotalPayablesPerPaydayByTypeExcludePaidAmounts()
+    {
+        var dec10 = new DateOnly(2026, 12, 10);
+        var loanId = Guid.NewGuid(); var cardId = Guid.NewGuid(); var otherDebtId = Guid.NewGuid();
+        var types = new Dictionary<Guid, string> { [loanId] = "Loan", [cardId] = "CreditCard", [otherDebtId] = "Other" };
+        Obligation Debt(Guid debtId, long amount, string name, string category = "Other") =>
+            new() { Id = Guid.NewGuid(), Name = name, AmountMinor = amount, Kind = ObligationKind.DebtMinimum, DueOn = new(2026, 12, 15), DebtId = debtId, Category = category };
+        var items = new[]
+        {
+            Bill(new(2026, 12, 12), 300_000, name: "Electricity"),
+            Bill(new(2026, 12, 13), 100_000, ObligationKind.OtherExpense, "Dining"),
+            Bill(new(2026, 12, 14), 200_000, name: "Water", paid: 200_000),
+            Debt(loanId, 500_000, "Car loan"), Debt(cardId, 250_000, "Visa", "Credit card"), Debt(otherDebtId, 50_000, "Friend"),
+        };
+        var income = new[] { Pay(dec10, 3_000_000) };
+        var forecast = Forecast.Calculate(new(0, 0, 0, Today, new(2026, 12, 31), income, items.Where(o => o.RemainingMinor > 0).ToList()));
+        var plan = PaydayPlan.Build(Today, new(2026, 12, 31), 0, income, items, forecast.Funding!, types);
+        var interval = Starting(plan, dec10);
+        Assert.Equal(1_200_000, interval.ToSetAsideMinor);
+        Assert.Equal(interval.RemainingDueMinor, interval.ToSetAsideMinor);
+        Assert.Equal(interval.Obligations.Sum(o => o.RemainingMinor), interval.ToSetAsideMinor);
+        Assert.Equal(
+            [("bills", 300_000L, 1), ("cards", 250_000L, 1), ("debts", 50_000L, 1), ("loans", 500_000L, 1), ("other", 100_000L, 1)],
+            interval.Payables!.Select(p => (p.Type, p.RemainingMinor, p.Count)));
+        Assert.Equal(interval.ToSetAsideMinor, interval.Payables!.Sum(p => p.RemainingMinor));
+        Assert.Equal(3_000_000 - 1_400_000, interval.ProjectedRemainderMinor);
+    }
+
+    [Fact]
+    public void UnpaidItemsFromAnEarlierPaydayAreLabelledCarriedOver()
+    {
+        var nov25 = new DateOnly(2026, 11, 25); var dec2 = new DateOnly(2026, 12, 2);
+        var late = Bill(new(2026, 11, 28), 400_000, name: "Internet");
+        var current = Bill(new(2026, 12, 5), 100_000, name: "Phone");
+        var plan = Plan(1_000_000, new(2026, 12, 31), [Pay(nov25, confirmed: true), Pay(dec2, confirmed: true), Pay(new(2026, 12, 10))], late, current);
+        var now = Assert.Single(plan.Intervals, i => i.IsCurrent);
+        Assert.Equal(dec2, now.StartsOn);
+        var line = Assert.Single(now.Obligations, o => o.Id == late.Id);
+        Assert.True(line.CarriedOver);
+        Assert.True(line.Overdue);
+        Assert.False(Assert.Single(now.Obligations, o => o.Id == current.Id).CarriedOver);
+        Assert.Equal(400_000, now.CarriedOverMinor);
+        Assert.Equal(500_000, now.ToSetAsideMinor);
+    }
 }
 
 public sealed class PaydayPlanApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
@@ -230,6 +277,33 @@ public sealed class PaydayPlanApiTests(ApiFixture fixture) : IClassFixture<ApiFi
 
         // Grouping is read-only: no payment or cash change.
         Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>("/api/v1/payments")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task PayablesTotalDropsWhenAnItemIsPaidAndMatchesThePlan()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        (await Write(client, "/me", new { availableMinor = 1_000_000, bufferMinor = 0, plannedSavingsMinor = 0 })).EnsureSuccessStatusCode();
+        await Id(await Write(client, "/income-sources", new { name = "Salary", amountMinor = 2_000_000, firstOn = Day(1), frequency = "Monthly" }));
+        (await Write(client, "/expenses", new { name = "Electricity", amountMinor = 300_000, firstOn = Day(3), frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+        var loan = await Id(await Write(client, "/debts", new { name = "Car loan", balanceMinor = 5_000_000, minimumMinor = 400_000, dueOn = Day(4), type = "Loan", frequency = "Once" }));
+        var plan = await client.GetFromJsonAsync<JsonElement>($"/api/v1/plans/paydays?horizonEnd={Day(20)}");
+        var interval = Interval(plan, Day(1));
+        Assert.Equal(700_000, interval.GetProperty("toSetAsideMinor").GetInt64());
+        var payables = interval.GetProperty("payables").EnumerateArray().ToDictionary(p => p.GetProperty("type").GetString()!, p => p.GetProperty("remainingMinor").GetInt64());
+        Assert.Equal(new Dictionary<string, long> { ["bills"] = 300_000, ["loans"] = 400_000 }, payables);
+        var forecast = await client.GetFromJsonAsync<JsonElement>($"/api/v1/plans/current?horizonEnd={Day(20)}");
+        var breakdown = forecast.GetProperty("breakdown");
+        Assert.Equal(breakdown.GetProperty("essentialsMinor").GetInt64() + breakdown.GetProperty("debtMinimumsMinor").GetInt64(),
+            interval.GetProperty("toSetAsideMinor").GetInt64());
+
+        var obligations = await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations");
+        var due = obligations.EnumerateArray().Single(o => o.GetProperty("debtId").ValueKind == JsonValueKind.String && o.GetProperty("debtId").GetGuid() == loan);
+        (await Write(client, $"/obligations/{due.GetProperty("id").GetGuid()}/pay", new { amountMinor = 400_000, allocationUnknown = true })).EnsureSuccessStatusCode();
+        interval = Interval(await client.GetFromJsonAsync<JsonElement>($"/api/v1/plans/paydays?horizonEnd={Day(20)}"), Day(1));
+        Assert.Equal(300_000, interval.GetProperty("toSetAsideMinor").GetInt64());
+        Assert.Equal(400_000, interval.GetProperty("paidMinor").GetInt64());
+        Assert.Equal("bills", Assert.Single(interval.GetProperty("payables").EnumerateArray()).GetProperty("type").GetString());
     }
 
     [Fact]
