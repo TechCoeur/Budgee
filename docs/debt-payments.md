@@ -48,7 +48,17 @@ Receipts are stored in `budgee.payment_receipts` under the same tenant row-level
 * `events`: every payment, correction and balance adjustment in the period for drill-down.
 * `uncertainties`: plain-language notes, for example when part of the period's payments have an unknown split.
 
-The report is deterministic and uses no AI. Optional AI commentary is a separate follow-up.
+The report is deterministic and uses no AI. It stays the same whether or not AI commentary is on.
+
+## Optional AI commentary (BG-57)
+
+Below the report, users can ask for a short AI-written commentary on the selected period. It is off by default and has three gates:
+
+1. **Provider configured.** The API only offers it when `Ai__AnthropicApiKey` is set (Render secret). Without it, `GET /api/v1/ai/commentary` returns `available: false` and the app hides the card. The model is Claude (`claude-opus-5-5` by default, `Ai__Model` to override), called through the official Anthropic C# SDK with low effort and server-side refusal fallback.
+2. **Explicit, versioned consent.** `GET /api/v1/ai/commentary` returns the consent wording and its version (`2026-12-06-ai-1`). `POST /api/v1/ai/consent` with `{ "consentVersion": "..." }` opts in (409 `AI_CONSENT_CHANGED` if the wording changed); `POST /api/v1/ai/consent/withdraw` opts out at any time. Consent lives in `budgee.ai_consents` (one row per user, RLS), separate from the privacy notice, is included in the account export and is removed with the account.
+3. **Daily limit.** 10 requests per user per Manila day (429 `AI_LIMIT_REACHED`).
+
+`POST /api/v1/debts/{id}/report/commentary` with `{ "from", "to" }` (same period rules as the report) counts one use in its own write transaction (Idempotency-Key required, so a retry after a failure does not count twice), then builds the report for the period and the period of the same length before it, and sends only figures: amounts, dues and their status, event kinds and dates, uncertainties, the debt type, interest rate, regular payment and term end. It never sends the user's name or email, the debt name, ids, reference numbers, receipts or typed reasons. The response returns `text` (or `declined: true` if the model refused), `sharedFigures` (the exact JSON sent, shown in the app under "What was shared"), the comparison period and a notice that the commentary can be wrong and is not financial advice. Commentary is never stored. Errors: 428 `AI_CONSENT_REQUIRED`, 503 `AI_UNAVAILABLE` or `AI_FAILED`.
 
 ## App
 

@@ -99,7 +99,8 @@ public sealed class AccountDeletionTests(ApiFixture fixture) : IClassFixture<Api
             $"INSERT INTO budgee.mfa_challenges (\"Id\", \"UserId\", \"SessionId\", \"Factor\", \"Salt\", \"CodeHash\", \"CreatedAt\", \"ExpiresAt\") VALUES (gen_random_uuid(), '{owner}', gen_random_uuid(), 'email', decode(repeat('00', 16), 'hex'), decode(repeat('00', 32), 'hex'), now(), now()); " +
             $"INSERT INTO budgee.user_security (\"UserId\", \"PinPromptedAt\") VALUES ('{owner}', now()); " +
             $"INSERT INTO budgee.debts (\"Id\", \"Name\", \"Type\", \"BalanceMinor\", \"MinimumMinor\", \"NextDueOn\", \"Frequency\", \"EndFeeReplacesLast\", \"UserId\") VALUES ('{plannedDebt}', 'Loan', 'Loan', 100000, 1000, CURRENT_DATE, 4, false, '{owner}'); " +
-            $"INSERT INTO budgee.planned_payments (\"Id\", \"Name\", \"DebtId\", \"TargetMinor\", \"TargetOn\", \"StartOn\", \"Mode\", \"Status\", \"CreatedAt\", \"UserId\") VALUES (gen_random_uuid(), 'Pay Loan', '{plannedDebt}', 50000, CURRENT_DATE, CURRENT_DATE, 0, 0, now(), '{owner}');");
+            $"INSERT INTO budgee.planned_payments (\"Id\", \"Name\", \"DebtId\", \"TargetMinor\", \"TargetOn\", \"StartOn\", \"Mode\", \"Status\", \"CreatedAt\", \"UserId\") VALUES (gen_random_uuid(), 'Pay Loan', '{plannedDebt}', 50000, CURRENT_DATE, CURRENT_DATE, 0, 0, now(), '{owner}'); " +
+            $"INSERT INTO budgee.ai_consents (\"Id\", \"ConsentVersion\", \"AcceptedAt\", \"UsageCount\", \"UserId\") VALUES (gen_random_uuid(), 'v1', now(), 0, '{owner}');");
         await using (var claim = new NpgsqlCommand("SELECT \"UserId\" FROM budgee.claim_account_deletion()", worker))
             Assert.Equal(owner, (Guid)(await claim.ExecuteScalarAsync())!);
         await using (var mark = new NpgsqlCommand("SELECT budgee.mark_provider_deleted(@id)", worker))
@@ -129,7 +130,7 @@ public sealed class AccountDeletionTests(ApiFixture fixture) : IClassFixture<Api
             await using var milestones = new NpgsqlCommand("SELECT (SELECT count(*) FROM budgee.milestones WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.milestone_settings WHERE \"UserId\" = @id)", owner_);
             milestones.Parameters.AddWithValue("id", owner);
             Assert.Equal(0L, (long)(await milestones.ExecuteScalarAsync())!);
-            await using var planned = new NpgsqlCommand("SELECT (SELECT count(*) FROM budgee.planned_payments WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.debts WHERE \"UserId\" = @id)", owner_);
+            await using var planned = new NpgsqlCommand("SELECT (SELECT count(*) FROM budgee.planned_payments WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.debts WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.ai_consents WHERE \"UserId\" = @id)", owner_);
             planned.Parameters.AddWithValue("id", owner);
             Assert.Equal(0L, (long)(await planned.ExecuteScalarAsync())!);
             await using var logins = new NpgsqlCommand("SELECT (SELECT count(*) FROM budgee.auth_sessions WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.mfa_challenges WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.user_security WHERE \"UserId\" = @id)", owner_);

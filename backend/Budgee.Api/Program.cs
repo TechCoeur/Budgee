@@ -113,6 +113,12 @@ builder.Services.AddHostedService<Budgee.Api.Jobs.ScheduledJobWorker>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<Budgee.Application.Cards.CardService>();
 builder.Services.AddScoped<Budgee.Application.Planning.DebtPaymentService>();
+// BG-57: optional AI commentary; unavailable unless Ai__AnthropicApiKey is set.
+builder.Services.AddSingleton<Budgee.Application.Planning.IAiCommentaryClient>(sp =>
+    string.IsNullOrWhiteSpace(sp.GetRequiredService<IConfiguration>()["Ai:AnthropicApiKey"])
+        ? new Budgee.Application.Planning.UnconfiguredAiCommentaryClient()
+        : ActivatorUtilities.CreateInstance<Budgee.Api.Ai.AnthropicCommentaryClient>(sp));
+builder.Services.AddScoped<Budgee.Application.Planning.DebtCommentaryService>();
 builder.Services.AddScoped<PlanService>();
 builder.Services.AddScoped<Budgee.Application.Reports.WeeklyReportService>();
 builder.Services.AddScoped<Budgee.Application.Reminders.ReminderService>();

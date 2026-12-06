@@ -64,6 +64,7 @@ Configure secret values in Render, without committing them:
 | `Mail__Provider` | `gmail` (Gmail API over HTTPS, needed on Render's free plan, which blocks SMTP) or `smtp` |
 | `Gmail__ClientId`, `Gmail__ClientSecret`, `Gmail__RefreshToken`, `Gmail__From` | From the one-time Google setup in `docs/security-login.md` |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__Username`, `Smtp__Password`, `Smtp__From` | Only when `Mail__Provider` is `smtp` |
+| `Ai__AnthropicApiKey` | Optional (BG-57). Anthropic API key for AI commentary on debt reports. Unset keeps the feature hidden. `Ai__Model` overrides the default `claude-opus-5-5`. |
 
 The Docker runtime runs as the built-in non-root .NET app user. Render terminates public HTTPS; the container listens on internal HTTP. The API allows browser requests only from the production Cloudflare Pages origin `https://budgee-1be.pages.dev`; update the `BudgeePwa` CORS policy if the production origin changes. No CORS exception is needed for native mobile clients. Keep the API behind Render's TLS ingress; do not expose internal HTTP elsewhere.
 

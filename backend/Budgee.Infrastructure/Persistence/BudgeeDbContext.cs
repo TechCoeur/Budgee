@@ -1,4 +1,5 @@
 using Budgee.Application.Shared;
+using Budgee.Domain.Ai;
 using Budgee.Domain.Audit;
 using Budgee.Domain.Cards;
 using Budgee.Domain.Identity;
@@ -124,6 +125,10 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<PlannedPayment>().HasOne<Obligation>().WithMany().HasForeignKey(x => new { x.UserId, x.ObligationId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         b.Entity<PlannedPayment>().ToTable(t => t.HasCheckConstraint("planned_payment_terms",
             "\"TargetMinor\" > 0 AND (\"FixedMinor\" IS NULL OR (\"FixedMinor\" > 0 AND \"FixedMinor\" <= \"TargetMinor\")) AND (\"DebtId\" IS NULL) <> (\"ObligationId\" IS NULL) AND \"TargetOn\" >= \"StartOn\""));
+        Owned<AiConsent>(b, "ai_consents");
+        b.Entity<AiConsent>().HasIndex(x => x.UserId).IsUnique();
+        b.Entity<AiConsent>().Property(x => x.ConsentVersion).HasMaxLength(40);
+        b.Entity<AiConsent>().ToTable(t => t.HasCheckConstraint("ai_consent_usage", "\"UsageCount\" >= 0"));
         b.Entity<MutationReceipt>().HasIndex(x => new { x.UserId, x.Key }).IsUnique();
         b.Entity<MutationReceipt>().Property(x => x.Fingerprint).HasMaxLength(64);
     }

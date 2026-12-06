@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'ai_commentary.dart';
 import 'end_of_term.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -255,6 +256,11 @@ class _DebtDetailState extends ConsumerState<DebtDetailScreen> {
                   retry: () => ref.invalidate(debtReportProvider),
                 ),
                 data: (r) => DebtReportCard(r),
+              ),
+              AiCommentaryCard(
+                debtId: _id,
+                from: isoDay(period.$2),
+                to: isoDay(period.$3),
               ),
               const SectionHeading('Payment history'),
               if (payments.isEmpty)

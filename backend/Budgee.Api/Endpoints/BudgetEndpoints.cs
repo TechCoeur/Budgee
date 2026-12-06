@@ -165,6 +165,19 @@ public static class BudgetEndpoints
         api.MapGet("/debts/{id:guid}/payments", (Guid id, DebtPaymentService payments, CancellationToken ct) => payments.History(id, ct));
         api.MapGet("/debts/{id:guid}/report", (Guid id, DateOnly? from, DateOnly? to, DebtPaymentService payments, CancellationToken ct) =>
             payments.Report(id, from, to, ct));
+        // BG-57: optional, consent-gated AI commentary on the report. The usage count is written in its own
+        // transaction first; the AI call runs after it so no transaction is held open and no commentary is stored.
+        api.MapGet("/ai/commentary", (DebtCommentaryService commentary, CancellationToken ct) => commentary.Status(ct));
+        api.MapPost("/ai/consent", (AcceptAiConsent input, DebtCommentaryService commentary, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => commentary.Accept(input, ct), ct));
+        api.MapPost("/ai/consent/withdraw", (DebtCommentaryService commentary, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { withdraw = true }, () => commentary.Withdraw(ct), ct));
+        api.MapPost("/debts/{id:guid}/report/commentary", async (Guid id, DebtCommentaryRequest input, DebtCommentaryService commentary, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+        {
+            await Write(context, store, new { id, input }, () => commentary.Reserve(id, ct), ct);
+            context.Response.Headers.CacheControl = "no-store";
+            return await commentary.Generate(id, input, ct);
+        });
         api.MapGet("/payments/{id:guid}/receipt", async (Guid id, DebtPaymentService payments, HttpContext context, CancellationToken ct) =>
         {
             var receipt = await payments.Receipt(id, ct);
