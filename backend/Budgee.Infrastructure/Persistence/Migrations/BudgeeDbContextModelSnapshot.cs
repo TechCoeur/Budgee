@@ -568,6 +568,9 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsBill")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsCancelled")
                         .HasColumnType("boolean");
 

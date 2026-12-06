@@ -32,7 +32,7 @@ String payableTypeLabel(String type) => switch (type) {
   'cards' => 'Card dues',
   'debts' => 'Debt payments',
   'loans' => 'Loan payments',
-  _ => 'Other expenses',
+  _ => 'Expenses',
 };
 
 String paydayPeriodLabel(Map<String, dynamic> interval) {

@@ -16,9 +16,16 @@ public sealed class Obligation : OwnedRecord
     public Guid? DebtId { get; set; }
     public string Category { get; set; } = "Other";
     public bool IsVariable { get; set; }
+    // BG-62: a bill or obligation for home, family or work (utilities, rent, school fees). Not borrowed
+    // money: it has no balance or payoff, and it never appears with debts or loans.
+    public bool IsBill { get; set; }
     public bool IsCancelled { get; set; }
     public long RemainingMinor => AmountMinor - PaidMinor;
     public long ActualVarianceMinor => OriginalEstimateMinor is { } estimate ? PaidMinor - estimate : 0;
+}
+public static class BillCategories
+{
+    public static readonly string[] All = ["Utilities", "Rent or mortgage", "Internet and phone", "Insurance", "School", "Subscriptions", "Other"];
 }
 public sealed class Debt : OwnedRecord
 {

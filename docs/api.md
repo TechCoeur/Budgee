@@ -125,3 +125,17 @@ Forecast includes `confirmedAvailableMinor`, `safeToSpendMinor`, `lowestProjecte
 ## Loan end date and end-of-term payment (BG-63)
 
 `POST /debts` and `PUT /debts/{id}/future` accept an optional `endsOn` (on or after the next due date) and, with it, an optional `endFeeMinor` with a `endFeeLabel` (up to 40 characters, for example Balloon payment, Final payment or Closing fee). Regular minimums are scheduled only up to `endsOn`, including by the scheduled horizon run. The end-of-term amount is a separate obligation (category `End of term`, named "<debt> · <label>") due on `endsOn`, protected in the plan and grouped on its payday like other dues. With `endFeeReplacesLast: true` it replaces the regular payment due on the end date; otherwise it is due on top of it. Changing the terms cancels the unpaid fee and schedules the new one; a fee already (part) paid is kept. As for every debt due, a debt with a zero recorded balance protects nothing, so paying the loan off releases the fee and a payment reversal restores it. Snowball/avalanche notes when a projected payoff is after a loan's end date.
+
+## Bills & obligations (BG-62)
+
+Bills are scheduled payments for home, family or work (utilities, rent or mortgage, internet and phone, insurance, school, subscriptions, other). They are not borrowed money: no balance, no payoff, and they never appear in `/debts`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/bills` | One row per bill: `id` (the occurrence to edit), `name`, `category`, `amountMinor`, `isVariable`, `frequency`, `active`, `nextId`/`nextDueOn`/`nextRemainingMinor` (next unpaid occurrence), `lastPaidOn`, `overdueCount` |
+| GET | `/bills/categories` | The allowed categories |
+| POST | `/bills` | `{name, category, amountMinor, firstOn, frequency (Once, Monthly, Semimonthly, Weekly, Biweekly), isVariable}` |
+| PUT | `/bills/{id}/future` | `{amountMinor, category, isVariable}` for unpaid future occurrences |
+| POST | `/bills/{id}/cancel-future` | Stop the bill (unpaid future occurrences are cancelled) |
+
+Each occurrence is an essential obligation with `isBill: true`. Mark one paid with `POST /obligations/{id}/pay`; a paid occurrence is no longer protected, so it is never set aside twice. Bills are protected in `/plans/current`, grouped on their payday in `/plans/paydays` with `type: "bills"`, and extended by the scheduled horizon run. Other expenses show as `type: "other"` (Expenses).

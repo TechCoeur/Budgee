@@ -112,10 +112,10 @@ public static class PaydayPlan
              "Unpaid items from an earlier period are carried over into the current period and labelled, not merged silently."]);
     }
 
-    /// <summary>BG-64 payable type: card dues, loans, other debts, bills and everyday expenses.</summary>
+    /// <summary>BG-64 payable type: card dues, loans, other debts, BG-62 bills, and other expenses.</summary>
     public static string TypeOf(Obligation o, IReadOnlyDictionary<Guid, string>? debtTypes)
     {
-        if (o.DebtId is not { } debtId) return o.Kind == ObligationKind.EssentialExpense ? PayableType.Bills : PayableType.Other;
+        if (o.DebtId is not { } debtId) return o.IsBill ? PayableType.Bills : PayableType.Other;
         var type = debtTypes is not null && debtTypes.TryGetValue(debtId, out var t) ? t : null;
         if (o.Category == "Credit card" || type == "CreditCard") return PayableType.Cards;
         return type == "Loan" ? PayableType.Loans : PayableType.Debts;

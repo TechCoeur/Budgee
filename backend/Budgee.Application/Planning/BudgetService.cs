@@ -19,6 +19,10 @@ public sealed record EditIncomeSource(string Name, long AmountMinor, bool Active
 public sealed record EditIncomeEvent(long AmountMinor, DateOnly ExpectedOn);
 public sealed record CreateExpense(string Name, long AmountMinor, DateOnly FirstOn, Frequency Frequency, bool Essential, string Category = "Other", bool IsVariable = false);
 public sealed record ChangeFutureExpense(long AmountMinor, bool Essential, string Category, bool IsVariable);
+public sealed record CreateBill(string Name, string Category, long AmountMinor, DateOnly FirstOn, Frequency Frequency, bool IsVariable = false);
+public sealed record ChangeFutureBill(long AmountMinor, string Category, bool IsVariable);
+public sealed record BillSummary(Guid Id, Guid SeriesId, string Name, string Category, long AmountMinor, bool IsVariable, Frequency Frequency,
+    bool Active, Guid? NextId, DateOnly? NextDueOn, long NextRemainingMinor, Guid? LastPaidId, DateOnly? LastPaidOn, int OverdueCount);
 public sealed record CreateDebt(string Name, long BalanceMinor, long MinimumMinor, int? AnnualRateBps, DateOnly DueOn, string Type = "Other", Frequency Frequency = Frequency.Once,
     DateOnly? EndsOn = null, long? EndFeeMinor = null, string? EndFeeLabel = null, bool EndFeeReplacesLast = false);
 public sealed record ChangeFutureDebt(long MinimumMinor, DateOnly DueOn, int? AnnualRateBps, string Type, Frequency Frequency,
@@ -94,7 +98,8 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             store.Add(new IncomeEvent { UserId = user.Id, SourceId = seriesId, Name = name, AmountMinor = input.AmountMinor, ExpectedOn = date, AnchorOn = input.FirstOn, Frequency = input.Frequency, IsPayday = input.IsPayday });
         Audit("IncomeScheduled", seriesId); return new(seriesId);
     }
-    public async Task<MutationResult> CreateExpense(CreateExpense input, CancellationToken ct)
+    public async Task<MutationResult> CreateExpense(CreateExpense input, CancellationToken ct) => await CreateExpense(input, ct, isBill: false);
+    private async Task<MutationResult> CreateExpense(CreateExpense input, CancellationToken ct, bool isBill)
     {
         await Wallet(ct); var name = Rules.Name(input.Name); Rules.Money(input.AmountMinor, true); FutureDate(input.FirstOn);
         var category = Rules.Name(input.Category);
@@ -108,9 +113,53 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
                 AmountMinor = input.AmountMinor,
                 DueOn = date,
                 Kind = input.Essential ? ObligationKind.EssentialExpense : ObligationKind.OtherExpense,
-                Category = category, IsVariable = input.IsVariable
+                Category = category, IsVariable = input.IsVariable, IsBill = isBill
             });
-        Audit("ExpenseScheduled", seriesId); return new(seriesId);
+        Audit(isBill ? "BillScheduled" : "ExpenseScheduled", seriesId); return new(seriesId);
+    }
+    // BG-62: bills and obligations are essential scheduled payments kept apart from debts and everyday expenses.
+    public async Task<MutationResult> CreateBill(CreateBill input, CancellationToken ct)
+    {
+        var category = BillCategory(input.Category);
+        Rules.Require(input.Frequency is Frequency.Once or Frequency.Monthly or Frequency.Semimonthly or Frequency.Weekly or Frequency.Biweekly,
+            "INVALID_FREQUENCY", "Choose a supported frequency.");
+        var created = await CreateExpense(new(input.Name, input.AmountMinor, input.FirstOn, input.Frequency, true, category, input.IsVariable), ct, isBill: true);
+        return created;
+    }
+    public async Task<MutationResult> ChangeBill(Guid id, ChangeFutureBill input, CancellationToken ct)
+    {
+        var item = await store.Find<Obligation>(id, ct) ?? throw Missing();
+        Rules.Require(item.IsBill, "INVALID_BILL", "Choose an active bill.", 409);
+        return await ChangeExpense(id, new(input.AmountMinor, true, BillCategory(input.Category), input.IsVariable), ct);
+    }
+    public async Task<MutationResult> CancelBill(Guid id, CancellationToken ct)
+    {
+        var item = await store.Find<Obligation>(id, ct) ?? throw Missing();
+        Rules.Require(item.IsBill, "INVALID_BILL", "Choose an active bill.", 409);
+        return await CancelExpense(id, ct);
+    }
+    public async Task<IReadOnlyList<BillSummary>> Bills(CancellationToken ct)
+    {
+        var today = Today;
+        var bills = await store.List<Obligation>(o => o.IsBill, ct);
+        return bills.GroupBy(o => o.SeriesId).Select(g =>
+        {
+            var series = g.OrderBy(o => o.DueOn).ToList();
+            var live = series.Where(o => !o.IsCancelled).ToList();
+            var next = live.FirstOrDefault(o => o.RemainingMinor > 0);
+            var lastPaid = live.LastOrDefault(o => o.PaidMinor > 0 && o.RemainingMinor == 0);
+            var shown = next ?? live.LastOrDefault() ?? series[^1];
+            return new BillSummary(shown.Id, g.Key, shown.Name, shown.Category, shown.AmountMinor, shown.IsVariable,
+                Recurrence.Infer(series[0].DueOn, series.Select(o => o.DueOn).ToList()),
+                live.Any(o => o.DueOn >= today && o.RemainingMinor > 0), next?.Id, next?.DueOn, next?.RemainingMinor ?? 0,
+                lastPaid?.Id, lastPaid?.DueOn, live.Count(o => o.RemainingMinor > 0 && o.DueOn < today));
+        }).OrderBy(b => b.NextDueOn ?? DateOnly.MaxValue).ThenBy(b => b.Name).ToList();
+    }
+    private static string BillCategory(string category)
+    {
+        var match = BillCategories.All.FirstOrDefault(c => string.Equals(c, category?.Trim(), StringComparison.OrdinalIgnoreCase));
+        Rules.Require(match is not null, "INVALID_CATEGORY", "Choose a bill category: " + string.Join(", ", BillCategories.All) + ".");
+        return match!;
     }
     public async Task<MutationResult> ChangeExpense(Guid id, ChangeFutureExpense input, CancellationToken ct)
     {
@@ -447,7 +496,7 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         Id = o.Id, UserId = o.UserId, SeriesId = o.SeriesId, Name = o.Name, Kind = o.Kind, AmountMinor = amountMinor,
         OriginalEstimateMinor = o.OriginalEstimateMinor, PaidMinor = o.PaidMinor,
         ReservedMinor = Math.Min(o.ReservedMinor, amountMinor - o.PaidMinor), DueOn = o.DueOn, DebtId = o.DebtId,
-        Category = o.Category, IsVariable = o.IsVariable, IsCancelled = o.IsCancelled
+        Category = o.Category, IsVariable = o.IsVariable, IsBill = o.IsBill, IsCancelled = o.IsCancelled
     };
     private async Task<ForecastInput> BuildForecastInput(DateOnly end, CancellationToken ct)
     {
@@ -502,7 +551,8 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             var added = Next(series[0].DueOn, frequency, latest.DueOn, horizon, series.Select(o => o.DueOn));
             foreach (var date in added)
                 store.Add(new Obligation { UserId = user.Id, SeriesId = latest.SeriesId, Name = latest.Name, Kind = latest.Kind,
-                    AmountMinor = latest.OriginalEstimateMinor ?? latest.AmountMinor, DueOn = date, Category = latest.Category, IsVariable = latest.IsVariable });
+                    AmountMinor = latest.OriginalEstimateMinor ?? latest.AmountMinor, DueOn = date, Category = latest.Category, IsVariable = latest.IsVariable,
+                    IsBill = latest.IsBill });
             if (added.Count > 0) { expenses += added.Count; ScheduledAudit(latest.SeriesId, added.Count); }
         }
         foreach (var debt in await store.List<Debt>(d => d.Frequency != Frequency.Once && d.BalanceMinor > 0, ct))

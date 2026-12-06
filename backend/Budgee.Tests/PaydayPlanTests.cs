@@ -168,6 +168,8 @@ public sealed class PaydayPlanTests
         Assert.Equal(["Essential", "Optional"], Starting(plan, dec10).Obligations.Select(o => o.Name));
     }
 
+    private static Obligation WithBill(Obligation o) { o.IsBill = true; return o; }
+
     // BG-64: totals to set aside per payday, by type, excluding paid amounts.
     [Fact]
     public void TotalPayablesPerPaydayByTypeExcludePaidAmounts()
@@ -179,7 +181,7 @@ public sealed class PaydayPlanTests
             new() { Id = Guid.NewGuid(), Name = name, AmountMinor = amount, Kind = ObligationKind.DebtMinimum, DueOn = new(2026, 12, 15), DebtId = debtId, Category = category };
         var items = new[]
         {
-            Bill(new(2026, 12, 12), 300_000, name: "Electricity"),
+            WithBill(Bill(new(2026, 12, 12), 300_000, name: "Electricity")),
             Bill(new(2026, 12, 13), 100_000, ObligationKind.OtherExpense, "Dining"),
             Bill(new(2026, 12, 14), 200_000, name: "Water", paid: 200_000),
             Debt(loanId, 500_000, "Car loan"), Debt(cardId, 250_000, "Visa", "Credit card"), Debt(otherDebtId, 50_000, "Friend"),
@@ -285,7 +287,7 @@ public sealed class PaydayPlanApiTests(ApiFixture fixture) : IClassFixture<ApiFi
         using var client = fixture.Client(Guid.NewGuid());
         (await Write(client, "/me", new { availableMinor = 1_000_000, bufferMinor = 0, plannedSavingsMinor = 0 })).EnsureSuccessStatusCode();
         await Id(await Write(client, "/income-sources", new { name = "Salary", amountMinor = 2_000_000, firstOn = Day(1), frequency = "Monthly" }));
-        (await Write(client, "/expenses", new { name = "Electricity", amountMinor = 300_000, firstOn = Day(3), frequency = "Once", essential = true })).EnsureSuccessStatusCode();
+        (await Write(client, "/bills", new { name = "Electricity", category = "Utilities", amountMinor = 300_000, firstOn = Day(3), frequency = "Once" })).EnsureSuccessStatusCode();
         var loan = await Id(await Write(client, "/debts", new { name = "Car loan", balanceMinor = 5_000_000, minimumMinor = 400_000, dueOn = Day(4), type = "Loan", frequency = "Once" }));
         var plan = await client.GetFromJsonAsync<JsonElement>($"/api/v1/plans/paydays?horizonEnd={Day(20)}");
         var interval = Interval(plan, Day(1));
