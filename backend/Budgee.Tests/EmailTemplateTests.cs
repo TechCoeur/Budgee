@@ -107,7 +107,13 @@ public sealed class EmailTemplateTests
         foreach (var recovery in new[] { false, true })
         {
             var email = SupabaseEmailTemplates.Render(recovery, new Uri("https://REPLACE-WITH-YOUR-ASSET-HOST.example/brand/"), 2026);
-            Assert.Contains("{{ .ConfirmationURL }}", email.Html);
+            if (recovery)
+            {
+                Assert.Contains("href=\"{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery\"", email.Html);
+                Assert.DoesNotContain("{{ .ConfirmationURL }}", email.Html);
+                Assert.DoesNotContain("{{ .Token }}", email.Html);
+            }
+            else Assert.Contains("{{ .ConfirmationURL }}", email.Html);
             Assert.DoesNotContain("confirmation.invalid", email.Html);
             Assert.DoesNotContain("cid:", email.Html);
             Assert.Contains(recovery ? "Choose a new password" : "Confirm my email", email.Html);

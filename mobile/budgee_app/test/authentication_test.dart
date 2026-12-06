@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:budgee_app/core/api_client.dart';
 import 'package:budgee_app/core/authentication.dart';
 import 'package:budgee_app/core/secure_session_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -363,6 +364,196 @@ void main() {
       await flushEvents();
       expect(container.read(authenticationProvider).recovering, true);
       expect(container.read(authenticationProvider).canAccessMoney, false);
+    },
+  );
+
+  group('BG-60 token-hash recovery link', () {
+    const origin = 'https://budgee.example.test';
+    final base = Uri.parse('$origin/');
+    final good = Uri.parse(
+      '$origin/auth-callback?token_hash=pkce_abc123DEF456&type=recovery',
+    );
+
+    test('accepts only the exact recovery shape on its own origin', () {
+      expect(recoveryTokenHash(good, webOrigin: base), 'pkce_abc123DEF456');
+      // Never handed to the SDK's PKCE/implicit detection.
+      expect(isAuthCallback(good, webOrigin: base), false);
+      for (final url in [
+        'https://other.example.test/auth-callback?token_hash=abc12345&type=recovery',
+        'http://budgee.example.test/auth-callback?token_hash=abc12345&type=recovery',
+        '$origin/other?token_hash=abc12345&type=recovery',
+        '$origin/auth-callback?token_hash=abc12345&type=signup',
+        '$origin/auth-callback?token_hash=abc12345',
+        '$origin/auth-callback?token_hash=abc12345&type=recovery&access_token=x',
+        '$origin/auth-callback?token_hash=abc12345&token_hash=b&type=recovery',
+        '$origin/auth-callback?token_hash=abc12345&type=recovery#access_token=x',
+        '$origin/auth-callback?token_hash=short&type=recovery',
+        '$origin/auth-callback?token_hash=bad%20hash%3Cx&type=recovery',
+      ]) {
+        expect(
+          recoveryTokenHash(Uri.parse(url), webOrigin: base),
+          isNull,
+          reason: url,
+        );
+      }
+    });
+
+    (SupabaseClient, ProviderContainer, List<http.Request>) setUpClient(
+      Uri launch,
+      Future<http.Response> Function(http.Request) handler,
+    ) {
+      final requests = <http.Request>[];
+      final client = SupabaseClient(
+        'https://example.test',
+        'publishable-test',
+        authOptions: const AuthClientOptions(
+          autoRefreshToken: false,
+          authFlowType: AuthFlowType.pkce,
+          pkceAsyncStorage: SecurePkceStorage('example.test'),
+        ),
+        httpClient: MockClient((request) {
+          requests.add(request);
+          return handler(request);
+        }),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          supabaseProvider.overrideWithValue(client),
+          launchUriProvider.overrideWithValue(launch),
+        ],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await client.dispose();
+      });
+      return (client, container, requests);
+    }
+
+    test('fresh link opened in another browser verifies on tap, no PKCE verifier needed, then updates password', () async {
+      // The isolated browser has no stored code verifier (installed PWA
+      // asked for the email; Gmail opened the link elsewhere).
+      final (client, container, requests) = setUpClient(
+        Uri.parse(
+          '${Authentication.callbackUrl}?token_hash=pkce_abc123DEF456&type=recovery',
+        ),
+        (request) async {
+          if (request.url.path.endsWith('/verify')) {
+            return http.Response(jsonEncode(sessionJson('alice')), 200);
+          }
+          if (request.url.path.endsWith('/user')) {
+            return http.Response(jsonEncode(sessionJson('alice')['user']), 200);
+          }
+          return http.Response('{}', 200);
+        },
+      );
+      final auth = container.read(authenticationProvider.notifier);
+      await flushEvents();
+      var state = container.read(authenticationProvider);
+      expect(state.recoveryLinkPending, true);
+      expect(state.canAccessMoney, false);
+      expect(requests, isEmpty, reason: 'nothing is spent before the tap');
+
+      await auth.openRecoveryLink();
+      await flushEvents();
+      final verify = requests.single;
+      final body = jsonDecode(verify.body) as Map<String, dynamic>;
+      expect(body['token_hash'], 'pkce_abc123DEF456');
+      expect(body['type'], 'recovery');
+      state = container.read(authenticationProvider);
+      expect(state.recoveryLinkPending, false);
+      expect(state.recovering, true);
+      expect(state.canAccessMoney, false);
+
+      await auth.updatePassword('new-compliant-password');
+      await flushEvents();
+      expect(
+        jsonDecode(
+          requests.firstWhere((r) => r.method == 'PUT').body,
+        )['password'],
+        'new-compliant-password',
+      );
+      expect(client.auth.currentSession, isNull);
+      expect(
+        container.read(authenticationProvider).notice,
+        contains('Password updated'),
+      );
+      // A second tap cannot reuse the dropped token.
+      await expectLater(auth.openRecoveryLink(), throwsA(isA<ApiFailure>()));
+    });
+
+    test('expired or used link permits no password change and explains how to get a new one', () async {
+      final (client, container, requests) = setUpClient(
+        Uri.parse(
+          '${Authentication.callbackUrl}?token_hash=pkce_abc123DEF456&type=recovery',
+        ),
+        (_) async => http.Response(
+          '{"code":403,"error_code":"otp_expired","msg":"PRIVATE_PROVIDER_DETAIL"}',
+          403,
+        ),
+      );
+      final auth = container.read(authenticationProvider.notifier);
+      await flushEvents();
+      await expectLater(auth.openRecoveryLink(), throwsA(isA<AuthException>()));
+      await flushEvents();
+      final state = container.read(authenticationProvider);
+      expect(state.recoveryLinkPending, false);
+      expect(state.recovering, false);
+      expect(state.session, isNull);
+      expect(state.notice, contains('expired, was already used'));
+      expect(state.notice, contains('request a new link'));
+      expect(state.notice, isNot(contains('PRIVATE')));
+      await expectLater(
+        auth.updatePassword('new-compliant-password'),
+        throwsA(isA<ApiFailure>()),
+      );
+      expect(requests.where((r) => r.method == 'PUT'), isEmpty);
+      expect(client.auth.currentSession, isNull);
+    });
+
+    test('offline tap keeps the link for a retry', () async {
+      var offline = true;
+      final (_, container, _) = setUpClient(
+        Uri.parse(
+          '${Authentication.callbackUrl}?token_hash=pkce_abc123DEF456&type=recovery',
+        ),
+        (request) async {
+          if (offline) throw http.ClientException('offline');
+          return http.Response(jsonEncode(sessionJson('alice')), 200);
+        },
+      );
+      final auth = container.read(authenticationProvider.notifier);
+      await flushEvents();
+      await expectLater(
+        auth.openRecoveryLink(),
+        throwsA(isA<AuthRetryableFetchException>()),
+      );
+      expect(container.read(authenticationProvider).recoveryLinkPending, true);
+      offline = false;
+      await auth.openRecoveryLink();
+      await flushEvents();
+      expect(container.read(authenticationProvider).recovering, true);
+    });
+  });
+
+  test(
+    'a PKCE link opened without its verifier says to request a new link',
+    () {
+      expect(
+        Authentication.linkFailureNotice(
+          AuthException('Code verifier could not be found in local storage.'),
+        ),
+        contains('different browser or app'),
+      );
+      expect(
+        Authentication.linkFailureNotice(
+          AuthException(
+            'Email link is invalid or has expired',
+            statusCode: 'otp_expired',
+            code: 'access_denied',
+          ),
+        ),
+        contains('expired'),
+      );
     },
   );
 }
