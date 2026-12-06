@@ -4,7 +4,7 @@ using Budgee.Domain.Shared;
 namespace Budgee.Domain.Planning;
 
 public enum DebtStrategyKind { Snowball, Avalanche }
-public sealed record DebtTerms(Guid Id, string Name, long BalanceMinor, long MinimumMinor, int? AnnualRateBps, Frequency Frequency);
+public sealed record DebtTerms(Guid Id, string Name, long BalanceMinor, long MinimumMinor, int? AnnualRateBps, Frequency Frequency, DateOnly? EndsOn = null);
 public sealed record DebtSafety(long SafeToSpendMinor, int ShortageCount, DateOnly HorizonEnd);
 public sealed record DebtPayoff(Guid DebtId, string Name, int Order, long BalanceMinor, int? AnnualRateBps,
     long MonthlyMinimumMinor, int? PayoffMonths, string? PayoffMonth, long? InterestMinor, IReadOnlyList<string> Missing);
@@ -120,6 +120,9 @@ public static class DebtStrategy
             var gaps = missing[d.Id].ToList();
             if (projectable && m is null)
                 gaps.Add($"Payments do not clear this debt within {MaximumMonths / 12} years; the minimum may not cover interest.");
+            // BG-63: a loan with an end date is settled by its final or end-of-term payment.
+            if (d.EndsOn is { } ends && m is { } mEnd && today.AddMonths(mEnd) > ends)
+                gaps.Add($"Projected payoff is after this loan's end date ({ends:yyyy-MM-dd}); check the end-of-term payment with your creditor.");
             return new DebtPayoff(d.Id, d.Name, i + 1, d.BalanceMinor, d.AnnualRateBps, MonthlyMinimum(d) ?? 0,
                 m, m is { } mm ? Month(mm) : null, m is null ? null : interest[d.Id], gaps);
         }).ToList();

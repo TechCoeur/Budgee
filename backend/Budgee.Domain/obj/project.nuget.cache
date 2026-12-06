@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "lYg9f9n6k+I=",
+  "dgSpecHash": "FAvgZdNcG3c=",
   "success": true,
-  "projectFilePath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj",
+  "projectFilePath": "/src/backend/Budgee.Domain/Budgee.Domain.csproj",
   "expectedPackageFiles": [],
   "logs": []
 }

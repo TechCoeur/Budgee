@@ -461,6 +461,19 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.Property<long>("BalanceMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("EndFeeLabel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<long?>("EndFeeMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("EndFeeReplacesLast")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date");
+
                     b.Property<int>("Frequency")
                         .HasColumnType("integer");
 
@@ -490,6 +503,8 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                     b.ToTable("debts", "budgee", t =>
                         {
                             t.HasCheckConstraint("debt_amounts", "\"BalanceMinor\" >= 0 AND (\"MinimumMinor\" > 0 OR \"Type\" = 'CreditCard' AND \"MinimumMinor\" = 0) AND (\"AnnualRateBps\" IS NULL OR \"AnnualRateBps\" >= 0)");
+
+                            t.HasCheckConstraint("debt_end_of_term", "\"EndFeeMinor\" IS NULL OR (\"EndFeeMinor\" > 0 AND \"EndsOn\" IS NOT NULL)");
                         });
                 });
 

@@ -1,20 +1,20 @@
 {
   "format": 1,
   "restore": {
-    "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Application/Budgee.Application.csproj": {}
+    "/src/backend/Budgee.Application/Budgee.Application.csproj": {}
   },
   "projects": {
-    "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Application/Budgee.Application.csproj": {
+    "/src/backend/Budgee.Application/Budgee.Application.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Application/Budgee.Application.csproj",
+        "projectUniqueName": "/src/backend/Budgee.Application/Budgee.Application.csproj",
         "projectName": "Budgee.Application",
-        "projectPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Application/Budgee.Application.csproj",
-        "packagesPath": "/Users/techcoeur/.nuget/packages/",
-        "outputPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Application/obj/",
+        "projectPath": "/src/backend/Budgee.Application/Budgee.Application.csproj",
+        "packagesPath": "/root/.nuget/packages/",
+        "outputPath": "/src/backend/Budgee.Application/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
-          "/Users/techcoeur/.nuget/NuGet/NuGet.Config"
+          "/root/.nuget/NuGet/NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
@@ -27,8 +27,8 @@
             "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj": {
-                "projectPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj"
+              "/src/backend/Budgee.Domain/Budgee.Domain.csproj": {
+                "projectPath": "/src/backend/Budgee.Domain/Budgee.Domain.csproj"
               }
             }
           }
@@ -69,7 +69,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/.tools/dotnet/sdk/10.0.401/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/10.0.404/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",
@@ -347,17 +347,17 @@
         }
       }
     },
-    "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj": {
+    "/src/backend/Budgee.Domain/Budgee.Domain.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj",
+        "projectUniqueName": "/src/backend/Budgee.Domain/Budgee.Domain.csproj",
         "projectName": "Budgee.Domain",
-        "projectPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj",
-        "packagesPath": "/Users/techcoeur/.nuget/packages/",
-        "outputPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/",
+        "projectPath": "/src/backend/Budgee.Domain/Budgee.Domain.csproj",
+        "packagesPath": "/root/.nuget/packages/",
+        "outputPath": "/src/backend/Budgee.Domain/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
-          "/Users/techcoeur/.nuget/NuGet/NuGet.Config"
+          "/root/.nuget/NuGet/NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
@@ -408,7 +408,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/.tools/dotnet/sdk/10.0.401/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/10.0.404/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",

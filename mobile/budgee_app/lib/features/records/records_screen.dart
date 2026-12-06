@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import '../debts/end_of_term.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
@@ -338,7 +341,10 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                                 item['minimumMinor'] == 0
                           ? 'Card balance · payments follow your card purchases'
                           : widget.kind == 'debt'
-                          ? 'Minimum ${formatMinor(item['minimumMinor'] as int)}'
+                          ? [
+                              'Minimum ${formatMinor(item['minimumMinor'] as int)}',
+                              ?endOfTermSummary(item),
+                            ].join(' · ')
                           : '${formatDay(item['dueOn'])} · ${item['category'] ?? 'Other'} · ${item['isVariable'] == true ? 'Variable estimate' : 'Fixed'}${item['isCancelled'] == true ? ' · Cancelled' : ''}${(item['actualVarianceMinor'] as int? ?? 0) > 0
                                 ? ' · Over estimate ${formatMinor(item['actualVarianceMinor'] as int)}'
                                 : (item['actualVarianceMinor'] as int? ?? 0) < 0

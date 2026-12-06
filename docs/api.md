@@ -37,7 +37,7 @@ Deletion uses a separate database worker role and a backend-only Supabase servic
 | GET | `/debts` | Recorded balances, minimums, APR basis points |
 | GET | `/debts/page?limit=100&afterId=UUID` | Stable tenant-scoped debt page |
 | POST | `/debts` | Create debt and next minimum-payment obligation |
-| PUT | `/debts/{id}/future` | Change future debt terms and unpaid schedule |
+| PUT | `/debts/{id}/future` | Change future debt terms and unpaid schedule. BG-63: both create and change accept optional `endsOn`, `endFeeMinor`, `endFeeLabel` and `endFeeReplacesLast` (see below) |
 | POST | `/debts/{id}/balance-correction` | Record a reasoned principal-balance correction |
 | GET | `/debts/{id}/extra-payment-guidance` | 90-day protected optional repayment amount |
 | GET | `/debts/strategy?strategy=Snowball\|Avalanche&monthlyExtraMinor=N` | BG-36 read-only payoff order, safe extra repayment now, and payoff estimates when all terms are known. See [debt strategies](debt-strategies.md) |
@@ -121,3 +121,7 @@ Business errors return:
 Each authenticated user may make 120 financial requests per one-minute fixed window on each API instance, including reads and retries. A rejected request returns 429 with `RATE_LIMITED`, its request ID, and `Retry-After` seconds; it produces no financial mutation or receipt. Health endpoints remain available. PostgreSQL receipts and locks coordinate financial writes across instances; rate limits remain per instance and are not distributed abuse quotas.
 
 Forecast includes `confirmedAvailableMinor`, `safeToSpendMinor`, `lowestProjectedBalanceMinor`, `suggestedSavingsMinor`, dated `timeline`, `shortages`, `breakdown`, and `assumptions`. Timeline amounts are signed (expected inflow positive, obligation outflow negative). Shortage amounts are total deficits at each due item; do not sum overlapping shortages as independent debts. See [architecture](architecture.md) for the exact formula and ordering.
+
+## Loan end date and end-of-term payment (BG-63)
+
+`POST /debts` and `PUT /debts/{id}/future` accept an optional `endsOn` (on or after the next due date) and, with it, an optional `endFeeMinor` with a `endFeeLabel` (up to 40 characters, for example Balloon payment, Final payment or Closing fee). Regular minimums are scheduled only up to `endsOn`, including by the scheduled horizon run. The end-of-term amount is a separate obligation (category `End of term`, named "<debt> · <label>") due on `endsOn`, protected in the plan and grouped on its payday like other dues. With `endFeeReplacesLast: true` it replaces the regular payment due on the end date; otherwise it is due on top of it. Changing the terms cancels the unpaid fee and schedules the new one; a fee already (part) paid is kept. As for every debt due, a debt with a zero recorded balance protects nothing, so paying the loan off releases the fee and a payment reversal restores it. Snowball/avalanche notes when a projected payoff is after a loan's end date.

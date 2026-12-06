@@ -22,7 +22,13 @@ class _RecordFormState extends ConsumerState<RecordForm> {
       _minimum = TextEditingController(),
       _interest = TextEditingController(),
       _category = TextEditingController(text: 'Other'),
-      _balanceReason = TextEditingController();
+      _balanceReason = TextEditingController(),
+      _endFee = TextEditingController();
+  // BG-63: optional end date and a different end-of-term amount.
+  DateTime? _endsOn;
+  String _endFeeLabel = 'Balloon payment';
+  bool _endFeeReplacesLast = true;
+  late final _endsOnField = TextEditingController();
   String _frequency = 'Once';
   String _debtType = 'Loan';
   bool _essential = true, _variable = false, _busy = false, _payday = true;
@@ -44,6 +50,12 @@ class _RecordFormState extends ConsumerState<RecordForm> {
         _debtType = item['type'] as String? ?? 'Other';
         _frequency = item['frequency'] as String? ?? 'Once';
         _date = DateTime.tryParse(item['nextDueOn'] as String? ?? '') ?? _date;
+        _endsOn = DateTime.tryParse(item['endsOn'] as String? ?? '');
+        _endsOnField.text = item['endsOn'] as String? ?? '';
+        final fee = item['endFeeMinor'] as int?;
+        _endFee.text = fee == null ? '' : (fee / 100).toStringAsFixed(2);
+        _endFeeLabel = item['endFeeLabel'] as String? ?? _endFeeLabel;
+        _endFeeReplacesLast = item['endFeeReplacesLast'] as bool? ?? true;
       } else {
         _amount.text = ((item['amountMinor'] as int) / 100).toStringAsFixed(2);
         _category.text = item['category'] as String? ?? 'Other';
@@ -63,6 +75,8 @@ class _RecordFormState extends ConsumerState<RecordForm> {
       _category,
       _balanceReason,
       _dateField,
+      _endFee,
+      _endsOnField,
     ]) {
       c.dispose();
     }
@@ -85,8 +99,9 @@ class _RecordFormState extends ConsumerState<RecordForm> {
         },
       );
   late final _dateField = TextEditingController(text: _dateText);
-  String get _dateText =>
-      '${_date.year.toString().padLeft(4, '0')}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}';
+  String get _dateText => _iso(_date);
+  static String _iso(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() {
@@ -109,6 +124,12 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               ? null
               : parseMinor(_interest.text),
         if (debt) 'type': _debtType,
+        if (debt) 'endsOn': _endsOn == null ? null : _iso(_endsOn!),
+        if (debt && _endsOn != null && _endFee.text.trim().isNotEmpty) ...{
+          'endFeeMinor': parseMinor(_endFee.text),
+          'endFeeLabel': _endFeeLabel,
+          'endFeeReplacesLast': _endFeeReplacesLast,
+        },
         if (widget.kind == 'income') 'isPayday': _payday,
         if (widget.kind == 'expense') ...{
           'essential': _essential,
@@ -182,6 +203,103 @@ class _RecordFormState extends ConsumerState<RecordForm> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  List<Widget> _endOfTermFields(BuildContext context) {
+    final today = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final first = DateTime(today.year, today.month, today.day);
+    return [
+      Text(
+        'End of term (optional)',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      Row(
+        children: [
+          Expanded(
+            child: DateField(
+              controller: _endsOnField,
+              label: 'End date (maturity)',
+              pickerOnly: true,
+              enabled: !_busy,
+              firstDate: first,
+              lastDate: DateTime(first.year + 50, first.month, first.day),
+              onPicked: (selected) {
+                if (mounted) setState(() => _endsOn = selected);
+              },
+            ),
+          ),
+          if (_endsOn != null)
+            IconButton(
+              tooltip: 'Remove end date',
+              icon: const Icon(Icons.clear),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _endsOn = null;
+                      _endsOnField.clear();
+                      _endFee.clear();
+                    }),
+            ),
+        ],
+      ),
+      if (_endsOn != null) ...[
+        TextFormField(
+          controller: _endFee,
+          enabled: !_busy,
+          onChanged: (_) => setState(() {}),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'End-of-term amount (PHP)',
+            helperText: 'Leave blank if the last payment is the regular one',
+          ),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return null;
+            try {
+              parseMinor(v);
+              return null;
+            } on FormatException catch (e) {
+              return e.message;
+            }
+          },
+        ),
+        if (_endFee.text.trim().isNotEmpty ||
+            widget.existing?['endFeeMinor'] != null) ...[
+          DropdownButtonFormField<String>(
+            style: Theme.of(context).textTheme.bodyLarge,
+            initialValue: _endFeeLabel,
+            decoration: const InputDecoration(labelText: 'What is it?'),
+            items: {
+              'Balloon payment',
+              'Final payment',
+              'Closing fee',
+              _endFeeLabel,
+            }.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            onChanged: _busy
+                ? null
+                : (v) => setState(() {
+                    _endFeeLabel = v!;
+                    _endFeeReplacesLast = v != 'Closing fee';
+                  }),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Replaces the last regular payment'),
+            subtitle: const Text(
+              'Turn off for a fee paid on top of the last regular payment.',
+            ),
+            value: _endFeeReplacesLast,
+            onChanged: _busy
+                ? null
+                : (v) => setState(() => _endFeeReplacesLast = v),
+          ),
+        ],
+        Text(
+          'Regular payments stop at the end date. The end-of-term amount is planned on its payday like other dues.',
+          style: Theme.of(context).textTheme.bodyMedium!
+              .copyWith(color: context.colors.onSurfaceVariant),
+        ),
+      ],
+    ];
   }
 
   @override
@@ -292,6 +410,7 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                     ? null
                     : (v) => setState(() => _frequency = v!),
               ),
+            if (widget.kind == 'debt') ..._endOfTermFields(context),
             if (widget.kind != 'debt')
               Text(
                 'Semimonthly uses the 15th and month end. Recurring entries cover the next year.',
