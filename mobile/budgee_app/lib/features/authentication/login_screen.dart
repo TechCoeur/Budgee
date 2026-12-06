@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/branding.dart';
@@ -6,15 +5,13 @@ import '../../core/branding.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/authentication.dart';
+import '../install/install_context.dart';
 import '../install/install_guide.dart';
 import 'auth_messages.dart';
 import 'password_field.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key, this.showInstallGuide = false});
-
-  /// Forces the phone install link on outside web builds (tests only).
-  final bool showInstallGuide;
+  const LoginScreen({super.key});
   @override
   ConsumerState<LoginScreen> createState() => _LoginState();
 }
@@ -165,13 +162,22 @@ class _LoginState extends ConsumerState<LoginScreen> {
                     onPressed: _busy ? null : _reset,
                     child: const Text('Forgot password?'),
                   ),
-                  // The web app can be added to a phone's Home Screen (BG-50).
-                  if (kIsWeb || widget.showInstallGuide)
-                    TextButton.icon(
+                  // Contextual install guidance (BG-50, BG-59): none once
+                  // installed, Home Screen steps in a phone browser, and the
+                  // QR code for another device only on desktop.
+                  switch (ref.watch(installContextProvider)) {
+                    InstallContext.installed => const SizedBox.shrink(),
+                    InstallContext.mobileBrowser => TextButton.icon(
+                      onPressed: () => showHomeScreenGuide(context),
+                      icon: const Icon(Icons.add_to_home_screen_outlined),
+                      label: const Text('Add Budgee to your Home Screen'),
+                    ),
+                    InstallContext.desktopBrowser => TextButton.icon(
                       onPressed: () => showInstallGuide(context),
                       icon: const Icon(Icons.qr_code_2_outlined),
                       label: const Text('Use Budgee on your phone'),
                     ),
+                  },
                   const SizedBox(height: 24),
                   const TechCoeurSignature(),
                 ],
