@@ -17,6 +17,8 @@ public sealed record BudgeeEmailContent
     public string? Message { get; init; }
     public IReadOnlyList<EmailSummaryRow> Summary { get; init; } = [];
     public EmailLink? Action { get; init; }
+    /// <summary>Also print the action URL as text, for clients that block buttons or styles.</summary>
+    public bool ActionFallback { get; init; }
     public EmailLink? Preferences { get; init; }
     public EmailLink? Privacy { get; init; }
     public EmailLink? Help { get; init; }
@@ -82,6 +84,8 @@ public static class BudgeeEmailRenderer
         if (data.Action is { } action)
         {
             content.Append($"<table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"margin-top:24px;\"><tr><td bgcolor=\"#07574F\" style=\"border-radius:12px;mso-padding-alt:14px 24px;\"><a href=\"{E(Https(action.Url))}\" style=\"display:inline-block;padding:14px 24px;border:1px solid #07574F;border-radius:12px;background-color:#07574F;color:#FFFFFF;text-decoration:none;font-weight:600;\">{E(action.Label)}</a></td></tr></table>");
+            if (data.ActionFallback)
+                content.Append($"<p class=\"muted\" style=\"margin:16px 0 0;font-size:13px;color:#4F6461;\">If the button does not work, copy this link into your browser:<br><a class=\"heading\" href=\"{E(Https(action.Url))}\" style=\"color:#07574F;text-decoration:underline;word-break:break-all;overflow-wrap:anywhere;\">{E(Https(action.Url))}</a></p>");
             text.Append($"\n\n{action.Label}: {action.Url.AbsoluteUri}\n");
         }
         var links = new StringBuilder();

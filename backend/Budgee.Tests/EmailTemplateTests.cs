@@ -106,7 +106,17 @@ public sealed class EmailTemplateTests
         if (export is not null) Directory.CreateDirectory(export);
         foreach (var recovery in new[] { false, true })
         {
-            var email = SupabaseEmailTemplates.Render(recovery, new Uri("https://REPLACE-WITH-YOUR-ASSET-HOST.example/brand/"), 2026);
+            var email = SupabaseEmailTemplates.Render(recovery, SupabaseEmailTemplates.AssetBaseUrl, 2026);
+            // BG-58: real HTTPS logo host served by the PWA, plain-text fallback link, alt text for blocked images.
+            Assert.DoesNotContain("replace-with-your-asset-host", email.Html, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("src=\"https://budgee-1be.pages.dev/email/budgee-symbol.png\"", email.Html);
+            Assert.Contains("src=\"https://budgee-1be.pages.dev/email/TechCoeur.png\"", email.Html);
+            Assert.Contains("alt=\"Budgee\"", email.Html);
+            Assert.Contains("alt=\"TechCoeur\"", email.Html);
+            Assert.Contains("If the button does not work, copy this link", email.Html);
+            // Button href, fallback href and fallback text all carry the provider link.
+            Assert.Equal(3, CountOf(email.Html, recovery ? SupabaseEmailTemplates.RecoveryLinkHtml : SupabaseEmailTemplates.ConfirmationLink));
+            if (recovery) Assert.Contains("you can ignore this email", email.Html);
             if (recovery)
             {
                 Assert.Contains("href=\"{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery\"", email.Html);
@@ -121,5 +131,20 @@ public sealed class EmailTemplateTests
             if (export is null) Assert.Equal(email.Html, File.ReadAllText(committed));
             if (export is not null) File.WriteAllText(Path.Combine(export, recovery ? "recovery.html" : "confirmation.html"), email.Html);
         }
+    }
+
+    [Fact]
+    public void PwaHostsTheOriginalEmailLogosByteForByte()
+    {
+        var web = Path.Combine(AppContext.BaseDirectory, "email-assets");
+        foreach (var name in new[] { "budgee-symbol.png", "TechCoeur.png" })
+            Assert.Equal(BudgeeEmailRenderer.LogoBytes(name), File.ReadAllBytes(Path.Combine(web, name)));
+    }
+
+    private static int CountOf(string text, string value)
+    {
+        var count = 0;
+        for (var i = text.IndexOf(value, StringComparison.Ordinal); i >= 0; i = text.IndexOf(value, i + value.Length, StringComparison.Ordinal)) count++;
+        return count;
     }
 }

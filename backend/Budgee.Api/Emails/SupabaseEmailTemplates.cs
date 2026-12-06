@@ -1,8 +1,10 @@
 namespace Budgee.Api.Emails;
 
 /// <summary>Export for operator installation only; does not call or configure Supabase.</summary>
+/// <remarks>BG-58: logos are served by the PWA itself (mobile/budgee_app/web/email/) at <see cref="AssetBaseUrl"/>.</remarks>
 public static class SupabaseEmailTemplates
 {
+    public static readonly Uri AssetBaseUrl = new("https://budgee-1be.pages.dev/email/");
     public const string ConfirmationLink = "{{ .ConfirmationURL }}";
 
     /// <summary>
@@ -20,8 +22,11 @@ public static class SupabaseEmailTemplates
         var email = BudgeeEmailRenderer.Render(recovery ? BudgeeEmailVariant.PasswordRecovery : BudgeeEmailVariant.Welcome,
             new BudgeeEmailContent
             {
-                Message = recovery ? null : "Confirm your email to finish creating your Budgee account, then return to the app to sign in.",
-                Action = new(recovery ? "Choose a new password" : "Confirm my email", new Uri(marker))
+                Message = recovery
+                    ? "Use the secure button below to choose a new password. For your safety it works once and expires soon; if it has expired, request a new link from the Budgee sign-in screen. If you did not ask to reset your password, you can ignore this email and your password will stay the same."
+                    : "Confirm your email to finish creating your Budgee account, then return to the app to sign in.",
+                Action = new(recovery ? "Choose a new password" : "Confirm my email", new Uri(marker)),
+                ActionFallback = true
             }, year, assetBaseUrl);
         // Only the provider supplies these Go-template values. Never interpolate them from user input.
         return email with { Html = email.Html.Replace(marker, recovery ? RecoveryLinkHtml : ConfirmationLink), Text = email.Text.Replace(marker, recovery ? RecoveryLink : ConfirmationLink) };
