@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+
+import 'end_of_term.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
@@ -219,6 +222,17 @@ class _DebtDetailState extends ConsumerState<DebtDetailScreen> {
                 'Reduced only by confirmed principal or an audited balance correction.',
                 hero: true,
               ),
+              if (endOfTermSummary(widget.debt) case final term?)
+                Padding(
+                  padding: const EdgeInsets.only(top: Space.sm),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.event_outlined, size: 18),
+                      const SizedBox(width: Space.sm),
+                      Expanded(child: Text(term)),
+                    ],
+                  ),
+                ),
               const SectionHeading('Progress'),
               Wrap(
                 spacing: Space.sm,

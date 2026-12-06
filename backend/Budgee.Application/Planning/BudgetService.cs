@@ -19,8 +19,10 @@ public sealed record EditIncomeSource(string Name, long AmountMinor, bool Active
 public sealed record EditIncomeEvent(long AmountMinor, DateOnly ExpectedOn);
 public sealed record CreateExpense(string Name, long AmountMinor, DateOnly FirstOn, Frequency Frequency, bool Essential, string Category = "Other", bool IsVariable = false);
 public sealed record ChangeFutureExpense(long AmountMinor, bool Essential, string Category, bool IsVariable);
-public sealed record CreateDebt(string Name, long BalanceMinor, long MinimumMinor, int? AnnualRateBps, DateOnly DueOn, string Type = "Other", Frequency Frequency = Frequency.Once);
-public sealed record ChangeFutureDebt(long MinimumMinor, DateOnly DueOn, int? AnnualRateBps, string Type, Frequency Frequency);
+public sealed record CreateDebt(string Name, long BalanceMinor, long MinimumMinor, int? AnnualRateBps, DateOnly DueOn, string Type = "Other", Frequency Frequency = Frequency.Once,
+    DateOnly? EndsOn = null, long? EndFeeMinor = null, string? EndFeeLabel = null, bool EndFeeReplacesLast = false);
+public sealed record ChangeFutureDebt(long MinimumMinor, DateOnly DueOn, int? AnnualRateBps, string Type, Frequency Frequency,
+    DateOnly? EndsOn = null, long? EndFeeMinor = null, string? EndFeeLabel = null, bool EndFeeReplacesLast = false);
 public sealed record CorrectDebtBalance(long NewBalanceMinor, string Reason);
 public sealed record ConfirmPayment(long AmountMinor, long? PrincipalMinor = null, long? InterestMinor = null, long? FeesMinor = null, bool AllocationUnknown = false,
     bool ReportedActual = false, DateOnly? ActualOn = null, string? Reason = null, string? Reference = null);
@@ -144,10 +146,12 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
             "INVALID_DEBT", "Check the balance, minimum payment, and annual interest rate.");
         var debt = new Debt { UserId = user.Id, Name = name, Type = type, BalanceMinor = input.BalanceMinor, MinimumMinor = input.MinimumMinor, AnnualRateBps = input.AnnualRateBps,
             NextDueOn = input.DueOn, Frequency = input.Frequency };
+        ApplyEndOfTerm(debt, input.DueOn, input.EndsOn, input.EndFeeMinor, input.EndFeeLabel, input.EndFeeReplacesLast);
         store.Add(debt);
         var seriesId = Guid.NewGuid();
-        foreach (var date in Recurrence.Expand(input.DueOn, input.Frequency, Today.AddDays(366)))
+        foreach (var date in RegularDueDates(debt, input.DueOn, Today.AddDays(366)))
             store.Add(new Obligation { UserId = user.Id, SeriesId = seriesId, DebtId = debt.Id, Name = name, Kind = ObligationKind.DebtMinimum, AmountMinor = input.MinimumMinor, DueOn = date });
+        AddEndFee(debt);
         Audit("DebtCreated", debt.Id); return new(debt.Id);
     }
     public async Task<MutationResult> ChangeDebt(Guid id, ChangeFutureDebt input, CancellationToken ct)
@@ -161,14 +165,17 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         // Card purchase dues belong to their purchases, not to the debt's minimum schedule.
         var old = await store.List<Obligation>(o => o.DebtId == id && o.DueOn >= Today && !o.IsCancelled && o.Category != CardDueCategory, ct);
         Rules.Require(old.All(o => o.ReservedMinor == 0), "PROTECTED_DEBT", "Release future debt reservations before rescheduling.", 409);
-        var dates = Recurrence.Expand(input.DueOn, input.Frequency, Today.AddDays(366));
         var historical = await store.List<Obligation>(o => o.DebtId == id && o.Category != CardDueCategory, ct);
+        ApplyEndOfTerm(debt, input.DueOn, input.EndsOn, input.EndFeeMinor, input.EndFeeLabel, input.EndFeeReplacesLast);
         foreach (var item in old.Where(o => o.PaidMinor == 0)) item.IsCancelled = true;
         debt.MinimumMinor = input.MinimumMinor; debt.AnnualRateBps = input.AnnualRateBps; debt.Type = type;
         debt.NextDueOn = input.DueOn; debt.Frequency = input.Frequency;
         var seriesId = Guid.NewGuid();
-        foreach (var date in dates.Where(d => !historical.Any(o => o.DueOn == d && o.PaidMinor > 0)))
+        var regular = historical.Where(o => o.Category != EndFeeCategory).ToList();
+        foreach (var date in RegularDueDates(debt, input.DueOn, Today.AddDays(366)).Where(d => !regular.Any(o => o.DueOn == d && o.PaidMinor > 0)))
             store.Add(new Obligation { UserId = user.Id, SeriesId = seriesId, DebtId = id, Name = debt.Name, Kind = ObligationKind.DebtMinimum, AmountMinor = input.MinimumMinor, DueOn = date });
+        // A fee that is already (part) paid stays as it is; otherwise the new terms replace it.
+        if (!historical.Any(o => o.Category == EndFeeCategory && !o.IsCancelled && o.PaidMinor > 0)) AddEndFee(debt);
         Audit("DebtFutureChanged", id); return new(id);
     }
     public async Task<MutationResult> CorrectDebtBalance(Guid id, CorrectDebtBalance input, CancellationToken ct)
@@ -362,7 +369,7 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
     {
         var forecast = await Forecast(Today.AddDays(90), ct);
         var debts = (await store.List<Debt>(d => d.BalanceMinor > 0, ct))
-            .Select(d => new DebtTerms(d.Id, d.Name, d.BalanceMinor, d.MinimumMinor, d.AnnualRateBps, d.Frequency)).ToList();
+            .Select(d => new DebtTerms(d.Id, d.Name, d.BalanceMinor, d.MinimumMinor, d.AnnualRateBps, d.Frequency, d.EndsOn)).ToList();
         return Domain.Planning.DebtStrategy.Plan(debts, strategy, monthlyExtraMinor ?? 0,
             new(forecast.SafeToSpendMinor, forecast.Shortages.Count, forecast.HorizonEnd), Today);
     }
@@ -501,13 +508,16 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         foreach (var debt in await store.List<Debt>(d => d.Frequency != Frequency.Once && d.BalanceMinor > 0, ct))
         {
             // Card purchase dues belong to purchases, not to the minimum schedule.
-            var minimums = obligations.Where(o => o.DebtId == debt.Id && o.Kind == ObligationKind.DebtMinimum && o.Category != CardDueCategory).ToList();
+            var minimums = obligations.Where(o => o.DebtId == debt.Id && o.Kind == ObligationKind.DebtMinimum && o.Category != CardDueCategory && o.Category != EndFeeCategory).ToList();
             var active = minimums.Where(o => !o.IsCancelled).ToList();
             if (active.Count == 0) continue;
             var latest = active.MaxBy(o => o.DueOn)!;
             var series = active.Where(o => o.SeriesId == latest.SeriesId).OrderBy(o => o.DueOn).ToList();
-            if (latest.DueOn >= horizon) continue;
-            var added = Next(series[0].DueOn, debt.Frequency, latest.DueOn, horizon, minimums.Select(o => o.DueOn));
+            // BG-63: the regular schedule stops at the end date.
+            var stop = debt.EndsOn is { } ends && ends < horizon ? ends : horizon;
+            if (latest.DueOn >= stop) continue;
+            var added = Next(series[0].DueOn, debt.Frequency, latest.DueOn, stop, minimums.Select(o => o.DueOn))
+                .Where(d => !(debt.EndFeeReplacesLast && debt.EndFeeMinor is not null && d == debt.EndsOn)).ToList();
             foreach (var date in added)
                 store.Add(new Obligation { UserId = user.Id, SeriesId = latest.SeriesId, DebtId = debt.Id, Name = debt.Name,
                     Kind = ObligationKind.DebtMinimum, AmountMinor = debt.MinimumMinor, DueOn = date });
@@ -526,5 +536,33 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         DataJson = JsonSerializer.Serialize(new { source = "scheduled", occurrencesAdded = added })
     });
     public const string CardDueCategory = "Credit card";
+    public const string EndFeeCategory = "End of term";
+    // BG-63 validation: the end date is on or after the first due date, and a fee needs an end date.
+    private static void ApplyEndOfTerm(Debt debt, DateOnly firstDue, DateOnly? endsOn, long? feeMinor, string? label, bool replacesLast)
+    {
+        Rules.Require(endsOn is null || endsOn >= firstDue && endsOn <= firstDue.AddYears(50), "INVALID_END_DATE",
+            "Choose an end date on or after the next due date.");
+        Rules.Require(feeMinor is null || endsOn is not null, "END_DATE_REQUIRED", "Add the end date the end-of-term amount is due.");
+        if (feeMinor is { } fee) Rules.Money(fee, true);
+        var cleanLabel = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
+        Rules.Require(cleanLabel is null || cleanLabel.Length <= 40, "INVALID_LABEL", "Use a label of 40 characters or fewer.");
+        debt.EndsOn = endsOn;
+        debt.EndFeeMinor = feeMinor;
+        debt.EndFeeLabel = feeMinor is null ? null : cleanLabel ?? "End-of-term payment";
+        debt.EndFeeReplacesLast = feeMinor is not null && replacesLast;
+    }
+    private static IEnumerable<DateOnly> RegularDueDates(Debt debt, DateOnly first, DateOnly horizon)
+    {
+        var stop = debt.EndsOn is { } ends && ends < horizon ? ends : horizon;
+        if (stop < first) return [];
+        return Recurrence.Expand(first, debt.Frequency, stop)
+            .Where(d => !(debt.EndFeeReplacesLast && d == debt.EndsOn));
+    }
+    private void AddEndFee(Debt debt)
+    {
+        if (debt.EndFeeMinor is not { } fee || debt.EndsOn is not { } ends || ends < Today) return;
+        store.Add(new Obligation { UserId = user.Id, SeriesId = Guid.NewGuid(), DebtId = debt.Id, Name = $"{debt.Name} · {debt.EndFeeLabel}",
+            Kind = ObligationKind.DebtMinimum, AmountMinor = fee, DueOn = ends, Category = EndFeeCategory });
+    }
     private static RuleViolation Missing() => new("NOT_FOUND", "Record not found.", 404);
 }

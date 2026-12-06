@@ -29,6 +29,12 @@ public sealed class Debt : OwnedRecord
     public int? AnnualRateBps { get; set; }
     public DateOnly NextDueOn { get; set; }
     public Frequency Frequency { get; set; }
+    // BG-63: optional maturity date and a different amount due at the end of the term.
+    public DateOnly? EndsOn { get; set; }
+    public long? EndFeeMinor { get; set; }
+    public string? EndFeeLabel { get; set; }
+    /// <summary>True when the end-of-term amount replaces the regular payment due on the end date (balloon or final payment).</summary>
+    public bool EndFeeReplacesLast { get; set; }
 }
 public sealed class DebtBalanceCorrection : OwnedRecord
 {
