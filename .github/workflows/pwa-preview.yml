@@ -56,4 +56,4 @@ jobs:
         with:
           apiToken: ${{ secrets.BUDGEE_API_TOKEN }}
           accountId: ${{ secrets.BUDGEE_ACCOUNT_ID }}
-          command: pages deploy build/web --project-name=${{ vars.BUDGEE_PAGES_PROJECT }}
+          command: pages deploy build/web --project-name=${{ vars.BUDGEE_PAGES_PROJECT }} --branch=${{ github.ref_name }}
