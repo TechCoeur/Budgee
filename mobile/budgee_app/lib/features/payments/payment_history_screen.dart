@@ -34,6 +34,7 @@ String _cardEntryTitle(Map<String, dynamic> entry) {
     'DebitDeposit' => 'Deposit',
     'DebitWithdrawal' => 'Withdrawal',
     'Correction' => 'Correction',
+    'ExistingBalance' => 'Existing balance',
     final other => '$other',
   };
   return merchant == null || merchant.isEmpty ? kind : '$kind · $merchant';

@@ -117,6 +117,59 @@ void main() {
   );
 
   testWidgets(
+    'existing balance on a credit card schedules a payoff without purchase details',
+    (tester) async {
+      final api = CardApi();
+      final credit = cardSummary('Credit', 'ok');
+      (credit['card'] as Map<String, dynamic>)['kind'] = 'Credit';
+      (credit['card'] as Map<String, dynamic>)['dueDay'] = 5;
+      credit['outstandingMinor'] = 0;
+      credit['availableCreditMinor'] = 1000000;
+      credit['nextPaymentDueOn'] = '2026-12-05';
+      api.cards = [credit];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWith((ref) => api)],
+          child: const MaterialApp(home: CardsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Record activity'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Purchase').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Existing balance').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Balance as of'), findsOneWidget);
+      expect(find.text('Merchant (optional)'), findsNothing);
+      expect(find.text('Item or receipt number (optional)'), findsNothing);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount'),
+        '45000.00',
+      );
+      await tester.ensureVisible(find.text('Pay in full on next due date'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pay in full on next due date'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pay off over several months').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Number of months'),
+        '12',
+      );
+      await tester.ensureVisible(find.text('Record activity').last);
+      await tester.tap(find.text('Record activity').last);
+      await tester.pumpAndSettle();
+      expect(api.lastBody?['kind'], 'ExistingBalance');
+      expect(api.lastBody?['amountMinor'], 4500000);
+      expect(api.lastBody?['paymentPlan'], 'Installments');
+      expect(api.lastBody?['installmentMonths'], 12);
+      expect(api.lastBody?['merchant'], null);
+      expect(api.lastBody?['approvalSlip'], null);
+    },
+  );
+
+  testWidgets(
     'narrow PWA shows manual-data warning, per-card cap and safe-to-spend',
     (tester) async {
       tester.view.physicalSize = const Size(360, 760);
