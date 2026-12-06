@@ -797,6 +797,8 @@ class _RecordCardActivityDialogState
   String? _error;
   Map<String, dynamic>? _slip;
   bool get _credit => widget.card['kind'] == 'Credit';
+  bool get _existing => _kind == 6;
+  bool get _hasTerms => _credit && (_kind == 0 || _existing);
 
   static String _today() {
     final now = DateTime.now().toUtc().add(const Duration(hours: 8));
@@ -867,7 +869,12 @@ class _RecordCardActivityDialogState
     setState(() => _saving = true);
     try {
       await ref.read(apiProvider).write('/cards/${widget.card['id']}/entries', {
-        'kind': {0: 'Purchase', 4: 'DebitDeposit', 5: 'DebitWithdrawal'}[_kind],
+        'kind': {
+          0: 'Purchase',
+          4: 'DebitDeposit',
+          5: 'DebitWithdrawal',
+          6: 'ExistingBalance',
+        }[_kind],
         'amountMinor': parseMinor(_amount.text),
         'actualOn': _date.text,
         'merchant': _kind == 0 && _merchant.text.trim().isNotEmpty
@@ -876,18 +883,16 @@ class _RecordCardActivityDialogState
         'itemReference': _kind == 0 && _reference.text.trim().isNotEmpty
             ? _reference.text.trim()
             : null,
-        'paymentPlan': _credit && _kind == 0 && _installments
-            ? 'Installments'
-            : 'OneTime',
-        'installmentMonths': _credit && _kind == 0 && _installments
+        'paymentPlan': _hasTerms && _installments ? 'Installments' : 'OneTime',
+        'installmentMonths': _hasTerms && _installments
             ? int.parse(_months.text)
             : null,
         'expectedInterestMinor':
-            _credit && _kind == 0 && _installments && _interestMode == 1
+            _hasTerms && _installments && _interestMode == 1
             ? parseMinor(_interest.text)
             : null,
         'expectedInterestRateBps':
-            _credit && _kind == 0 && _installments && _interestMode == 2
+            _hasTerms && _installments && _interestMode == 2
             ? parseMinor(_interest.text)
             : null,
         'approvalSlip': _credit && _kind == 0 ? _slip : null,
@@ -944,6 +949,11 @@ class _RecordCardActivityDialogState
                           value: 0,
                           child: Text('Purchase'),
                         ),
+                        if (_credit)
+                          const DropdownMenuItem(
+                            value: 6,
+                            child: Text('Existing balance'),
+                          ),
                         if (!_credit)
                           const DropdownMenuItem(
                             value: 4,
@@ -975,9 +985,15 @@ class _RecordCardActivityDialogState
                     const SizedBox(height: 16),
                     DateField(
                       controller: _date,
-                      label: 'Transaction date',
+                      label: _existing ? 'Balance as of' : 'Transaction date',
                       validator: _validDate,
                     ),
+                    if (_existing) ...[
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Use this for a balance the card already had before you added it to Budgee. It adds to what you owe on this card and schedules its payoff, but does not count as new spending.',
+                      ),
+                    ],
                     if (_kind == 0) ...[
                       const SizedBox(height: 16),
                       TextFormField(
@@ -998,23 +1014,32 @@ class _RecordCardActivityDialogState
                         ),
                       ),
                     ],
-                    if (_credit && _kind == 0) ...[
+                    if (_hasTerms) ...[
                       const SizedBox(height: 8),
                       DropdownButtonFormField<bool>(
+                        isExpanded: true,
                         style: Theme.of(context).textTheme.bodyLarge,
                         initialValue: _installments,
                         decoration: const InputDecoration(
                           labelText: 'Payment terms',
                           border: OutlineInputBorder(),
                         ),
-                        items: const [
+                        items: [
                           DropdownMenuItem(
                             value: false,
-                            child: Text('One-time payment'),
+                            child: Text(
+                              _existing
+                                  ? 'Pay in full on next due date'
+                                  : 'One-time payment',
+                            ),
                           ),
                           DropdownMenuItem(
                             value: true,
-                            child: Text('Installments'),
+                            child: Text(
+                              _existing
+                                  ? 'Pay off over several months'
+                                  : 'Installments',
+                            ),
                           ),
                         ],
                         onChanged: _saving
@@ -1080,7 +1105,9 @@ class _RecordCardActivityDialogState
                                   ? '% a month'
                                   : null,
                               helperText: _interestMode == 2
-                                  ? 'Charged on the original purchase each month'
+                                  ? (_existing
+                                        ? 'Charged on the starting balance each month'
+                                        : 'Charged on the original purchase each month')
                                   : null,
                               border: const OutlineInputBorder(),
                             ),
@@ -1095,6 +1122,8 @@ class _RecordCardActivityDialogState
                           ),
                         ],
                       ],
+                    ],
+                    if (_credit && _kind == 0) ...[
                       const SizedBox(height: 16),
                       if (kIsWeb)
                         OutlinedButton.icon(

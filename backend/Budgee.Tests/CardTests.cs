@@ -49,6 +49,21 @@ public sealed class CardWindowTests
     }
 
     [Fact]
+    public void ExistingBalanceIsDueOnTheNextDueDayNotAfterTheNextStatement()
+    {
+        var card = new Card { Kind = CardKind.Credit, Period = CardPeriod.StatementCycle, CutoffDay = 15, DueDay = 5 };
+        var beforeDue = new CardEntry { Kind = CardEntryKind.ExistingBalance, AmountMinor = 500000, ActualOn = new(2027, 1, 3) };
+        Assert.Equal([(new DateOnly(2027, 1, 5), 500000L, "statement")], CardService.PlanDues(card, beforeDue));
+        var onDue = new CardEntry { Kind = CardEntryKind.ExistingBalance, AmountMinor = 1, ActualOn = new(2027, 1, 5) };
+        Assert.Equal(new DateOnly(2027, 1, 5), Assert.Single(CardService.PlanDues(card, onDue)).DueOn);
+        var payoff = new CardEntry { Kind = CardEntryKind.ExistingBalance, AmountMinor = 300000, ActualOn = new(2027, 1, 20),
+            PaymentPlan = CardPaymentPlan.Installments, InstallmentMonths = 3 };
+        var dues = CardService.PlanDues(card, payoff);
+        Assert.Equal([new DateOnly(2027, 2, 5), new DateOnly(2027, 3, 5), new DateOnly(2027, 4, 5)], dues.Select(d => d.DueOn));
+        Assert.Equal(300000, dues.Sum(d => d.AmountMinor));
+    }
+
+    [Fact]
     public void InstallmentsIncludeInterestAndKeepEveryCentavo()
     {
         var card = new Card { Kind = CardKind.Credit, Period = CardPeriod.StatementCycle, CutoffDay = 31, DueDay = 20 };
@@ -114,6 +129,43 @@ public sealed class CardApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var invalid = await Write(owner, $"/cards/{cardId}/entries", new { kind = "Purchase", amountMinor = 100,
             actualOn = Today, paymentPlan = "Installments", installmentMonths = 1 });
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
+    public async Task ExistingBalanceRaisesDebtAndSchedulesPayoffWithoutSpendingOrCash()
+    {
+        using var client = fixture.Client(Guid.NewGuid());
+        await Read(await Write(client, "/me", new { availableMinor = 10000, bufferMinor = 0, plannedSavingsMinor = 0 }));
+        var card = await Read(await Write(client, "/cards", new { name = "Old card", institution = "Test", kind = "Credit",
+            period = "StatementCycle", cutoffDay = 15, dueDay = 5, capMinor = 20000, warningPercent = 80 }));
+        var cardId = card.GetProperty("id").GetGuid();
+        var entry = await Read(await Write(client, $"/cards/{cardId}/entries", new { kind = "ExistingBalance",
+            amountMinor = 60000, actualOn = Today, paymentPlan = "Installments", installmentMonths = 6,
+            expectedInterestRateBps = 300, note = "Balance when added" }));
+        Assert.Equal("ExistingBalance", entry.GetProperty("kind").GetString());
+        var debt = (await client.GetFromJsonAsync<JsonElement>("/api/v1/debts"))[0];
+        Assert.Equal(60000, debt.GetProperty("balanceMinor").GetInt64());
+        Assert.Equal(10000, (await Wallet(client)).GetProperty("availableMinor").GetInt64());
+        Assert.Equal(0, (await Cards(client))[0].GetProperty("spentMinor").GetInt64());
+        var dues = (await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations")).EnumerateArray()
+            .Where(o => o.GetProperty("debtId").GetGuid() == card.GetProperty("debtId").GetGuid()).ToList();
+        Assert.InRange(dues.Count, 5, 6);
+        Assert.All(dues, d => Assert.Contains("existing balance", d.GetProperty("name").GetString()));
+        Assert.All(dues, d => Assert.Equal(5, DateOnly.Parse(d.GetProperty("dueOn").GetString()!).Day));
+
+        var withMerchant = await Write(client, $"/cards/{cardId}/entries", new { kind = "ExistingBalance",
+            amountMinor = 100, actualOn = Today, merchant = "Shop" });
+        Assert.Equal(HttpStatusCode.BadRequest, withMerchant.StatusCode);
+        var debit = await SetupDebit(client, "Debit for existing");
+        var onDebit = await Write(client, $"/cards/{debit.GetProperty("id").GetGuid()}/entries", new { kind = "ExistingBalance",
+            amountMinor = 100, actualOn = Today });
+        Assert.False(onDebit.IsSuccessStatusCode);
+
+        await Read(await Write(client, $"/card-entries/{entry.GetProperty("id").GetGuid()}/correct", new { reason = "Wrong card" }));
+        Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>("/api/v1/debts"))[0].GetProperty("balanceMinor").GetInt64());
+        Assert.DoesNotContain((await client.GetFromJsonAsync<JsonElement>("/api/v1/obligations")).EnumerateArray(),
+            o => o.GetProperty("debtId").ValueKind != JsonValueKind.Null &&
+                 o.GetProperty("debtId").GetGuid() == card.GetProperty("debtId").GetGuid() && !o.GetProperty("isCancelled").GetBoolean());
     }
 
     [Fact]

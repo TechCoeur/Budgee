@@ -108,7 +108,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
 
     private static long Impact(CardKind card, CardEntryKind kind, long amount) => kind switch
     {
-        CardEntryKind.Purchase or CardEntryKind.DebitWithdrawal => amount,
+        CardEntryKind.Purchase or CardEntryKind.DebitWithdrawal or CardEntryKind.ExistingBalance => amount,
         CardEntryKind.Refund or CardEntryKind.DebitDeposit => -amount,
         _ => 0
     };
@@ -127,9 +127,21 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
     // Card dues for one credit purchase: one statement payment, or monthly installments
     // that include the expected interest. Each purchase keeps its own series so that a
     // refund or correction changes only that purchase's unpaid dues.
+    // An existing balance is already billed or revolving, so its first due is the card's next due day
+    // on or after the balance date rather than the due after the next statement.
+    public static DateOnly NextDue(Card card, DateOnly on)
+    {
+        DateOnly Due(DateOnly month) => new(month.Year, month.Month,
+            Math.Min(card.DueDay!.Value, DateTime.DaysInMonth(month.Year, month.Month)));
+        var month = new DateOnly(on.Year, on.Month, 1);
+        return Due(month) >= on ? Due(month) : Due(month.AddMonths(1));
+    }
+
     public static List<(DateOnly DueOn, long AmountMinor, string Label)> PlanDues(Card card, CardEntry entry)
     {
-        var firstDue = StatementDue(card, Window(card, entry.ActualOn).End);
+        var firstDue = entry.Kind == CardEntryKind.ExistingBalance
+            ? NextDue(card, entry.ActualOn)
+            : StatementDue(card, Window(card, entry.ActualOn).End);
         if (entry.PaymentPlan != CardPaymentPlan.Installments)
             return [(firstDue, entry.AmountMinor, "statement")];
         var months = entry.InstallmentMonths!.Value;
@@ -150,7 +162,8 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
 
     private static string DueName(Card card, CardEntry entry, string label)
     {
-        var what = string.IsNullOrWhiteSpace(entry.Merchant) ? "purchase" : entry.Merchant.Trim();
+        var what = entry.Kind == CardEntryKind.ExistingBalance ? "existing balance"
+            : string.IsNullOrWhiteSpace(entry.Merchant) ? "purchase" : entry.Merchant.Trim();
         var name = $"{card.Name}: {what} ({label})";
         return name.Length <= 100 ? name : name[..100];
     }
@@ -218,7 +231,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
             "INVALID_INTEREST", "Enter an interest rate from 0 to 100%. ");
         Rules.Require(input.ExpectedInterestMinor is null || input.ExpectedInterestRateBps is null,
             "INVALID_INTEREST", "Choose an interest amount or a rate, not both.");
-        Rules.Require(input.Kind == CardEntryKind.Purchase
+        Rules.Require(input.Kind is CardEntryKind.Purchase or CardEntryKind.ExistingBalance
             ? input.PaymentPlan == CardPaymentPlan.OneTime
                 ? input.InstallmentMonths is null && input.ExpectedInterestMinor is null && input.ExpectedInterestRateBps is null
                 : card.Kind == CardKind.Credit && input.InstallmentMonths is >= 2 and <= 60
@@ -226,6 +239,9 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
               input.ExpectedInterestMinor is null && input.ExpectedInterestRateBps is null &&
               input.Merchant is null && input.ItemReference is null && input.ApprovalSlip is null,
             "INVALID_TERMS", "Installments need a credit purchase and a term of 2 to 60 months.");
+        Rules.Require(input.Kind != CardEntryKind.ExistingBalance ||
+            input.Merchant is null && input.ItemReference is null && input.ApprovalSlip is null,
+            "INVALID_ENTRY", "An existing balance has no merchant, reference or approval slip.");
         byte[]? slipData = input.ApprovalSlip?.Data;
         if (input.ApprovalSlip is { } slip)
         {
@@ -239,7 +255,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
                 "INVALID_SLIP", "Choose a JPEG or PNG approval slip under 2 MB.");
         }
         Rules.Require(card.Kind == CardKind.Credit
-                ? input.Kind is CardEntryKind.Purchase or CardEntryKind.Refund or CardEntryKind.CreditPayment
+                ? input.Kind is CardEntryKind.Purchase or CardEntryKind.Refund or CardEntryKind.CreditPayment or CardEntryKind.ExistingBalance
                 : input.Kind is CardEntryKind.Purchase or CardEntryKind.Refund or CardEntryKind.DebitWithdrawal or CardEntryKind.DebitDeposit,
             "INVALID_ENTRY", "Choose an entry type available for this card.");
         CardEntry? original = null;
@@ -287,7 +303,7 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
             HasApprovalSlip = slipData is not null,
             OriginalEntryId = original?.Id, PaymentId = input.PaymentId, ConfirmedAt = clock.GetUtcNow() };
         store.Add(entry); card.UpdatedAt = clock.GetUtcNow(); Audit("CardEntryRecorded", entry.Id);
-        if (card.Kind == CardKind.Credit && input.Kind == CardEntryKind.Purchase) AddDues(card, entry);
+        if (card.Kind == CardKind.Credit && input.Kind is CardEntryKind.Purchase or CardEntryKind.ExistingBalance) AddDues(card, entry);
         else if (card.Kind == CardKind.Credit && input.Kind == CardEntryKind.Refund) await ReduceDues(original!.Id, input.AmountMinor, ct);
         if (slipData is not null) store.Add(new CardEntryAttachment { UserId = user.Id, CardEntryId = entry.Id,
             FileName = input.ApprovalSlip!.FileName.Trim(), ContentType = input.ApprovalSlip.ContentType, Data = slipData });
@@ -320,11 +336,11 @@ public sealed class CardService(IBudgetStore store, ICurrentUser user, TimeProvi
                 "REFUND_EXISTS", "Correct linked refunds before reversing this purchase.", 409);
         }
         var card = await Get(entry.CardId, ct);
-        if (card.Kind == CardKind.Credit && entry.Kind == CardEntryKind.Purchase)
+        if (card.Kind == CardKind.Credit && entry.Kind is CardEntryKind.Purchase or CardEntryKind.ExistingBalance)
         {
             var dues = await store.List<Obligation>(o => o.SeriesId == entryId && !o.IsCancelled, ct);
             Rules.Require(dues.All(o => o.PaidMinor == 0), "DUES_PAID",
-                "A payment was already confirmed for this purchase. Correct that payment first.", 409);
+                "A payment was already confirmed for this entry. Correct that payment first.", 409);
             Rules.Require(dues.All(o => o.ReservedMinor == 0), "PROTECTED_DUE",
                 "Release the reservation on this card's upcoming payment first.", 409);
             foreach (var due in dues) due.IsCancelled = true;

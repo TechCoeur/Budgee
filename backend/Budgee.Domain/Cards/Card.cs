@@ -4,7 +4,10 @@ namespace Budgee.Domain.Cards;
 
 public enum CardKind { Credit, Debit }
 public enum CardPeriod { StatementCycle, Weekly, Monthly }
-public enum CardEntryKind { Purchase, Refund, CreditPayment, DebitDeposit, DebitWithdrawal, Correction }
+public enum CardEntryKind { Purchase, Refund, CreditPayment, DebitDeposit, DebitWithdrawal, Correction,
+    // A balance the credit card already carried before it was added to Budgee. It raises the card's
+    // debt and schedules its payoff, but it is not new spending in any budget period.
+    ExistingBalance }
 public enum CardPaymentPlan { OneTime, Installments }
 
 public sealed class Card : OwnedRecord
