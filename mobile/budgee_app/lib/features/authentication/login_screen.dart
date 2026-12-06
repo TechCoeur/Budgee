@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/authentication.dart';
 import '../install/install_context.dart';
 import '../install/install_guide.dart';
+import '../help/user_guide_screen.dart';
 import 'auth_messages.dart';
 import 'password_field.dart';
 

@@ -23,6 +23,7 @@ import '../reminders/notices_screen.dart';
 import '../milestones/milestones_screen.dart';
 import '../affordability/affordability_screen.dart';
 import '../debt_strategy/debt_strategy_screen.dart';
+import '../help/user_guide_screen.dart';
 
 class MoneyHome extends ConsumerStatefulWidget {
   const MoneyHome({super.key});
@@ -122,6 +123,19 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
               title: Text('Settings'),
               subtitle: Text('PHP · Asia/Manila'),
               leading: Icon(Icons.settings_outlined),
+            ),
+            const Divider(indent: 16, endIndent: 16),
+            ListTile(
+              title: const Text('Help / User Guide'),
+              subtitle: const Text('Read or download the Budgee guide'),
+              leading: const Icon(Icons.help_outline),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const UserGuideScreen(),
+                ),
+              ),
             ),
             const Divider(indent: 16, endIndent: 16),
             ListTile(
