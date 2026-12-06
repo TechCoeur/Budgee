@@ -12,7 +12,7 @@ public sealed record FundingSource(Guid IncomeId, long AmountMinor);
 public sealed record FundingAllocation(Guid ObligationId, DateOnly DueOn, long ReservedMinor,
     long ConfirmedMinor, IReadOnlyList<FundingSource> ExpectedIncome, long ShortfallMinor);
 public sealed record ForecastBreakdown(long ReservedMinor, long EssentialsMinor, long DebtMinimumsMinor,
-    long OtherExpensesMinor, long BufferMinor, long PlannedSavingsMinor);
+    long OtherExpensesMinor, long BufferMinor, long PlannedSavingsMinor, long SetAsideMinor = 0);
 public sealed record ForecastResult(string Currency, DateOnly AsOf, DateOnly HorizonEnd,
     long ConfirmedAvailableMinor, long SafeToSpendMinor, long LowestProjectedBalanceMinor,
     long SuggestedSavingsMinor, ForecastBreakdown Breakdown, IReadOnlyList<ForecastLine> Timeline,
@@ -43,7 +43,9 @@ public static class Forecast
         var essentials = Unreserved(ObligationKind.EssentialExpense);
         var debt = Unreserved(ObligationKind.DebtMinimum);
         var other = checked(Unreserved(ObligationKind.OtherExpense) + Unreserved(ObligationKind.DebtAdditional));
-        var protectedTotal = checked(reserved + essentials + debt + other + input.BufferMinor + input.PlannedSavingsMinor);
+        // BG-65: set-asides for planned payments due in this horizon, including those already accumulated.
+        var setAside = Unreserved(ObligationKind.SetAside);
+        var protectedTotal = checked(reserved + essentials + debt + other + setAside + input.BufferMinor + input.PlannedSavingsMinor);
         // Conservative: protect every planned obligation in this horizon. Expected money is never spendable today.
         var safe = Math.Max(0, checked(input.AvailableMinor - protectedTotal));
         var projected = input.AvailableMinor;
@@ -58,7 +60,8 @@ public static class Forecast
             o.Id,
             o.Name,
             On = o.DueOn < input.Today ? input.Today : o.DueOn,
-            Rank = (int)o.Kind,
+            // Set-asides come from the day's income, so they follow it.
+            Rank = o.Kind == ObligationKind.SetAside ? 5 : (int)o.Kind,
             Amount = -o.RemainingMinor,
             Reserved = o.ReservedMinor,
             o.DebtId,
@@ -96,7 +99,9 @@ public static class Forecast
             for (var index = 0; index < expectedPool.Count && need > 0; index++)
             {
                 var source = expectedPool[index];
-                if (source.ExpectedOn >= due || source.Remaining == 0) continue;
+                // A set-aside on a payday is taken from that day's income; a due cannot wait for it.
+                var eligible = item.Kind == ObligationKind.SetAside ? source.ExpectedOn <= due : source.ExpectedOn < due;
+                if (!eligible || source.Remaining == 0) continue;
                 var used = Math.Min(need, source.Remaining);
                 sources.Add(new(source.Id, used)); need -= used;
                 expectedPool[index] = new { source.Id, source.ExpectedOn, Remaining = source.Remaining - used };
@@ -107,7 +112,7 @@ public static class Forecast
         // Do not recommend extra savings if any due-date shortage occurs or protected funds are needed.
         var savings = shortages.Count > 0 ? 0 : Math.Min(safe, Math.Max(0, lowest - input.BufferMinor - input.PlannedSavingsMinor));
         return new("PHP", input.Today, input.HorizonEnd, input.AvailableMinor, safe, lowest, savings,
-            new(reserved, essentials, debt, other, input.BufferMinor, input.PlannedSavingsMinor), timeline, shortages,
+            new(reserved, essentials, debt, other, input.BufferMinor, input.PlannedSavingsMinor, setAside), timeline, shortages,
             ["Expected income is projected, never confirmed cash.", "Same-day obligations precede expected income.",
              "Reservations earmark an obligation and are not a second cash outflow.", "Overdue unpaid obligations are considered due today.",
              "Safe-to-spend protects all obligations in this horizon; projections are estimates."],

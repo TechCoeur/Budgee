@@ -35,6 +35,14 @@ public sealed record ReversePayment(string Reason);
 public sealed record CorrectPayment(CorrectionKind Kind, long AmountMinor, long? PrincipalMinor, string Reason);
 public sealed record SetReservation(long AmountMinor);
 public sealed record MutationResult(Guid Id);
+public sealed record SavePlannedPayment(string? Name, long TargetMinor, DateOnly TargetOn, SetAsideMode Mode = SetAsideMode.Even, long? FixedMinor = null,
+    Guid? DebtId = null, Guid? ObligationId = null);
+public sealed record CompletePlannedPayment(long? AmountMinor = null, long? PrincipalMinor = null, long? InterestMinor = null, long? FeesMinor = null,
+    bool AllocationUnknown = false, DateOnly? ActualOn = null);
+public sealed record PlannedPaymentView(Guid Id, string Name, string TargetKind, Guid? DebtId, Guid? ObligationId, string? TargetName,
+    long TargetMinor, DateOnly TargetOn, DateOnly StartOn, SetAsideMode Mode, long? FixedMinor, PlannedPaymentStatus Status,
+    long AccumulatedMinor, long RemainingMinor, bool FixedFallsShort, IReadOnlyList<SetAsideSlot> Slots, long? InterestSavedMinor,
+    Guid? PaymentId, DateTimeOffset CreatedAt, DateTimeOffset? ClosedAt);
 public sealed record HorizonExtension(int IncomeAdded, int ExpensesAdded, int DebtMinimumsAdded);
 
 public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimeProvider clock)
@@ -498,6 +506,111 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         ReservedMinor = Math.Min(o.ReservedMinor, amountMinor - o.PaidMinor), DueOn = o.DueOn, DebtId = o.DebtId,
         Category = o.Category, IsVariable = o.IsVariable, IsBill = o.IsBill, IsCancelled = o.IsCancelled
     };
+    // ---- BG-65 planned early or bulk payments ----
+    private async Task<List<DateOnly>> Paydays(CancellationToken ct)
+    {
+        var from = Today.AddDays(-366);
+        return (await store.List<IncomeEvent>(i => i.IsPayday && i.CancelledAt == null && i.ExpectedOn >= from, ct))
+            .Select(i => i.ExpectedOn).Distinct().Order().ToList();
+    }
+    // Filtered in memory: a plan completed or cancelled in this request is no longer active.
+    private async Task<List<PlannedPayment>> ActivePlans(CancellationToken ct) =>
+        (await store.List<PlannedPayment>(ct: ct)).Where(p => p.Status == PlannedPaymentStatus.Active).ToList();
+    public async Task<IReadOnlyList<PlannedPaymentView>> PlannedPayments(CancellationToken ct)
+    {
+        var plans = await store.List<PlannedPayment>(ct: ct);
+        var paydays = await Paydays(ct);
+        var debts = (await store.List<Debt>(ct: ct)).ToDictionary(d => d.Id);
+        var targetIds = plans.Where(p => p.ObligationId != null).Select(p => p.ObligationId!.Value).ToHashSet();
+        var bills = (await store.List<Obligation>(o => targetIds.Contains(o.Id), ct)).ToDictionary(o => o.Id);
+        return plans.OrderBy(p => p.Status).ThenBy(p => p.TargetOn).ThenBy(p => p.Name).Select(p =>
+        {
+            var schedule = Domain.Planning.PlannedPayments.Schedule(p, paydays, Today);
+            var debt = p.DebtId is { } d && debts.TryGetValue(d, out var x) ? x : null;
+            long? saved = null;
+            if (debt is not null && p.Status != PlannedPaymentStatus.Cancelled)
+            {
+                var months = Math.Max(1, (p.TargetOn.Year - Today.Year) * 12 + p.TargetOn.Month - Today.Month);
+                saved = Domain.Planning.PlannedPayments.InterestSaved(debt.BalanceMinor, debt.AnnualRateBps,
+                    Domain.Planning.DebtStrategy.MonthlyMinimum(new(debt.Id, debt.Name, debt.BalanceMinor, debt.MinimumMinor, debt.AnnualRateBps, debt.Frequency)),
+                    Math.Min(p.TargetMinor, debt.BalanceMinor), months);
+            }
+            var active = p.Status == PlannedPaymentStatus.Active;
+            return new PlannedPaymentView(p.Id, p.Name, p.DebtId is null ? "Bill" : "Debt", p.DebtId, p.ObligationId,
+                debt?.Name ?? (p.ObligationId is { } o && bills.TryGetValue(o, out var bill) ? bill.Name : null),
+                p.TargetMinor, p.TargetOn, p.StartOn, p.Mode, p.FixedMinor, p.Status,
+                active ? schedule.AccumulatedMinor : 0, active ? schedule.RemainingMinor : 0, schedule.FixedFallsShort,
+                active ? schedule.Slots : [], saved, p.PaymentId, p.CreatedAt, p.ClosedAt);
+        }).ToList();
+    }
+    private async Task ValidatePlan(PlannedPayment plan, SavePlannedPayment input, CancellationToken ct)
+    {
+        Rules.Money(input.TargetMinor, true);
+        Rules.Require(input.TargetOn >= Today && input.TargetOn <= Today.AddDays(366), "INVALID_DATE", "Choose a target date from today through the next year.");
+        Rules.Require(Enum.IsDefined(input.Mode), "INVALID_MODE", "Choose an even split or a fixed amount per payday.");
+        Rules.Require(input.Mode == SetAsideMode.Even ? input.FixedMinor is null : input.FixedMinor is > 0 && input.FixedMinor <= input.TargetMinor,
+            "INVALID_SET_ASIDE", "Enter a fixed amount per payday that is no more than the target.");
+        Rules.Require(input.DebtId is null != input.ObligationId is null, "INVALID_TARGET", "Choose one debt, loan, card or bill to pay.");
+        string targetName;
+        if (input.DebtId is { } debtId)
+        {
+            var debt = await store.Find<Debt>(debtId, ct) ?? throw Missing();
+            Rules.Require(debt.BalanceMinor > 0, "SETTLED_DEBT", "This debt has no recorded balance to pay.", 409);
+            Rules.Require(input.TargetMinor <= debt.BalanceMinor, "OVERPAYMENT", "The planned payment exceeds the recorded balance.", 409);
+            targetName = debt.Name;
+        }
+        else
+        {
+            var bill = await store.Find<Obligation>(input.ObligationId!.Value, ct) ?? throw Missing();
+            Rules.Require(bill.DebtId is null && !bill.IsCancelled && bill.RemainingMinor > 0 && bill.Kind != ObligationKind.SetAside,
+                "INVALID_TARGET", "Choose an unpaid bill.", 409);
+            Rules.Require(input.TargetMinor <= bill.RemainingMinor, "OVERPAYMENT", "The planned payment exceeds what is left on the bill.", 409);
+            Rules.Require(input.TargetOn <= bill.DueOn, "INVALID_DATE", "Plan to pay the bill on or before its due date.");
+            var others = (await ActivePlans(ct)).Where(p => p.Id != plan.Id && p.ObligationId == bill.Id);
+            Rules.Require(!others.Any(), "PLAN_EXISTS", "This bill already has a planned payment.", 409);
+            targetName = bill.Name;
+        }
+        plan.Name = string.IsNullOrWhiteSpace(input.Name) ? $"Pay {targetName}" : Rules.Name(input.Name);
+        plan.DebtId = input.DebtId; plan.ObligationId = input.ObligationId;
+        plan.TargetMinor = input.TargetMinor; plan.TargetOn = input.TargetOn;
+        plan.Mode = input.Mode; plan.FixedMinor = input.FixedMinor;
+    }
+    public async Task<MutationResult> CreatePlannedPayment(SavePlannedPayment input, CancellationToken ct)
+    {
+        await Wallet(ct);
+        var plan = new PlannedPayment { UserId = user.Id, StartOn = Today, Status = PlannedPaymentStatus.Active, CreatedAt = clock.GetUtcNow() };
+        await ValidatePlan(plan, input, ct);
+        store.Add(plan); Audit("PlannedPaymentCreated", plan.Id); return new(plan.Id);
+    }
+    public async Task<MutationResult> EditPlannedPayment(Guid id, SavePlannedPayment input, CancellationToken ct)
+    {
+        var plan = await store.Find<PlannedPayment>(id, ct) ?? throw Missing();
+        Rules.Require(plan.Status == PlannedPaymentStatus.Active, "PLAN_CLOSED", "This planned payment is already paid or cancelled.", 409);
+        // What was already set aside stays set aside: the new schedule keeps the original start.
+        await ValidatePlan(plan, input, ct);
+        Audit("PlannedPaymentEdited", id); return new(id);
+    }
+    public async Task<MutationResult> CancelPlannedPayment(Guid id, CancellationToken ct)
+    {
+        var plan = await store.Find<PlannedPayment>(id, ct) ?? throw Missing();
+        Rules.Require(plan.Status == PlannedPaymentStatus.Active, "PLAN_CLOSED", "This planned payment is already paid or cancelled.", 409);
+        plan.Status = PlannedPaymentStatus.Cancelled; plan.ClosedAt = clock.GetUtcNow();
+        Audit("PlannedPaymentCancelled", id); return new(id);
+    }
+    /// <summary>Records the bulk payment as a normal payment and releases the set-aside, so nothing is protected twice.</summary>
+    public async Task<MutationResult> CompletePlannedPayment(Guid id, CompletePlannedPayment input, CancellationToken ct)
+    {
+        var plan = await store.Find<PlannedPayment>(id, ct) ?? throw Missing();
+        Rules.Require(plan.Status == PlannedPaymentStatus.Active, "PLAN_CLOSED", "This planned payment is already paid or cancelled.", 409);
+        var amount = input.AmountMinor ?? plan.TargetMinor;
+        plan.Status = PlannedPaymentStatus.Completed; plan.ClosedAt = clock.GetUtcNow();
+        var payment = plan.DebtId is { } debtId
+            ? await PayExtraDebt(debtId, new(amount, input.PrincipalMinor, input.InterestMinor, input.FeesMinor, input.AllocationUnknown, input.ActualOn), ct)
+            : await Pay(plan.ObligationId!.Value, new(amount, ActualOn: input.ActualOn), ct);
+        plan.PaymentId = payment.Id;
+        Audit("PlannedPaymentCompleted", id); return new(payment.Id);
+    }
+
     private async Task<ForecastInput> BuildForecastInput(DateOnly end, CancellationToken ct)
     {
         var wallet = await Wallet(ct);
@@ -515,6 +628,29 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         // lowers the balance but not the dues; cap them (earliest due first) so it isn't counted twice.
         var cardDebtIds = (await store.List<Card>(c => c.DebtId != null, ct)).Select(c => c.DebtId!.Value).ToHashSet();
         obligations = CapToBalance(obligations, debts.Where(d => cardDebtIds.Contains(d.Id)).ToDictionary(d => d.Id, d => d.BalanceMinor));
+        // BG-65: protect each planned payment through its set-asides. A plan for a debt settles nothing
+        // until it is paid, so it is dropped once the debt has no balance. A bill covered by a plan is
+        // protected through the plan's set-asides instead of on its due date, so it is never counted twice.
+        var plans = (await ActivePlans(ct)).Where(p => p.DebtId is null || openDebtIds.Contains(p.DebtId.Value)).ToList();
+        var billIds = plans.Where(p => p.ObligationId != null).Select(p => p.ObligationId!.Value).ToList();
+        if (billIds.Count > 0)
+        {
+            // A bill paid or stopped outside the plan needs no more set-aside.
+            var open = (await store.List<Obligation>(o => billIds.Contains(o.Id), ct))
+                .Where(o => !o.IsCancelled && o.RemainingMinor > 0).Select(o => o.Id).ToHashSet();
+            plans = plans.Where(p => p.ObligationId is null || open.Contains(p.ObligationId.Value)).ToList();
+        }
+        if (plans.Count > 0)
+        {
+            var paydays = await Paydays(ct);
+            var covered = plans.Where(p => p.ObligationId != null).ToDictionary(p => p.ObligationId!.Value, p => p.TargetMinor);
+            obligations = obligations.Select(o => covered.TryGetValue(o.Id, out var target)
+                    ? o.RemainingMinor - Math.Min(target, o.RemainingMinor) == 0 ? null : Capped(o, o.AmountMinor - Math.Min(target, o.RemainingMinor))
+                    : o).OfType<Obligation>().ToList();
+            foreach (var plan in plans)
+                obligations.AddRange(Domain.Planning.PlannedPayments.AsObligations(plan, Domain.Planning.PlannedPayments.Schedule(plan, paydays, Today))
+                    .Where(o => o.DueOn <= end));
+        }
         return new(wallet.AvailableMinor, wallet.BufferMinor, plannedSavings, Today, end,
             await store.List<IncomeEvent>(i => i.ConfirmedAt == null && i.CancelledAt == null && i.ExpectedOn >= Today && i.ExpectedOn <= end, ct),
             obligations);

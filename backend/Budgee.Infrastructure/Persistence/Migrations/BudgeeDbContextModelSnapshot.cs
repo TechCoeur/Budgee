@@ -758,6 +758,69 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Budgee.Domain.Planning.PlannedPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DebtId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("FixedMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("ObligationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("StartOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("TargetMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("TargetOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("UserId", "Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "DebtId");
+
+                    b.HasIndex("UserId", "ObligationId");
+
+                    b.ToTable("planned_payments", "budgee", t =>
+                        {
+                            t.HasCheckConstraint("planned_payment_terms", "\"TargetMinor\" > 0 AND (\"FixedMinor\" IS NULL OR (\"FixedMinor\" > 0 AND \"FixedMinor\" <= \"TargetMinor\")) AND (\"DebtId\" IS NULL) <> (\"ObligationId\" IS NULL) AND \"TargetOn\" >= \"StartOn\"");
+                        });
+                });
+
             modelBuilder.Entity("Budgee.Domain.Reminders.InAppNotice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1090,6 +1153,21 @@ namespace Budgee.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("UserId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Budgee.Domain.Planning.PlannedPayment", b =>
+                {
+                    b.HasOne("Budgee.Domain.Obligations.Debt", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "DebtId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Budgee.Domain.Obligations.Obligation", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "ObligationId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Budgee.Domain.Savings.SavingsContribution", b =>

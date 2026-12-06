@@ -12,3 +12,4 @@ GRANT SELECT, INSERT, UPDATE ON budgee.reminder_settings, budgee.in_app_notices 
 GRANT SELECT, INSERT, UPDATE ON budgee.milestone_settings, budgee.milestones TO budgee_api;
 GRANT SELECT, INSERT, UPDATE ON budgee.auth_sessions, budgee.mfa_challenges, budgee.user_security TO budgee_api;
 GRANT SELECT, INSERT ON budgee.payment_receipts TO budgee_api;
+GRANT SELECT, INSERT, UPDATE ON budgee.planned_payments TO budgee_api;

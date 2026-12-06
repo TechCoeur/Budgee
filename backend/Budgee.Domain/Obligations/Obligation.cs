@@ -2,7 +2,8 @@ using Budgee.Domain.Shared;
 using Budgee.Domain.Planning;
 namespace Budgee.Domain.Obligations;
 
-public enum ObligationKind { EssentialExpense, DebtMinimum, OtherExpense, DebtAdditional }
+// SetAside (BG-65) is never stored: it is a read-only planning line for a planned payment's set-aside.
+public enum ObligationKind { EssentialExpense, DebtMinimum, OtherExpense, DebtAdditional, SetAside }
 public sealed class Obligation : OwnedRecord
 {
     public Guid SeriesId { get; set; }
