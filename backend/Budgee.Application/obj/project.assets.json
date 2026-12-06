@@ -27,19 +27,19 @@
     ]
   },
   "packageFolders": {
-    "/root/.nuget/packages/": {}
+    "/Users/techcoeur/.nuget/packages/": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "/src/backend/Budgee.Application/Budgee.Application.csproj",
+      "projectUniqueName": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Application/Budgee.Application.csproj",
       "projectName": "Budgee.Application",
-      "projectPath": "/src/backend/Budgee.Application/Budgee.Application.csproj",
-      "packagesPath": "/root/.nuget/packages/",
-      "outputPath": "/src/backend/Budgee.Application/obj/",
+      "projectPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Application/Budgee.Application.csproj",
+      "packagesPath": "/Users/techcoeur/.nuget/packages/",
+      "outputPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Application/obj/",
       "projectStyle": "PackageReference",
       "configFilePaths": [
-        "/root/.nuget/NuGet/NuGet.Config"
+        "/Users/techcoeur/.nuget/NuGet/NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net10.0"
@@ -52,8 +52,8 @@
           "framework": "net10.0",
           "targetAlias": "net10.0",
           "projectReferences": {
-            "/src/backend/Budgee.Domain/Budgee.Domain.csproj": {
-              "projectPath": "/src/backend/Budgee.Domain/Budgee.Domain.csproj"
+            "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj": {
+              "projectPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj"
             }
           }
         }
@@ -94,7 +94,7 @@
             "privateAssets": "all"
           }
         },
-        "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/10.0.404/PortableRuntimeIdentifierGraph.json",
+        "runtimeIdentifierGraphPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/.tools/dotnet/sdk/10.0.401/PortableRuntimeIdentifierGraph.json",
         "packagesToPrune": {
           "Microsoft.CSharp": "(,4.7.32767]",
           "Microsoft.VisualBasic": "(,10.4.32767]",

@@ -1,20 +1,20 @@
 {
   "format": 1,
   "restore": {
-    "/src/backend/Budgee.Domain/Budgee.Domain.csproj": {}
+    "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj": {}
   },
   "projects": {
-    "/src/backend/Budgee.Domain/Budgee.Domain.csproj": {
+    "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/src/backend/Budgee.Domain/Budgee.Domain.csproj",
+        "projectUniqueName": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj",
         "projectName": "Budgee.Domain",
-        "projectPath": "/src/backend/Budgee.Domain/Budgee.Domain.csproj",
-        "packagesPath": "/root/.nuget/packages/",
-        "outputPath": "/src/backend/Budgee.Domain/obj/",
+        "projectPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/Budgee.Domain.csproj",
+        "packagesPath": "/Users/techcoeur/.nuget/packages/",
+        "outputPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/backend/Budgee.Domain/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
-          "/root/.nuget/NuGet/NuGet.Config"
+          "/Users/techcoeur/.nuget/NuGet/NuGet.Config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
@@ -65,7 +65,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/10.0.404/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "/Users/techcoeur/.codex/.chatgpt-projects/g-p-6ac9948fc64881918f280a7483873879/Budgee/.tools/dotnet/sdk/10.0.401/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",
