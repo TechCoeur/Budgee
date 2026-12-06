@@ -8,4 +8,5 @@
 <Using Include="Xunit" />
 <Content Include="../../database/*.sql" Link="database/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
 <Content Include="../../emails/supabase/*.html" Link="emails/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+<Content Include="../../mobile/budgee_app/web/email/*.png" Link="email-assets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
 </ItemGroup></Project>
