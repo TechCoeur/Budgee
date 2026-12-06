@@ -163,6 +163,16 @@ class _LoginState extends ConsumerState<LoginScreen> {
                     onPressed: _busy ? null : _reset,
                     child: const Text('Forgot password?'),
                   ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const UserGuideScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.help_outline),
+                    label: const Text('User Guide'),
+                  ),
                   // Contextual install guidance (BG-50, BG-59): none once
                   // installed, Home Screen steps in a phone browser, and the
                   // QR code for another device only on desktop.
