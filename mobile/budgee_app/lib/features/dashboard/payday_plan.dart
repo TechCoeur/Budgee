@@ -26,6 +26,15 @@ class PaydayPlanPanel extends ConsumerWidget {
       );
 }
 
+/// BG-64 payable types, in the order the API returns them.
+String payableTypeLabel(String type) => switch (type) {
+  'bills' => 'Bills',
+  'cards' => 'Card dues',
+  'debts' => 'Debt payments',
+  'loans' => 'Loan payments',
+  _ => 'Other expenses',
+};
+
 String paydayPeriodLabel(Map<String, dynamic> interval) {
   final start = interval['startsOn'] as String?;
   final end = formatDay(interval['endsOn']);
@@ -77,6 +86,12 @@ class _IntervalCard extends StatelessWidget {
     final shortages = interval['shortages'] as List<dynamic>;
     final remainder = interval['projectedRemainderMinor'] as int;
     final current = interval['isCurrent'] as bool;
+    // BG-64: the backend total, so this always matches what the plan protects.
+    final setAside =
+        (interval['toSetAsideMinor'] ?? interval['remainingDueMinor']) as int;
+    final payables = (interval['payables'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final carriedOver = interval['carriedOverMinor'] as int? ?? 0;
     return Card(
       child: ExpansionTile(
         initiallyExpanded: current,
@@ -85,7 +100,7 @@ class _IntervalCard extends StatelessWidget {
         title: Text(paydayPeriodLabel(interval)),
         subtitle: Text(
           '${current ? 'Current period · ' : ''}'
-          'Due ${formatMinor(interval['totalDueMinor'] as int)} · '
+          'Set aside ${formatMinor(setAside)} · '
           '${remainder < 0 ? 'Short ${formatMinor(-remainder)}' : 'Left ${formatMinor(remainder)}'}',
         ),
         childrenPadding: const EdgeInsets.fromLTRB(
@@ -104,11 +119,21 @@ class _IntervalCard extends StatelessWidget {
             'Confirmed income',
             formatMinor(interval['confirmedIncomeMinor'] as int),
           ),
-          _row('Total due', formatMinor(interval['totalDueMinor'] as int)),
+          _row('To set aside', formatMinor(setAside), bold: true),
+          for (final p in payables)
+            _row(
+              '   ${payableTypeLabel('${p['type']}')}',
+              formatMinor(p['remainingMinor'] as int),
+            ),
+          if (carriedOver > 0)
+            _row(
+              '   Includes carried over from earlier',
+              formatMinor(carriedOver),
+            ),
           if ((interval['paidMinor'] as int) > 0)
             _row('Already paid', formatMinor(interval['paidMinor'] as int)),
           _row(
-            remainder < 0 ? 'Projected shortage' : 'Projected remainder',
+            remainder < 0 ? 'Projected shortage' : 'Left to spend after bills',
             formatMinor(remainder.abs()),
             bold: true,
           ),
@@ -225,16 +250,26 @@ class PaydayLineRow extends StatelessWidget {
     final amount = item['amountMinor'] as int;
     final paid = item['paidMinor'] as int;
     final overdue = item['overdue'] == true;
+    final carriedOver = item['carriedOver'] == true;
     final debt = '${item['kind']}'.startsWith('Debt');
+    final type = item['type'] as String?;
     final fullyPaid = paid >= amount && amount > 0;
     return PaydayLineRow(
       name: '${item['name']}',
-      icon: debt ? Icons.account_balance_outlined : Icons.receipt_long_outlined,
-      typeLabel: debt ? 'Debt payment' : 'Bill',
+      icon: type == 'cards'
+          ? Icons.credit_card
+          : debt
+          ? Icons.account_balance_outlined
+          : Icons.receipt_long_outlined,
+      typeLabel: type == null
+          ? (debt ? 'Debt payment' : 'Bill')
+          : payableTypeLabel(type),
       date: formatDay(item['dueOn']),
       amountMinor: amount,
       status: fullyPaid
           ? 'Paid'
+          : carriedOver
+          ? 'Carried over, overdue${paid > 0 ? ' · ${formatMinor(paid)} paid' : ''}'
           : paid > 0
           ? '${formatMinor(paid)} paid'
           : overdue
@@ -242,7 +277,7 @@ class PaydayLineRow extends StatelessWidget {
           : null,
       statusColor: fullyPaid
           ? positive
-          : overdue
+          : overdue || carriedOver
           ? alertRed
           : null,
       done: fullyPaid,

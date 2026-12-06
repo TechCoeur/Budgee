@@ -10,12 +10,21 @@ namespace Budgee.Domain.Planning;
 public sealed record PaydayIncomeLine(Guid Id, Guid SourceId, string Name, DateOnly ExpectedOn, long ExpectedMinor,
     long? ConfirmedMinor, DateOnly? ReceivedOn, bool IsPayday, string Status);
 public sealed record PaydayObligationLine(Guid Id, string Name, string Kind, DateOnly DueOn, long AmountMinor, long PaidMinor,
-    long RemainingMinor, long ReservedMinor, Guid? DebtId, bool Overdue, long ConfirmedFundedMinor, long ExpectedFundedMinor, long ShortfallMinor);
+    long RemainingMinor, long ReservedMinor, Guid? DebtId, bool Overdue, long ConfirmedFundedMinor, long ExpectedFundedMinor, long ShortfallMinor,
+    string Type = PayableType.Other, bool CarriedOver = false);
+// BG-64: what is still to be paid in an interval, by type. Paid amounts are excluded.
+public sealed record PayableTotal(string Type, long RemainingMinor, int Count);
+public static class PayableType
+{
+    public const string Bills = "bills", Cards = "cards", Debts = "debts", Loans = "loans", Other = "other";
+    public static readonly string[] Order = [Bills, Cards, Debts, Loans, Other];
+}
 public sealed record PaydayShortage(Guid ObligationId, string Name, DateOnly DueOn, long ShortfallMinor);
 public sealed record PaydayInterval(DateOnly? StartsOn, DateOnly EndsOn, bool IsCurrent,
     IReadOnlyList<PaydayIncomeLine> Income, long ExpectedIncomeMinor, long ConfirmedIncomeMinor,
     IReadOnlyList<PaydayObligationLine> Obligations, long TotalDueMinor, long PaidMinor, long RemainingDueMinor,
-    long ProjectedRemainderMinor, long ShortfallMinor, IReadOnlyList<PaydayShortage> Shortages);
+    long ProjectedRemainderMinor, long ShortfallMinor, IReadOnlyList<PaydayShortage> Shortages,
+    long ToSetAsideMinor = 0, long CarriedOverMinor = 0, IReadOnlyList<PayableTotal>? Payables = null);
 public sealed record PaydayPlanResult(string Currency, DateOnly AsOf, DateOnly HorizonEnd, long ConfirmedAvailableMinor,
     IReadOnlyList<DateOnly> Paydays, IReadOnlyList<PaydayInterval> Intervals, IReadOnlyList<string> Assumptions,
     DateTimeOffset? CalculatedAt = null);
@@ -37,8 +46,10 @@ public static class PaydayPlan
     /// <param name="income">Non-cancelled income events from before the current interval through the horizon, confirmed or not.</param>
     /// <param name="obligations">Non-cancelled obligations due through the horizon, paid or not.</param>
     /// <param name="funding">The forecast allocation for the same inputs.</param>
+    /// <param name="debtTypes">Debt id to debt type (Loan, CreditCard, Other) so payables can be grouped by type.</param>
     public static PaydayPlanResult Build(DateOnly today, DateOnly horizonEnd, long availableMinor,
-        IReadOnlyList<IncomeEvent> income, IReadOnlyList<Obligation> obligations, IReadOnlyList<FundingAllocation> funding)
+        IReadOnlyList<IncomeEvent> income, IReadOnlyList<Obligation> obligations, IReadOnlyList<FundingAllocation> funding,
+        IReadOnlyDictionary<Guid, string>? debtTypes = null)
     {
         Rules.Require(horizonEnd >= today && horizonEnd <= today.AddDays(90), "INVALID_HORIZON", "Choose a forecast horizon of up to 90 days.");
         var live = income.Where(i => i.CancelledAt is null).ToList();
@@ -73,21 +84,40 @@ public static class PaydayPlan
                     funded.TryGetValue(o.Id, out var f);
                     return new PaydayObligationLine(o.Id, o.Name, o.Kind.ToString(), o.DueOn, o.AmountMinor, o.PaidMinor, o.RemainingMinor,
                         o.ReservedMinor, o.DebtId, o.RemainingMinor > 0 && o.DueOn < today,
-                        f?.ConfirmedMinor ?? 0, f?.ExpectedIncome.Sum(s => s.AmountMinor) ?? 0, f?.ShortfallMinor ?? 0);
+                        f?.ConfirmedMinor ?? 0, f?.ExpectedIncome.Sum(s => s.AmountMinor) ?? 0, f?.ShortfallMinor ?? 0,
+                        TypeOf(o, debtTypes), o.RemainingMinor > 0 && start is { } s0 && o.DueOn < s0);
                 }).ToList();
             var total = obligationLines.Sum(o => o.AmountMinor);
             var paid = obligationLines.Sum(o => o.PaidMinor);
             var shortages = obligationLines.Where(o => o.ShortfallMinor > 0)
                 .Select(o => new PaydayShortage(o.Id, o.Name, o.DueOn, o.ShortfallMinor)).ToList();
+            var payables = PayableType.Order
+                .Select(type => new PayableTotal(type, obligationLines.Where(o => o.Type == type).Sum(o => o.RemainingMinor),
+                    obligationLines.Count(o => o.Type == type && o.RemainingMinor > 0)))
+                .Where(p => p.Count > 0).ToList();
             intervals.Add(new(start, end, isCurrent, incomeLines, expectedIncome, confirmedIncome, obligationLines,
                 total, paid, checked(total - paid), checked(confirmedIncome + expectedIncome - total),
-                shortages.Sum(s => s.ShortfallMinor), shortages));
+                shortages.Sum(s => s.ShortfallMinor), shortages,
+                ToSetAsideMinor: checked(total - paid),
+                CarriedOverMinor: obligationLines.Where(o => o.CarriedOver).Sum(o => o.RemainingMinor),
+                Payables: payables));
         }
         return new("PHP", today, horizonEnd, availableMinor, paydays, intervals,
             ["Each interval starts on a payday and ends the day before the next payday.",
              "Expected income is projected, never confirmed spendable cash. Late income is listed but not counted.",
              "Projected remainder is the interval's confirmed and expected income minus everything due in it.",
              "Shortfalls come from the funding plan, which uses reservations, confirmed cash and earlier expected income once each.",
-             "Grouping never confirms income or marks a payment complete."]);
+             "Grouping never confirms income or marks a payment complete.",
+             "To set aside is everything still unpaid in the interval, the same amounts the plan protects. Paid amounts are excluded.",
+             "Unpaid items from an earlier period are carried over into the current period and labelled, not merged silently."]);
+    }
+
+    /// <summary>BG-64 payable type: card dues, loans, other debts, bills and everyday expenses.</summary>
+    public static string TypeOf(Obligation o, IReadOnlyDictionary<Guid, string>? debtTypes)
+    {
+        if (o.DebtId is not { } debtId) return o.Kind == ObligationKind.EssentialExpense ? PayableType.Bills : PayableType.Other;
+        var type = debtTypes is not null && debtTypes.TryGetValue(debtId, out var t) ? t : null;
+        if (o.Category == "Credit card" || type == "CreditCard") return PayableType.Cards;
+        return type == "Loan" ? PayableType.Loans : PayableType.Debts;
     }
 }
