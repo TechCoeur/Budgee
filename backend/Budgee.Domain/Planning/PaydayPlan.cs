@@ -24,7 +24,11 @@ public sealed record PaydayInterval(DateOnly? StartsOn, DateOnly EndsOn, bool Is
     IReadOnlyList<PaydayIncomeLine> Income, long ExpectedIncomeMinor, long ConfirmedIncomeMinor,
     IReadOnlyList<PaydayObligationLine> Obligations, long TotalDueMinor, long PaidMinor, long RemainingDueMinor,
     long ProjectedRemainderMinor, long ShortfallMinor, IReadOnlyList<PaydayShortage> Shortages,
-    long ToSetAsideMinor = 0, long CarriedOverMinor = 0, IReadOnlyList<PayableTotal>? Payables = null);
+    long ToSetAsideMinor = 0, long CarriedOverMinor = 0, IReadOnlyList<PayableTotal>? Payables = null,
+    IReadOnlyList<PaydaySetAside>? SetAsides = null, long SetAsideMinor = 0);
+// BG-65: money set aside from this payday toward a planned early or bulk payment. Accumulated slots are
+// earlier set-asides still protected today; they are shown in the current interval.
+public sealed record PaydaySetAside(Guid PlanId, string Name, DateOnly On, long AmountMinor, bool Accumulated, long ShortfallMinor);
 public sealed record PaydayPlanResult(string Currency, DateOnly AsOf, DateOnly HorizonEnd, long ConfirmedAvailableMinor,
     IReadOnlyList<DateOnly> Paydays, IReadOnlyList<PaydayInterval> Intervals, IReadOnlyList<string> Assumptions,
     DateTimeOffset? CalculatedAt = null);
@@ -75,8 +79,14 @@ public static class PaydayPlan
             // Late (unconfirmed, past-dated) income is shown but never counted as money.
             var expectedIncome = incomeLines.Where(i => i.Status == "expected").Sum(i => i.ExpectedMinor);
 
+            var setAsideLines = obligations.Where(o => o.Kind == ObligationKind.SetAside && o.RemainingMinor > 0)
+                .Where(o => o.DueOn <= today ? isCurrent : Inside(o.DueOn))
+                .OrderBy(o => o.DueOn).ThenBy(o => o.Name).ThenBy(o => o.Id)
+                .Select(o => new PaydaySetAside(o.SeriesId, o.Name, o.DueOn, o.RemainingMinor, o.DueOn <= today,
+                    funded.TryGetValue(o.Id, out var f) ? f.ShortfallMinor : 0)).ToList();
+            var setAside = setAsideLines.Sum(s => s.AmountMinor);
             // An unpaid overdue obligation is due now, so it belongs to the current interval.
-            var obligationLines = obligations.Where(o => !o.IsCancelled)
+            var obligationLines = obligations.Where(o => !o.IsCancelled && o.Kind != ObligationKind.SetAside)
                 .Where(o => o.RemainingMinor > 0 && o.DueOn < today ? isCurrent : Inside(o.DueOn))
                 .OrderBy(o => o.DueOn).ThenBy(o => (int)o.Kind).ThenBy(o => o.Id)
                 .Select(o =>
@@ -90,17 +100,19 @@ public static class PaydayPlan
             var total = obligationLines.Sum(o => o.AmountMinor);
             var paid = obligationLines.Sum(o => o.PaidMinor);
             var shortages = obligationLines.Where(o => o.ShortfallMinor > 0)
-                .Select(o => new PaydayShortage(o.Id, o.Name, o.DueOn, o.ShortfallMinor)).ToList();
+                .Select(o => new PaydayShortage(o.Id, o.Name, o.DueOn, o.ShortfallMinor))
+                .Concat(setAsideLines.Where(s => s.ShortfallMinor > 0)
+                    .Select(s => new PaydayShortage(s.PlanId, $"Set aside for {s.Name}", s.On, s.ShortfallMinor))).ToList();
             var payables = PayableType.Order
                 .Select(type => new PayableTotal(type, obligationLines.Where(o => o.Type == type).Sum(o => o.RemainingMinor),
                     obligationLines.Count(o => o.Type == type && o.RemainingMinor > 0)))
                 .Where(p => p.Count > 0).ToList();
             intervals.Add(new(start, end, isCurrent, incomeLines, expectedIncome, confirmedIncome, obligationLines,
-                total, paid, checked(total - paid), checked(confirmedIncome + expectedIncome - total),
+                total, paid, checked(total - paid), checked(confirmedIncome + expectedIncome - total - setAside),
                 shortages.Sum(s => s.ShortfallMinor), shortages,
-                ToSetAsideMinor: checked(total - paid),
+                ToSetAsideMinor: checked(total - paid + setAside),
                 CarriedOverMinor: obligationLines.Where(o => o.CarriedOver).Sum(o => o.RemainingMinor),
-                Payables: payables));
+                Payables: payables, SetAsides: setAsideLines, SetAsideMinor: setAside));
         }
         return new("PHP", today, horizonEnd, availableMinor, paydays, intervals,
             ["Each interval starts on a payday and ends the day before the next payday.",
@@ -109,7 +121,8 @@ public static class PaydayPlan
              "Shortfalls come from the funding plan, which uses reservations, confirmed cash and earlier expected income once each.",
              "Grouping never confirms income or marks a payment complete.",
              "To set aside is everything still unpaid in the interval, the same amounts the plan protects. Paid amounts are excluded.",
-             "Unpaid items from an earlier period are carried over into the current period and labelled, not merged silently."]);
+             "Unpaid items from an earlier period are carried over into the current period and labelled, not merged silently.",
+             "Set-asides for planned payments are listed separately from bills and dues, included in To set aside, and protected once."]);
     }
 
     /// <summary>BG-64 payable type: card dues, loans, other debts, BG-62 bills, and other expenses.</summary>

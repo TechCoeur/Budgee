@@ -92,6 +92,9 @@ class _IntervalCard extends StatelessWidget {
     final payables = (interval['payables'] as List<dynamic>? ?? const [])
         .cast<Map<String, dynamic>>();
     final carriedOver = interval['carriedOverMinor'] as int? ?? 0;
+    final setAsides = (interval['setAsides'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final planned = interval['setAsideMinor'] as int? ?? 0;
     return Card(
       child: ExpansionTile(
         initiallyExpanded: current,
@@ -125,6 +128,7 @@ class _IntervalCard extends StatelessWidget {
               '   ${payableTypeLabel('${p['type']}')}',
               formatMinor(p['remainingMinor'] as int),
             ),
+          if (planned > 0) _row('   Planned payments', formatMinor(planned)),
           if (carriedOver > 0)
             _row(
               '   Includes carried over from earlier',
@@ -148,6 +152,19 @@ class _IntervalCard extends StatelessWidget {
           if (obligations.isEmpty) const Text('Nothing due in this period.'),
           for (final item in obligations)
             PaydayLineRow.obligation(item as Map<String, dynamic>),
+          if (setAsides.isNotEmpty) ...[
+            const SizedBox(height: Space.sm),
+            Text('Set aside for planned payments', style: text.titleSmall),
+            for (final s in setAsides)
+              PaydayLineRow(
+                name: '${s['name']}',
+                icon: Icons.savings_outlined,
+                typeLabel: 'Set-aside',
+                date: formatDay(s['on']),
+                amountMinor: s['amountMinor'] as int,
+                status: s['accumulated'] == true ? 'Set aside so far' : null,
+              ),
+          ],
           if (shortages.isNotEmpty) ...[
             const SizedBox(height: Space.sm),
             Container(

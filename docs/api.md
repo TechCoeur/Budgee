@@ -139,3 +139,15 @@ Bills are scheduled payments for home, family or work (utilities, rent or mortga
 | POST | `/bills/{id}/cancel-future` | Stop the bill (unpaid future occurrences are cancelled) |
 
 Each occurrence is an essential obligation with `isBill: true`. Mark one paid with `POST /obligations/{id}/pay`; a paid occurrence is no longer protected, so it is never set aside twice. Bills are protected in `/plans/current`, grouped on their payday in `/plans/paydays` with `type: "bills"`, and extended by the scheduled horizon run. Other expenses show as `type: "other"` (Expenses).
+
+## Planned payments and set-asides (BG-65)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/planned-payments` | Plans with `status` (Active, Completed, Cancelled), `slots` (`on`, `amountMinor`, `accumulated`), `accumulatedMinor`, `remainingMinor`, `fixedFallsShort` and `interestSavedMinor` (debts with a known rate and regular minimum) |
+| POST | `/planned-payments` | `{name?, debtId or obligationId, targetMinor, targetOn, mode: Even or Fixed, fixedMinor?}` |
+| PUT | `/planned-payments/{id}` | Edit an active plan; the original start date is kept |
+| POST | `/planned-payments/{id}/cancel` | Cancel; the set-aside returns to safe-to-spend |
+| POST | `/planned-payments/{id}/complete` | `{amountMinor?, principalMinor?, interestMinor?, feesMinor?, allocationUnknown?, actualOn?}` records the payment (an extra debt payment, or a payment on the bill) and releases the set-aside |
+
+Set-aside slots are today (the plan's start) and every payday after it and before the target date. Even splits the target across slots; Fixed sets aside a fixed amount per slot and, if that cannot reach the target in time, the last slot takes the rest. Slots are planning lines only (kind `SetAside`): they are protected in `/plans/current` (`breakdown.setAsideMinor`, ranked after the same day's income) and listed per payday in `/plans/paydays` as `setAsides`/`setAsideMinor`, separate from payables but included in `toSetAsideMinor`. Past slots are "accumulated" and stay protected until the payment is recorded. A bill covered by a plan is protected through the plan, not again on its due date. A plan stops protecting once its debt has no balance or its bill is paid or stopped. Completing checks the payment against safe-to-spend after the set-aside is released, so no money is protected twice.

@@ -6,6 +6,7 @@ using Budgee.Domain.Income;
 using Budgee.Domain.Obligations;
 using Budgee.Domain.Shared;
 using Budgee.Domain.Savings;
+using Budgee.Domain.Planning;
 using Budgee.Domain.Reports;
 using Budgee.Domain.Reminders;
 using Budgee.Domain.Milestones;
@@ -117,6 +118,12 @@ public sealed class BudgeeDbContext(DbContextOptions<BudgeeDbContext> options, I
         b.Entity<AuditEvent>().Property(x => x.Action).HasMaxLength(64);
         b.Entity<AuditEvent>().Property(x => x.Reason).HasMaxLength(300);
         b.Entity<AuditEvent>().Property(x => x.DataJson).HasColumnType("jsonb");
+        Owned<PlannedPayment>(b, "planned_payments");
+        b.Entity<PlannedPayment>().Property(x => x.Name).HasMaxLength(100);
+        b.Entity<PlannedPayment>().HasOne<Debt>().WithMany().HasForeignKey(x => new { x.UserId, x.DebtId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PlannedPayment>().HasOne<Obligation>().WithMany().HasForeignKey(x => new { x.UserId, x.ObligationId }).HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<PlannedPayment>().ToTable(t => t.HasCheckConstraint("planned_payment_terms",
+            "\"TargetMinor\" > 0 AND (\"FixedMinor\" IS NULL OR (\"FixedMinor\" > 0 AND \"FixedMinor\" <= \"TargetMinor\")) AND (\"DebtId\" IS NULL) <> (\"ObligationId\" IS NULL) AND \"TargetOn\" >= \"StartOn\""));
         b.Entity<MutationReceipt>().HasIndex(x => new { x.UserId, x.Key }).IsUnique();
         b.Entity<MutationReceipt>().Property(x => x.Fingerprint).HasMaxLength(64);
     }

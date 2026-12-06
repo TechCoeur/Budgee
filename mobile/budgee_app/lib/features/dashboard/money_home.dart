@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../bills/bills_screen.dart';
+import '../planned/planned_payments_screen.dart';
 
 import '../../core/branding.dart';
 
@@ -230,6 +231,21 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
             ),
           ),
         ),
+      Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: ListTile(
+          leading: const Icon(Icons.savings_outlined),
+          title: const Text('Planned payments'),
+          subtitle: const Text('Set money aside for an early or bulk payment'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const PlannedPaymentsScreen(),
+            ),
+          ),
+        ),
+      ),
       Card(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         child: ListTile(

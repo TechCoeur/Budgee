@@ -42,7 +42,7 @@ public sealed class DatabaseProvisioningTests
         await Execute(owner, Sql("verify-runtime.sql"));
         await using var count = new NpgsqlCommand("SELECT (SELECT count(*) FROM public.provider_data WHERE value='preserve') + (SELECT count(*) FROM auth.provider_users WHERE value='preserve') + (SELECT count(*) FROM budgee.wallets WHERE \"AvailableMinor\"=12345)", owner);
         Assert.Equal(3L, await count.ExecuteScalarAsync());
-        await using var history = new NpgsqlCommand("SELECT to_regclass('public.\"__EFMigrationsHistory\"') IS NULL AND (SELECT count(*) FROM budgee.\"__EFMigrationsHistory\") = 21", owner);
+        await using var history = new NpgsqlCommand("SELECT to_regclass('public.\"__EFMigrationsHistory\"') IS NULL AND (SELECT count(*) FROM budgee.\"__EFMigrationsHistory\") = 22", owner);
         Assert.Equal(true, await history.ExecuteScalarAsync());
 
         var runtimeSettings = new NpgsqlConnectionStringBuilder(postgres.GetConnectionString()) { Username = "budgee_api", Password = "test-only-password" };

@@ -127,6 +127,16 @@ public static class BudgetEndpoints
             Write(context, store, new { id, input }, () => service.ChangeExpense(id, input, ct), ct));
         api.MapPost("/expenses/{id:guid}/cancel-future", (Guid id, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id }, () => service.CancelExpense(id, ct), ct));
+        // BG-65: planned early or bulk payments with set-asides per payday.
+        api.MapGet("/planned-payments", (BudgetService service, CancellationToken ct) => service.PlannedPayments(ct));
+        api.MapPost("/planned-payments", (SavePlannedPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, input, () => service.CreatePlannedPayment(input, ct), ct));
+        api.MapPut("/planned-payments/{id:guid}", (Guid id, SavePlannedPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.EditPlannedPayment(id, input, ct), ct));
+        api.MapPost("/planned-payments/{id:guid}/cancel", (Guid id, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id }, () => service.CancelPlannedPayment(id, ct), ct));
+        api.MapPost("/planned-payments/{id:guid}/complete", (Guid id, CompletePlannedPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
+            Write(context, store, new { id, input }, () => service.CompletePlannedPayment(id, input, ct), ct));
         // BG-62: bills and obligations (utilities, rent, school fees). Paid per period via /obligations/{id}/pay.
         api.MapGet("/bills", (BudgetService service, CancellationToken ct) => service.Bills(ct));
         api.MapGet("/bills/categories", () => BillCategories.All);
