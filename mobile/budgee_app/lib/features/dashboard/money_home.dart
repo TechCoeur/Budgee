@@ -37,7 +37,17 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
   int _tab = 0;
   String? _lastCalculatedAt;
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    // Keep the plan loaded while another tab is open, so coming back to Home or Plan shows it
+    // at once instead of fetching it again. Money changes still refresh it (refreshFinancials).
+    final forecast = ref.watch(forecastProvider);
+    return _scaffold(context, forecast);
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    AsyncValue<Map<String, dynamic>> forecast,
+  ) => Scaffold(
     appBar: AppBar(
       title: Text(
         [
@@ -84,28 +94,23 @@ class _MoneyHomeState extends ConsumerState<MoneyHome> {
         ? _more(context)
         : _tab == 3
         ? _financialData(context)
-        : ref
-              .watch(forecastProvider)
-              .when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, s) => Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (_lastCalculatedAt != null)
-                      Text(
-                        'Plan unavailable. Last calculated ${formatMoment(_lastCalculatedAt)}. Refresh before acting.',
-                      ),
-                    ErrorNotice(
-                      e,
-                      retry: () => ref.invalidate(forecastProvider),
-                    ),
-                  ],
-                ),
-                data: (plan) {
-                  _lastCalculatedAt = plan['calculatedAt'] as String?;
-                  return _plan(context, plan);
-                },
-              ),
+        : forecast.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, s) => Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (_lastCalculatedAt != null)
+                  Text(
+                    'Plan unavailable. Last calculated ${formatMoment(_lastCalculatedAt)}. Refresh before acting.',
+                  ),
+                ErrorNotice(e, retry: () => ref.invalidate(forecastProvider)),
+              ],
+            ),
+            data: (plan) {
+              _lastCalculatedAt = plan['calculatedAt'] as String?;
+              return _plan(context, plan);
+            },
+          ),
   );
   Widget _more(BuildContext context) => ListView(
     padding: const EdgeInsets.symmetric(vertical: 12),

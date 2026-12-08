@@ -185,7 +185,17 @@ class _SecurityGateState extends ConsumerState<SecurityGate> {
 class PrivacyGate extends ConsumerWidget {
   const PrivacyGate({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Ask for the account checks and the money plan at the same time instead of one after
+    // another. Each request to the API takes a noticeable moment, so waiting for each check
+    // before starting the next made opening the app several requests slower.
+    ref.watch(privacyConsentProvider);
+    ref.watch(walletProvider);
+    ref.watch(forecastProvider);
+    return _gate(ref);
+  }
+
+  Widget _gate(WidgetRef ref) => ref
       .watch(deletionStatusProvider)
       .when(
         loading: () =>

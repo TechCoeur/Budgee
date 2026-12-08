@@ -59,6 +59,9 @@ public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options, TimeProv
 
 public enum SessionGate { Allowed, MfaRequired, Expired, PinRequired }
 
+/// <summary>The result of <see cref="SessionSecurityService.Admit"/>: session gate, deletion phase and accepted notice.</summary>
+public sealed record Admission(SessionGate Gate, string? DeletionPhase, string? NoticeVersion);
+
 public sealed record PinStatus(bool Set, bool Unlocked, bool PromptPending);
 public sealed record SecurityStatus(bool MfaRequired, bool Verified, DateTimeOffset? ExpiresAt, string[] Factors, string? Email, PinStatus Pin);
 public sealed record CodeSent(string SentTo, int ExpiresInSeconds, int ResendAfterSeconds);
@@ -85,6 +88,36 @@ public sealed partial class SessionSecurityService(
     private string? Email => http.HttpContext?.User.FindFirst("email")?.Value is { Length: > 0 } email && MailAddress.TryCreate(email, out _) ? email : null;
 
     public async Task<SessionGate> Gate(CancellationToken ct) => Classify(settings.Value.MfaRequired ? await Session(ct) : null);
+
+    /// <summary>
+    /// Every check that guards a financial request (second factor, 15-day cap, PIN, account deletion and
+    /// privacy consent) read in one database round trip. Each round trip to the hosted database costs about
+    /// 100 ms, so three separate lookups per request were a large part of every screen's load time.
+    /// </summary>
+    public async Task<Admission> Admit(CancellationToken ct)
+    {
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            await using var command = Command("""
+                SELECT s."ExpiresAt", s."RevokedAt", s."UnlockHash", u."PinHash" IS NOT NULL, u."PinPromptedAt" IS NOT NULL,
+                    budgee.deletion_phase(),
+                    (SELECT c."NoticeVersion" FROM budgee.privacy_consents c WHERE c."UserId" = @user)
+                FROM (SELECT 1) AS one
+                LEFT JOIN budgee.auth_sessions s ON s."SessionId" = @session AND s."UserId" = @user
+                LEFT JOIN budgee.user_security u ON u."UserId" = s."UserId"
+                """, ("session", SessionId), ("user", user.Id));
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            await reader.ReadAsync(ct);
+            SessionRow? row = SessionId == Guid.Empty || reader.IsDBNull(0) ? null : new(reader.GetFieldValue<DateTimeOffset>(0),
+                reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1),
+                reader.IsDBNull(2) ? null : reader.GetFieldValue<byte[]>(2), reader.GetBoolean(3), reader.GetBoolean(4));
+            var phase = reader.IsDBNull(5) ? null : reader.GetString(5);
+            var notice = reader.IsDBNull(6) ? null : reader.GetString(6);
+            return new(Classify(settings.Value.MfaRequired ? row : null), string.IsNullOrEmpty(phase) ? null : phase, notice);
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
+    }
 
     private SessionGate Classify(SessionRow? row)
     {
