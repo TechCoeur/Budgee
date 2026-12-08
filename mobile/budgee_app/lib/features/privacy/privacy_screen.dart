@@ -33,6 +33,8 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
         'noticeVersion': privacyNoticeVersion,
       });
       ref.invalidate(privacyConsentProvider);
+      // The money plan may have been requested before the notice was accepted; load it again.
+      if (mounted) refreshFinancials(ref);
       if (mounted) setState(() => _message = 'Privacy notice acknowledged.');
     } on ApiFailure catch (error) {
       if (mounted) setState(() => _message = error.message);

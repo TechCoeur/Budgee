@@ -186,30 +186,41 @@ app.UseCors("BudgeePwa");
 app.UseAuthentication(); app.UseAuthorization(); app.UseRateLimiter();
 app.Use(async (context, next) =>
 {
-    // Second factor and the 15-day session cap come before every other gate. Only the
-    // security endpoints, which perform the second factor, are reachable without it.
-    if (context.User.Identity?.IsAuthenticated == true && context.Request.Path.StartsWithSegments("/api/v1") &&
-        !context.Request.Path.StartsWithSegments("/api/v1/security"))
+    if (context.User.Identity?.IsAuthenticated != true || !context.Request.Path.StartsWithSegments("/api/v1"))
     {
-        var gate = await context.RequestServices.GetRequiredService<SessionSecurityService>().Gate(context.RequestAborted);
-        Rules.Require(gate != SessionGate.Expired, "SESSION_EXPIRED", SessionSecurityService.ExpiredMessage, 401);
-        Rules.Require(gate != SessionGate.MfaRequired, "MFA_REQUIRED", "Enter the code we emailed you to continue.", 403);
-        Rules.Require(gate == SessionGate.Allowed, "PIN_REQUIRED", "Enter your PIN to continue.", 423);
+        await next(context);
+        return;
     }
-    if (context.User.Identity?.IsAuthenticated == true && context.Request.Path.StartsWithSegments("/api/v1") &&
-        !context.Request.Path.StartsWithSegments("/api/v1/security") &&
-        !context.Request.Path.StartsWithSegments("/api/v1/privacy") &&
-        !context.Request.Path.StartsWithSegments("/api/v1/me/deletion"))
+    // One database connection checkout per request. Each checkout runs the runtime role audit and sets
+    // the tenant (two round trips), and EF Core otherwise checks a connection out for every query. Against
+    // the hosted database (about 100 ms per round trip) that tripled the database time of every screen.
+    // The audit still runs on every checkout; there is just one checkout per request now.
+    var db = context.RequestServices.GetRequiredService<BudgeeDbContext>();
+    await db.Database.OpenConnectionAsync(context.RequestAborted);
+    try
     {
-        var privacy = context.RequestServices.GetRequiredService<AccountPrivacyService>();
-        Rules.Require(await privacy.Phase(context.RequestAborted) is null,
-            "ACCOUNT_DELETION_PENDING", "This account is being deleted.", 409);
-        if (!context.Request.Path.Equals("/api/v1/me/export", StringComparison.OrdinalIgnoreCase) &&
-            !builder.Environment.IsEnvironment("Testing"))
-            Rules.Require((await privacy.Consent(context.RequestAborted))?.NoticeVersion == AccountPrivacyService.NoticeVersion,
-                "PRIVACY_NOTICE_REQUIRED", "Review and accept the privacy notice to continue.", 428);
+        // Second factor and the 15-day session cap come before every other gate. Only the
+        // security endpoints, which perform the second factor, are reachable without it.
+        if (!context.Request.Path.StartsWithSegments("/api/v1/security"))
+        {
+            var admission = await context.RequestServices.GetRequiredService<SessionSecurityService>().Admit(context.RequestAborted);
+            Rules.Require(admission.Gate != SessionGate.Expired, "SESSION_EXPIRED", SessionSecurityService.ExpiredMessage, 401);
+            Rules.Require(admission.Gate != SessionGate.MfaRequired, "MFA_REQUIRED", "Enter the code we emailed you to continue.", 403);
+            Rules.Require(admission.Gate == SessionGate.Allowed, "PIN_REQUIRED", "Enter your PIN to continue.", 423);
+            if (!context.Request.Path.StartsWithSegments("/api/v1/privacy") &&
+                !context.Request.Path.StartsWithSegments("/api/v1/me/deletion"))
+            {
+                Rules.Require(admission.DeletionPhase is null,
+                    "ACCOUNT_DELETION_PENDING", "This account is being deleted.", 409);
+                if (!context.Request.Path.Equals("/api/v1/me/export", StringComparison.OrdinalIgnoreCase) &&
+                    !builder.Environment.IsEnvironment("Testing"))
+                    Rules.Require(admission.NoticeVersion == AccountPrivacyService.NoticeVersion,
+                        "PRIVACY_NOTICE_REQUIRED", "Review and accept the privacy notice to continue.", 428);
+            }
+        }
+        await next(context);
     }
-    await next(context);
+    finally { await db.Database.CloseConnectionAsync(); }
 });
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapGet("/health/ready", async (BudgeeDbContext db, HttpContext context, CancellationToken ct) =>
