@@ -7,7 +7,7 @@ namespace Budgee.Infrastructure.Persistence;
 // Migration contexts deliberately do not register this runtime-only interceptor.
 public sealed class RuntimeSecurityInterceptor : DbConnectionInterceptor
 {
-    private const string AuditSql = """
+    public const string AuditSql = """
         SELECT current_user = 'budgee_api' AND session_user = 'budgee_api'
           AND EXISTS (SELECT FROM pg_roles WHERE rolname = current_user
               AND rolcanlogin AND NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolinherit OR rolreplication OR rolbypassrls))
@@ -45,6 +45,13 @@ public sealed class RuntimeSecurityInterceptor : DbConnectionInterceptor
           AND NOT COALESCE(has_table_privilege(current_user, to_regclass('budgee."__EFMigrationsHistory"'), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'), true)
         """;
 
+    /// <summary>
+    /// The audit as a statement that raises an error when the audit fails, so later statements sent
+    /// in the same batch (tenant setting, request gates) never run on an unsafe connection.
+    /// </summary>
+    public const string AbortingAuditSql =
+        "SELECT CASE WHEN (" + AuditSql + ") THEN true ELSE current_setting('budgee.runtime_audit_failed')::boolean END";
+
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
         using var command = connection.CreateCommand();
@@ -59,7 +66,7 @@ public sealed class RuntimeSecurityInterceptor : DbConnectionInterceptor
         EnsureSafe(await command.ExecuteScalarAsync(ct));
     }
 
-    private static void EnsureSafe(object? result)
+    public static void EnsureSafe(object? result)
     {
         if (result is not true) throw new InvalidOperationException("Runtime database security checks failed. Review role, grants, migrations and tenant policies with the schema owner.");
     }

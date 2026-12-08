@@ -4,8 +4,8 @@ using Npgsql;
 namespace Budgee.Tests;
 
 // The hosted database is about 100 ms away from the API, so every database round trip shows up in
-// how long a screen takes to load. A request must check out one connection (one role audit and one
-// tenant setting), and read its second factor, deletion and consent gates in one query.
+// how long a screen takes to load. A request checks out one connection, audits the role, sets the
+// tenant and reads its gates in ONE round trip, and Home and By payday read their records in one more.
 public sealed class RequestRoundTripTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 {
     private const string Audit = "SELECT current_user = 'budgee_api'";
@@ -15,6 +15,7 @@ public sealed class RequestRoundTripTests(ApiFixture fixture) : IClassFixture<Ap
     {
         var port = new NpgsqlConnectionStringBuilder(fixture.RuntimeConnectionString).Port;
         var statements = new List<string>();
+        var trips = 0;
         var recording = false;
         using var listener = new ActivityListener
         {
@@ -25,8 +26,8 @@ public sealed class RequestRoundTripTests(ApiFixture fixture) : IClassFixture<Ap
                 // Other test classes run in parallel against their own databases; keep only ours.
                 var server = a.GetTagItem("server.port") ?? a.GetTagItem("net.peer.port");
                 var text = a.GetTagItem("db.query.text") as string ?? a.GetTagItem("db.statement") as string;
-                if (recording && text is not null && Convert.ToInt32(server, System.Globalization.CultureInfo.InvariantCulture) == port)
-                    lock (statements) statements.Add(text);
+                if (recording && Convert.ToInt32(server, System.Globalization.CultureInfo.InvariantCulture) == port)
+                    lock (statements) { trips++; if (text is not null) statements.Add(text); }
             }
         };
         ActivitySource.AddActivityListener(listener);
@@ -36,19 +37,27 @@ public sealed class RequestRoundTripTests(ApiFixture fixture) : IClassFixture<Ap
         open.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
         (await c.SendAsync(open)).EnsureSuccessStatusCode();
 
-        foreach (var (path, most) in new[] { ("/me", 4), ("/plans/current", 10) })
+        foreach (var (path, most) in new[] { ("/me", 2), ("/plans/current", 2), ("/plans/paydays", 2) })
         {
-            lock (statements) statements.Clear();
+            lock (statements) { statements.Clear(); trips = 0; }
             recording = true;
             (await c.GetAsync("/api/v1" + path)).EnsureSuccessStatusCode();
             recording = false;
             lock (statements)
             {
-                Assert.Equal(1, statements.Count(s => s.StartsWith(Audit, StringComparison.Ordinal)));
-                Assert.Equal(1, statements.Count(s => s.Contains("set_config('budgee.user_id'", StringComparison.Ordinal)));
-                Assert.Equal(1, statements.Count(s => s.Contains("budgee.deletion_phase()", StringComparison.Ordinal)));
-                Assert.True(statements.Count <= most, $"{path}: {statements.Count} database round trips");
+                var all = string.Join("\n", statements);
+                Assert.Equal(1, CountOf(all, Audit));
+                Assert.Equal(1, CountOf(all, "set_config('budgee.user_id'"));
+                Assert.Equal(1, CountOf(all, "budgee.deletion_phase()"));
+                Assert.True(trips <= most, $"{path}: {trips} database round trips:\n{all}");
             }
         }
+    }
+
+    private static int CountOf(string text, string part)
+    {
+        var count = 0;
+        for (var i = text.IndexOf(part, StringComparison.Ordinal); i >= 0; i = text.IndexOf(part, i + part.Length, StringComparison.Ordinal)) count++;
+        return count;
     }
 }

@@ -30,6 +30,7 @@ public sealed class AccountExportTests
 
     private sealed class PagedStore : IBudgetStore
     {
+        public Task<PlanSnapshot> PlanSnapshot(DateOnly from, DateOnly end, CancellationToken ct = default) => throw new NotSupportedException();
         private readonly Dictionary<Type, List<OwnedRecord>> _records = new();
         private readonly Dictionary<Type, int> _pages = new();
         public void Set<T>(T record) where T : OwnedRecord =>

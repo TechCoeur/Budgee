@@ -59,7 +59,7 @@ public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options, TimeProv
 
 public enum SessionGate { Allowed, MfaRequired, Expired, PinRequired }
 
-/// <summary>The result of <see cref="SessionSecurityService.Admit"/>: session gate, deletion phase and accepted notice.</summary>
+/// <summary>The result of <see cref="SessionSecurityService.OpenRequestConnection"/>: session gate, deletion phase and accepted notice.</summary>
 public sealed record Admission(SessionGate Gate, string? DeletionPhase, string? NoticeVersion);
 
 public sealed record PinStatus(bool Set, bool Unlocked, bool PromptPending);
@@ -90,24 +90,45 @@ public sealed partial class SessionSecurityService(
     public async Task<SessionGate> Gate(CancellationToken ct) => Classify(settings.Value.MfaRequired ? await Session(ct) : null);
 
     /// <summary>
-    /// Every check that guards a financial request (second factor, 15-day cap, PIN, account deletion and
-    /// privacy consent) read in one database round trip. Each round trip to the hosted database costs about
-    /// 100 ms, so three separate lookups per request were a large part of every screen's load time.
+    /// Opens this request's one database connection and, in a single round trip, runs the runtime role
+    /// audit, sets the tenant and (when <paramref name="admit"/>) reads every gate that guards a financial
+    /// request: second factor, 15-day cap, PIN, account deletion and privacy consent. The hosted database
+    /// is about 100 ms away, so these used to cost three to five round trips per request.
+    /// The connection is opened directly, so EF Core's connection interceptors do not repeat the audit and
+    /// tenant setting, and EF Core leaves it open for the whole request. The caller closes it.
+    /// A failed audit raises inside the batch, so the tenant setting and gate query never run.
     /// </summary>
-    public async Task<Admission> Admit(CancellationToken ct)
+    public async Task<Admission?> OpenRequestConnection(bool admit, CancellationToken ct)
     {
-        await db.Database.OpenConnectionAsync(ct);
+        var connection = (Npgsql.NpgsqlConnection)db.Database.GetDbConnection();
+        await connection.OpenAsync(ct);
         try
         {
-            await using var command = Command("""
-                SELECT s."ExpiresAt", s."RevokedAt", s."UnlockHash", u."PinHash" IS NOT NULL, u."PinPromptedAt" IS NOT NULL,
-                    budgee.deletion_phase(),
-                    (SELECT c."NoticeVersion" FROM budgee.privacy_consents c WHERE c."UserId" = @user)
-                FROM (SELECT 1) AS one
-                LEFT JOIN budgee.auth_sessions s ON s."SessionId" = @session AND s."UserId" = @user
-                LEFT JOIN budgee.user_security u ON u."UserId" = s."UserId"
-                """, ("session", SessionId), ("user", user.Id));
-            await using var reader = await command.ExecuteReaderAsync(ct);
+            await using var batch = connection.CreateBatch();
+            batch.BatchCommands.Add(new(RuntimeSecurityInterceptor.AbortingAuditSql));
+            var tenant = new Npgsql.NpgsqlBatchCommand("SELECT set_config('budgee.user_id', @tenant, false)");
+            tenant.Parameters.AddWithValue("tenant", user.Id.ToString());
+            batch.BatchCommands.Add(tenant);
+            if (admit)
+            {
+                var gates = new Npgsql.NpgsqlBatchCommand("""
+                    SELECT s."ExpiresAt", s."RevokedAt", s."UnlockHash", u."PinHash" IS NOT NULL, u."PinPromptedAt" IS NOT NULL,
+                        budgee.deletion_phase(),
+                        (SELECT c."NoticeVersion" FROM budgee.privacy_consents c WHERE c."UserId" = @user)
+                    FROM (SELECT 1) AS one
+                    LEFT JOIN budgee.auth_sessions s ON s."SessionId" = @session AND s."UserId" = @user
+                    LEFT JOIN budgee.user_security u ON u."UserId" = s."UserId"
+                    """);
+                gates.Parameters.AddWithValue("session", SessionId);
+                gates.Parameters.AddWithValue("user", user.Id);
+                batch.BatchCommands.Add(gates);
+            }
+            await using var reader = await batch.ExecuteReaderAsync(ct);
+            await reader.ReadAsync(ct);
+            RuntimeSecurityInterceptor.EnsureSafe(reader.GetValue(0));
+            await reader.NextResultAsync(ct);
+            if (!admit) return null;
+            await reader.NextResultAsync(ct);
             await reader.ReadAsync(ct);
             SessionRow? row = SessionId == Guid.Empty || reader.IsDBNull(0) ? null : new(reader.GetFieldValue<DateTimeOffset>(0),
                 reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1),
@@ -116,7 +137,11 @@ public sealed partial class SessionSecurityService(
             var notice = reader.IsDBNull(6) ? null : reader.GetString(6);
             return new(Classify(settings.Value.MfaRequired ? row : null), string.IsNullOrEmpty(phase) ? null : phase, notice);
         }
-        finally { await db.Database.CloseConnectionAsync(); }
+        catch
+        {
+            await connection.CloseAsync();
+            throw;
+        }
     }
 
     private SessionGate Classify(SessionRow? row)

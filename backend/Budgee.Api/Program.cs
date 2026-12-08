@@ -77,7 +77,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<JobTenant>();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o
-    .UseNpgsql(sp.GetRequiredService<IConfiguration>().GetConnectionString("Budgee"))
+    .UseNpgsql(WarmPool(sp.GetRequiredService<IConfiguration>().GetConnectionString("Budgee")!))
     .AddInterceptors(new RuntimeSecurityInterceptor()));
 builder.Services.AddScoped<IBudgetStore, BudgetStore>();
 builder.Services.AddScoped<AccountExportService>();
@@ -191,19 +191,19 @@ app.Use(async (context, next) =>
         await next(context);
         return;
     }
-    // One database connection checkout per request. Each checkout runs the runtime role audit and sets
-    // the tenant (two round trips), and EF Core otherwise checks a connection out for every query. Against
-    // the hosted database (about 100 ms per round trip) that tripled the database time of every screen.
-    // The audit still runs on every checkout; there is just one checkout per request now.
+    // One database connection checkout per request, opened with one round trip that audits the runtime
+    // role, sets the tenant and reads the request gates (SessionSecurityService.OpenRequestConnection).
+    // The hosted database is about 100 ms away, so every round trip shows up in screen load times.
+    // Second factor and the 15-day session cap come before every other gate. Only the
+    // security endpoints, which perform the second factor, are reachable without it.
     var db = context.RequestServices.GetRequiredService<BudgeeDbContext>();
-    await db.Database.OpenConnectionAsync(context.RequestAborted);
+    var gated = !context.Request.Path.StartsWithSegments("/api/v1/security");
+    var admission = await context.RequestServices.GetRequiredService<SessionSecurityService>()
+        .OpenRequestConnection(gated, context.RequestAborted);
     try
     {
-        // Second factor and the 15-day session cap come before every other gate. Only the
-        // security endpoints, which perform the second factor, are reachable without it.
-        if (!context.Request.Path.StartsWithSegments("/api/v1/security"))
+        if (admission is not null)
         {
-            var admission = await context.RequestServices.GetRequiredService<SessionSecurityService>().Admit(context.RequestAborted);
             Rules.Require(admission.Gate != SessionGate.Expired, "SESSION_EXPIRED", SessionSecurityService.ExpiredMessage, 401);
             Rules.Require(admission.Gate != SessionGate.MfaRequired, "MFA_REQUIRED", "Enter the code we emailed you to continue.", 403);
             Rules.Require(admission.Gate == SessionGate.Allowed, "PIN_REQUIRED", "Enter your PIN to continue.", 423);
@@ -220,7 +220,7 @@ app.Use(async (context, next) =>
         }
         await next(context);
     }
-    finally { await db.Database.CloseConnectionAsync(); }
+    finally { await db.Database.GetDbConnection().CloseAsync(); }
 });
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapGet("/health/ready", async (BudgeeDbContext db, HttpContext context, CancellationToken ct) =>
@@ -247,6 +247,18 @@ static Npgsql.PostgresException? FindPostgresException(Exception exception)
     for (Exception? current = exception; current is not null; current = current.InnerException)
         if (current is Npgsql.PostgresException postgresException) return postgresException;
     return null;
+}
+
+// Keep two database connections open between requests (unless the connection string sets its own
+// values). Opening a fresh TLS connection to the hosted database costs 3 to 4 round trips (~0.4 s),
+// which every request paid after 5 minutes of no use. A keepalive every 60 s stops idle connections
+// from being dropped silently by the network or the pooler.
+static string WarmPool(string connection)
+{
+    var settings = new Npgsql.NpgsqlConnectionStringBuilder(connection);
+    if (settings.MinPoolSize == 0) settings.MinPoolSize = 2;
+    if (settings.KeepAlive == 0) settings.KeepAlive = 60;
+    return settings.ConnectionString;
 }
 
 public partial class Program { }

@@ -211,20 +211,13 @@ public static class BudgetEndpoints
             Write(context, store, new { id, input }, () => service.Reverse(id, input, ct), ct));
         api.MapPost("/payments/{id:guid}/correct", (Guid id, CorrectPayment input, BudgetService service, IBudgetStore store, HttpContext context, CancellationToken ct) =>
             Write(context, store, new { id, input }, () => service.Correct(id, input, ct), ct));
-        api.MapGet("/plans/current", async (DateOnly? horizonEnd, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
-        {
-            // A forecast sees one consistent set of wallet, income, and obligations during concurrent writes.
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-            var forecast = await service.Forecast(horizonEnd ?? service.Today.AddDays(30), ct);
-            await tx.CommitAsync(ct); return Results.Ok(forecast);
-        });
-        // BG-55: read-only payday intervals. Same consistent snapshot as /plans/current.
-        api.MapGet("/plans/paydays", async (DateOnly? horizonEnd, BudgetService service, BudgeeDbContext db, CancellationToken ct) =>
-        {
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-            var plan = await service.PaydayPlan(horizonEnd ?? service.Today.AddDays(62), ct);
-            await tx.CommitAsync(ct); return Results.Ok(plan);
-        });
+        // Read-only: one database round trip reads every record the plan needs as one consistent snapshot
+        // (a single statement), so no transaction is needed around it.
+        api.MapGet("/plans/current", async (DateOnly? horizonEnd, BudgetService service, CancellationToken ct) =>
+            Results.Ok(await service.ForecastReadOnly(horizonEnd ?? service.Today.AddDays(30), ct)));
+        // BG-55: read-only payday intervals. Same one-statement snapshot as /plans/current.
+        api.MapGet("/plans/paydays", async (DateOnly? horizonEnd, BudgetService service, CancellationToken ct) =>
+            Results.Ok(await service.PaydayPlan(horizonEnd ?? service.Today.AddDays(62), ct, readOnly: true)));
         // BG-37: read-only "Can I afford this?" preview. No Idempotency-Key because nothing is written;
         // a stricter per-user limit applies because each call runs a full forecast twice.
         api.MapGet("/simulations/affordability", async (long amountMinor, DateOnly? on, DateOnly? horizonEnd,
