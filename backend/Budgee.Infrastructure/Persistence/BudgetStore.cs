@@ -4,6 +4,7 @@ using Budgee.Application.Shared;
 using Budgee.Domain.Audit;
 using Budgee.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 namespace Budgee.Infrastructure.Persistence;
 
 public sealed class BudgetStore(BudgeeDbContext db, ICurrentUser user) : IBudgetStore
@@ -30,6 +31,59 @@ public sealed class BudgetStore(BudgeeDbContext db, ICurrentUser user) : IBudget
         if (hasMore) rows.RemoveAt(limit);
         return new(rows, hasMore ? rows[^1].Id : null);
     }
+    // Plain property names: each json_agg row is keyed by column name, which is the property name.
+    private static readonly JsonSerializerOptions SnapshotJson = new();
+
+    public async Task<PlanSnapshot> PlanSnapshot(DateOnly from, DateOnly end, CancellationToken ct = default)
+    {
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            // One statement, so every table is read from the same snapshot. Row-level security still limits
+            // each table to the tenant; the UserId filters are defense in depth and use the UserId indexes.
+            command.CommandText = """
+                SELECT json_build_object(
+                  'wallets', (SELECT coalesce(json_agg(t), '[]') FROM budgee.wallets t WHERE t."UserId" = @user),
+                  'goals', (SELECT coalesce(json_agg(t), '[]') FROM budgee.savings_goals t WHERE t."UserId" = @user),
+                  'debts', (SELECT coalesce(json_agg(t), '[]') FROM budgee.debts t WHERE t."UserId" = @user),
+                  'cards', (SELECT coalesce(json_agg(t), '[]') FROM budgee.cards t WHERE t."UserId" = @user),
+                  'plans', (SELECT coalesce(json_agg(t), '[]') FROM budgee.planned_payments t WHERE t."UserId" = @user),
+                  'obligations', (SELECT coalesce(json_agg(t), '[]') FROM budgee.obligations t WHERE t."UserId" = @user AND (
+                      (NOT t."IsCancelled" AND (t."DueOn" <= @end OR t."ReservedMinor" > 0) AND t."PaidMinor" < t."AmountMinor")
+                      OR t."Id" IN (SELECT p."ObligationId" FROM budgee.planned_payments p WHERE p."UserId" = @user AND p."ObligationId" IS NOT NULL)
+                      OR (NOT t."IsCancelled" AND t."PaidMinor" > 0 AND t."DueOn" >= @from AND t."DueOn" <= @end))),
+                  'income', (SELECT coalesce(json_agg(t), '[]') FROM budgee.income_events t
+                      WHERE t."UserId" = @user AND t."CancelledAt" IS NULL AND t."ExpectedOn" >= @from)
+                )::text
+                """;
+            AddParameter(command, "user", user.Id);
+            AddParameter(command, "from", from);
+            AddParameter(command, "end", end);
+            var json = (string)(await command.ExecuteScalarAsync(ct))!;
+            var rows = JsonSerializer.Deserialize<SnapshotRows>(json, SnapshotJson)!;
+            return new(rows.wallets, rows.goals, rows.debts, rows.obligations, rows.cards, rows.plans, rows.income);
+        }
+        finally { await db.Database.CloseConnectionAsync(); }
+    }
+
+    private static void AddParameter(System.Data.Common.DbCommand command, string name, object value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
+#pragma warning disable IDE1006 // JSON keys from the snapshot query
+    private sealed record SnapshotRows(
+        List<Budgee.Domain.Identity.Wallet> wallets, List<Budgee.Domain.Savings.SavingsGoal> goals,
+        List<Budgee.Domain.Obligations.Debt> debts, List<Budgee.Domain.Obligations.Obligation> obligations,
+        List<Budgee.Domain.Cards.Card> cards, List<Budgee.Domain.Planning.PlannedPayment> plans,
+        List<Budgee.Domain.Income.IncomeEvent> income);
+#pragma warning restore IDE1006
+
     public Task<T?> Find<T>(Guid id, CancellationToken ct = default) where T : OwnedRecord
     {
         var pending = db.Set<T>().Local.SingleOrDefault(x => x.Id == id && x.UserId == user.Id);

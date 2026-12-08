@@ -453,24 +453,42 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
     }
     public async Task<ForecastResult> Forecast(DateOnly end, CancellationToken ct) =>
         Domain.Planning.Forecast.Calculate(await BuildForecastInput(end, ct)) with { CalculatedAt = clock.GetUtcNow() };
+    /// <summary>
+    /// The live plan for a read-only request: the same calculation as <see cref="Forecast"/>, but its records
+    /// come from one database round trip (one consistent snapshot) instead of one query per record type.
+    /// Only for requests that change nothing: it does not see this request's unsaved changes.
+    /// </summary>
+    public async Task<ForecastResult> ForecastReadOnly(DateOnly end, CancellationToken ct) =>
+        Domain.Planning.Forecast.Calculate(await BuildForecastInput(end, ct, await Snapshot(end, ct))) with { CalculatedAt = clock.GetUtcNow() };
+    // Looks back a year: the By payday view finds the payday that started the current interval.
+    private Task<PlanSnapshot> Snapshot(DateOnly end, CancellationToken ct) => store.PlanSnapshot(Today.AddDays(-366), end, ct);
+    // Tracked reads by default; with a snapshot, the same filters run in memory over its rows.
+    private async Task<List<T>> Read<T>(PlanSnapshot? snapshot, System.Linq.Expressions.Expression<Func<T, bool>>? predicate, CancellationToken ct) where T : OwnedRecord
+    {
+        if (snapshot is null) return await store.List(predicate, ct);
+        var rows = predicate is null ? snapshot.Rows<T>() : snapshot.Rows<T>().Where(predicate.Compile()).ToList();
+        Rules.Require(rows.Count <= 5000, "RECORD_LIMIT", "This preview supports up to 5,000 records per query.", 409);
+        return rows;
+    }
     // BG-55: read-only payday interval view over the same inputs as the live forecast.
-    public async Task<PaydayPlanResult> PaydayPlan(DateOnly end, CancellationToken ct)
+    public async Task<PaydayPlanResult> PaydayPlan(DateOnly end, CancellationToken ct, bool readOnly = false)
     {
         Rules.Require(end >= Today && end <= Today.AddDays(90), "INVALID_HORIZON", "Choose a forecast horizon of up to 90 days.");
-        var input = await BuildForecastInput(end, ct);
+        var snapshot = readOnly ? await Snapshot(end, ct) : null;
+        var input = await BuildForecastInput(end, ct, snapshot);
         var forecast = Domain.Planning.Forecast.Calculate(input);
         // Look back far enough to find the payday that started the current interval.
         var lookback = Today.AddDays(-366);
-        var income = await store.List<IncomeEvent>(i => i.CancelledAt == null && i.ExpectedOn >= lookback && i.ExpectedOn <= end, ct);
+        var income = await Read<IncomeEvent>(snapshot, i => i.CancelledAt == null && i.ExpectedOn >= lookback && i.ExpectedOn <= end, ct);
         var currentStart = Domain.Planning.PaydayPlan.IntervalStart(Today, income.Where(i => i.IsPayday).Select(i => i.ExpectedOn).ToList()) ?? Today;
         income = income.Where(i => i.ExpectedOn >= currentStart).ToList();
         var unpaid = input.Obligations.Select(o => o.Id).ToHashSet();
-        var paid = await store.List<Obligation>(o => !o.IsCancelled && o.PaidMinor > 0 && o.DueOn >= currentStart && o.DueOn <= end, ct);
+        var paid = await Read<Obligation>(snapshot, o => !o.IsCancelled && o.PaidMinor > 0 && o.DueOn >= currentStart && o.DueOn <= end, ct);
         // Paid or part-paid items the forecast left out have nothing left to protect (settled or
         // capped card dues), so show them as settled rather than with a remainder nobody funds.
         var obligations = input.Obligations.Where(o => o.DueOn <= end)
             .Concat(paid.Where(o => !unpaid.Contains(o.Id)).Select(o => o.RemainingMinor > 0 ? Capped(o, o.PaidMinor) : o)).ToList();
-        var debtTypes = (await store.List<Debt>(ct: ct)).ToDictionary(d => d.Id, d => d.Type);
+        var debtTypes = (await Read<Debt>(snapshot, null, ct)).ToDictionary(d => d.Id, d => d.Type);
         return Domain.Planning.PaydayPlan.Build(Today, end, input.AvailableMinor, income, obligations, forecast.Funding ?? [], debtTypes)
             with { CalculatedAt = clock.GetUtcNow() };
     }
@@ -507,15 +525,15 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         Category = o.Category, IsVariable = o.IsVariable, IsBill = o.IsBill, IsCancelled = o.IsCancelled
     };
     // ---- BG-65 planned early or bulk payments ----
-    private async Task<List<DateOnly>> Paydays(CancellationToken ct)
+    private async Task<List<DateOnly>> Paydays(CancellationToken ct, PlanSnapshot? snapshot = null)
     {
         var from = Today.AddDays(-366);
-        return (await store.List<IncomeEvent>(i => i.IsPayday && i.CancelledAt == null && i.ExpectedOn >= from, ct))
+        return (await Read<IncomeEvent>(snapshot, i => i.IsPayday && i.CancelledAt == null && i.ExpectedOn >= from, ct))
             .Select(i => i.ExpectedOn).Distinct().Order().ToList();
     }
     // Filtered in memory: a plan completed or cancelled in this request is no longer active.
-    private async Task<List<PlannedPayment>> ActivePlans(CancellationToken ct) =>
-        (await store.List<PlannedPayment>(ct: ct)).Where(p => p.Status == PlannedPaymentStatus.Active).ToList();
+    private async Task<List<PlannedPayment>> ActivePlans(CancellationToken ct, PlanSnapshot? snapshot = null) =>
+        (await Read<PlannedPayment>(snapshot, null, ct)).Where(p => p.Status == PlannedPaymentStatus.Active).ToList();
     public async Task<IReadOnlyList<PlannedPaymentView>> PlannedPayments(CancellationToken ct)
     {
         var plans = await store.List<PlannedPayment>(ct: ct);
@@ -611,38 +629,39 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
         Audit("PlannedPaymentCompleted", id); return new(payment.Id);
     }
 
-    private async Task<ForecastInput> BuildForecastInput(DateOnly end, CancellationToken ct)
+    private async Task<ForecastInput> BuildForecastInput(DateOnly end, CancellationToken ct, PlanSnapshot? snapshot = null)
     {
-        var wallet = await Wallet(ct);
-        var goals = await store.List<SavingsGoal>(g => g.Status == SavingsGoalStatus.Active, ct);
+        var wallet = (await Read<Wallet>(snapshot, null, ct)).SingleOrDefault()
+            ?? throw new RuleViolation("SETUP_REQUIRED", "Set up your confirmed available money first.", 409);
+        var goals = await Read<SavingsGoal>(snapshot, g => g.Status == SavingsGoalStatus.Active, ct);
         var plannedSavings = checked(wallet.PlannedSavingsMinor + goals.Sum(g => g.PlannedMinor));
         Rules.Money(plannedSavings);
-        var debts = await store.List<Debt>(ct: ct);
+        var debts = await Read<Debt>(snapshot, null, ct);
         var openDebtIds = debts.Where(d => d.BalanceMinor > 0).Select(d => d.Id).ToHashSet();
-        var obligations = await store.List<Obligation>(o => !o.IsCancelled && (o.DueOn <= end || o.ReservedMinor > 0) && o.PaidMinor < o.AmountMinor, ct);
+        var obligations = await Read<Obligation>(snapshot, o => !o.IsCancelled && (o.DueOn <= end || o.ReservedMinor > 0) && o.PaidMinor < o.AmountMinor, ct);
         // A zero recorded balance has no remaining minimum to protect. Keep the scheduled
         // records intact so a later statement correction or payment reversal can restore them.
         obligations = obligations.Where(o => o.DebtId is null || openDebtIds.Contains(o.DebtId.Value)).ToList();
         // Card dues are the card's outstanding purchases, so together they can never exceed the
         // card's recorded balance. A payment recorded on the card's debt without picking a due
         // lowers the balance but not the dues; cap them (earliest due first) so it isn't counted twice.
-        var cardDebtIds = (await store.List<Card>(c => c.DebtId != null, ct)).Select(c => c.DebtId!.Value).ToHashSet();
+        var cardDebtIds = (await Read<Card>(snapshot, c => c.DebtId != null, ct)).Select(c => c.DebtId!.Value).ToHashSet();
         obligations = CapToBalance(obligations, debts.Where(d => cardDebtIds.Contains(d.Id)).ToDictionary(d => d.Id, d => d.BalanceMinor));
         // BG-65: protect each planned payment through its set-asides. A plan for a debt settles nothing
         // until it is paid, so it is dropped once the debt has no balance. A bill covered by a plan is
         // protected through the plan's set-asides instead of on its due date, so it is never counted twice.
-        var plans = (await ActivePlans(ct)).Where(p => p.DebtId is null || openDebtIds.Contains(p.DebtId.Value)).ToList();
+        var plans = (await ActivePlans(ct, snapshot)).Where(p => p.DebtId is null || openDebtIds.Contains(p.DebtId.Value)).ToList();
         var billIds = plans.Where(p => p.ObligationId != null).Select(p => p.ObligationId!.Value).ToList();
         if (billIds.Count > 0)
         {
             // A bill paid or stopped outside the plan needs no more set-aside.
-            var open = (await store.List<Obligation>(o => billIds.Contains(o.Id), ct))
+            var open = (await Read<Obligation>(snapshot, o => billIds.Contains(o.Id), ct))
                 .Where(o => !o.IsCancelled && o.RemainingMinor > 0).Select(o => o.Id).ToHashSet();
             plans = plans.Where(p => p.ObligationId is null || open.Contains(p.ObligationId.Value)).ToList();
         }
         if (plans.Count > 0)
         {
-            var paydays = await Paydays(ct);
+            var paydays = await Paydays(ct, snapshot);
             var covered = plans.Where(p => p.ObligationId != null).ToDictionary(p => p.ObligationId!.Value, p => p.TargetMinor);
             obligations = obligations.Select(o => covered.TryGetValue(o.Id, out var target)
                     ? o.RemainingMinor - Math.Min(target, o.RemainingMinor) == 0 ? null : Capped(o, o.AmountMinor - Math.Min(target, o.RemainingMinor))
@@ -652,7 +671,7 @@ public sealed class BudgetService(IBudgetStore store, ICurrentUser user, TimePro
                     .Where(o => o.DueOn <= end));
         }
         return new(wallet.AvailableMinor, wallet.BufferMinor, plannedSavings, Today, end,
-            await store.List<IncomeEvent>(i => i.ConfirmedAt == null && i.CancelledAt == null && i.ExpectedOn >= Today && i.ExpectedOn <= end, ct),
+            await Read<IncomeEvent>(snapshot, i => i.ConfirmedAt == null && i.CancelledAt == null && i.ExpectedOn >= Today && i.ExpectedOn <= end, ct),
             obligations);
     }
     // BG-33 scheduled horizon extension. Adds only expected/unpaid future occurrences up to
