@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
@@ -217,6 +217,9 @@ public sealed class SecurityApiTests(ApiFixture fixture) : IClassFixture<ApiFixt
             var logs = string.Join('\n', fixture.Logs);
             Assert.Contains("Request failed:", logs); Assert.DoesNotContain(marker, logs); Assert.DoesNotContain("987654321", logs);
             Assert.DoesNotContain("INSERT INTO", logs);
+            // Safe diagnostics: where it failed, the SQLSTATE and the table, never values.
+            Assert.Contains("Request failed: DbUpdateException, inner PostgresException, at BudgetStore.Mutate, PostgreSQL SQLSTATE P0001", logs);
+            Assert.Contains("operation HTTP: POST /api/v1/me", logs);
         }
         finally { await fixture.OwnerSql("DROP TRIGGER security_test_failure ON budgee.wallets; DROP FUNCTION budgee.security_test_failure()"); }
     }
