@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/authentication.dart';
 import '../install/install_context.dart';
 import '../install/install_guide.dart';
+import '../help/user_guide_screen.dart';
 import 'auth_messages.dart';
 import 'password_field.dart';
 
@@ -161,6 +162,16 @@ class _LoginState extends ConsumerState<LoginScreen> {
                   TextButton(
                     onPressed: _busy ? null : _reset,
                     child: const Text('Forgot password?'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const UserGuideScreen(),
+                      ),
+                    ),
+                    icon: const Icon(Icons.help_outline),
+                    label: const Text('User Guide'),
                   ),
                   // Contextual install guidance (BG-50, BG-59): none once
                   // installed, Home Screen steps in a phone browser, and the
