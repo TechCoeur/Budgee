@@ -48,7 +48,9 @@ public sealed class RequestRoundTripTests(ApiFixture fixture) : IClassFixture<Ap
                 var all = string.Join("\n", statements);
                 Assert.Equal(1, CountOf(all, Audit));
                 Assert.Equal(1, CountOf(all, "set_config('budgee.user_id'"));
-                Assert.Equal(1, CountOf(all, "budgee.deletion_phase()"));
+                // Once in the gate query and once in the account environment stamp (same round trip).
+                Assert.Equal(2, CountOf(all, "budgee.deletion_phase()"));
+                Assert.Equal(2, CountOf(all, "budgee.account_environments")); // stamp and read, one statement
                 Assert.True(trips <= most, $"{path}: {trips} database round trips:\n{all}");
             }
         }
