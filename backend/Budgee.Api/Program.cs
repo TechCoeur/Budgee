@@ -157,7 +157,13 @@ app.Use(async (context, next) =>
     catch (Exception e) when (e is not OperationCanceledException)
     {
         // Never include exception text, connection strings, SQL, request bodies, or financial amounts in logs.
-        app.Logger.LogError("Request failed: {ExceptionType}, request {RequestId}", e.GetType().Name, context.TraceIdentifier);
+        // Type names, the failing code location and PostgreSQL SQLSTATE/constraint/table names are safe diagnostics.
+        var postgresError = FindPostgresException(e);
+        app.Logger.LogError(
+            "Request failed: {ExceptionType}, inner {InnerExceptionType}, at {Site}, PostgreSQL SQLSTATE {SqlState} constraint {Constraint} table {Table}, operation {Operation}, request {RequestId}",
+            e.GetType().Name, e.InnerException?.GetType().Name ?? "none", FailureSite(e),
+            postgresError?.SqlState ?? "n/a", postgresError?.ConstraintName ?? "n/a", postgresError?.TableName ?? "n/a",
+            operation, context.TraceIdentifier);
         context.Response.StatusCode = 500;
         await context.Response.WriteAsJsonAsync(new { error = new { code = "SERVER_ERROR", message = "Something went wrong. Try again.", requestId = context.TraceIdentifier } });
     }
@@ -242,6 +248,26 @@ app.MapGet("/health/ready", async (BudgeeDbContext db, HttpContext context, Canc
 app.MapBudget();
 app.Run();
 
+// The innermost Budgee method on the stack, e.g. "BudgetService.BuildForecastInput". Never includes values.
+static string FailureSite(Exception exception)
+{
+    var chain = new List<Exception>();
+    for (var current = exception; current is not null; current = current.InnerException) chain.Insert(0, current);
+    foreach (var frame in chain.SelectMany(e => new System.Diagnostics.StackTrace(e, false).GetFrames()))
+    {
+        var method = frame.GetMethod();
+        var type = method?.DeclaringType;
+        // Async methods and lambdas run in compiler-generated types such as "<Mutate>d__5".
+        var name = method?.Name ?? "";
+        while (type?.DeclaringType is not null && type.Name.StartsWith('<')) { name = type.Name; type = type.DeclaringType; }
+        if (type?.Namespace?.StartsWith("Budgee", StringComparison.Ordinal) == true)
+        {
+            if (name.StartsWith('<') && name.IndexOf('>') > 1) name = name[1..name.IndexOf('>')];
+            return type.Name + "." + name;
+        }
+    }
+    return "unknown";
+}
 static Npgsql.PostgresException? FindPostgresException(Exception exception)
 {
     for (Exception? current = exception; current is not null; current = current.InnerException)
