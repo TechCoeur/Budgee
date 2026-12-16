@@ -124,6 +124,7 @@ class _DebtDetailState extends ConsumerState<DebtDetailScreen> {
               'The original ${formatMinor(payment['amountMinor'] as int)} payment stays in your history. '
               'A linked reversal returns the cash and any known principal.',
             ),
+            const SizedBox(height: Space.md),
             TextField(
               controller: reason,
               maxLength: 100,
@@ -582,13 +583,19 @@ class _RecordDebtPaymentState extends ConsumerState<RecordDebtPaymentScreen> {
                 items: [
                   const DropdownMenuItem(
                     value: null,
-                    child: Text('Additional payment (not scheduled)'),
+                    child: Text(
+                      'Additional payment (not scheduled)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   for (final o in due)
                     DropdownMenuItem(
                       value: o['id'] as String,
                       child: Text(
                         'Due ${formatDay(o['dueOn'])} · ${formatMinor((o['amountMinor'] as int) - (o['paidMinor'] as int))} left',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                 ],

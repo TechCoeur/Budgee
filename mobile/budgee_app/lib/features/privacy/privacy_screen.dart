@@ -103,6 +103,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
               const Text(
                 'Your financial records and sign-in will be removed after the deletion job finishes. Backup copies may remain until their retention period expires. This cannot be undone.',
               ),
+              const SizedBox(height: 16),
               TextField(
                 controller: password,
                 obscureText: true,

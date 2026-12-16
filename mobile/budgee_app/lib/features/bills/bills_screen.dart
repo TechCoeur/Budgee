@@ -305,6 +305,7 @@ class _BillFormState extends ConsumerState<BillForm> {
                     (v?.trim().isNotEmpty ?? false) ? null : 'Enter a name.',
               ),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 style: Theme.of(context).textTheme.bodyLarge,
                 initialValue: _category,
                 decoration: const InputDecoration(labelText: 'Category'),
@@ -361,16 +362,35 @@ class _BillFormState extends ConsumerState<BillForm> {
                   },
                 ),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   style: Theme.of(context).textTheme.bodyLarge,
                   initialValue: _frequency,
                   decoration: const InputDecoration(labelText: 'Repeat'),
                   items: const [
-                    DropdownMenuItem(value: 'Monthly', child: Text('Monthly')),
+                    DropdownMenuItem(
+                      value: 'Monthly',
+                      child: Text(
+                        'Monthly',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     DropdownMenuItem(
                       value: 'Semimonthly',
-                      child: Text('Twice a month (15th and month end)'),
+                      child: Text(
+                        'Twice a month (15th and month end)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    DropdownMenuItem(value: 'Once', child: Text('One-off')),
+                    DropdownMenuItem(
+                      value: 'Once',
+                      child: Text(
+                        'One-off',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                   onChanged: _busy
                       ? null

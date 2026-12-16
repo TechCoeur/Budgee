@@ -44,9 +44,48 @@
   <style>
     html, body { background-color: #FAFCFA; }
     @media (prefers-color-scheme: dark) { html, body { background-color: #101E1B; } }
+
+    /*
+      Startup screen shown while the app code downloads (several seconds on a
+      slow phone connection). Without it the page stays blank, which looks
+      like nothing is loading. Removed on Flutter's first frame.
+    */
+    #budgee-loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 20px;
+      font: 600 15px/1.4 Arial, Helvetica, sans-serif; color: #07574F;
+      transition: opacity 200ms ease-out;
+    }
+    #budgee-loading img { width: 72px; height: 72px; border-radius: 18px; }
+    #budgee-loading .spinner {
+      width: 28px; height: 28px; border-radius: 50%;
+      border: 3px solid #D8E5DC; border-top-color: #07574F;
+      animation: budgee-spin 0.9s linear infinite;
+    }
+    @keyframes budgee-spin { to { transform: rotate(360deg); } }
+    @media (prefers-color-scheme: dark) {
+      #budgee-loading { color: #A4D9C0; }
+      #budgee-loading .spinner { border-color: #3E564B; border-top-color: #A4D9C0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #budgee-loading .spinner { animation-duration: 2.4s; }
+    }
   </style>
 </head>
 <body>
+  <div id="budgee-loading" role="status" aria-live="polite">
+    <img src="icons/Icon-192.png" alt="" width="72" height="72">
+    <div class="spinner" aria-hidden="true"></div>
+    <span>Loading Budgee…</span>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('budgee-loading');
+      if (!el) return;
+      el.style.opacity = '0';
+      setTimeout(function () { el.remove(); }, 250);
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

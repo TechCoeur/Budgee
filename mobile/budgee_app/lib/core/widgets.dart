@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'branding.dart';
 import 'api_client.dart';
 import 'theme.dart';
 
@@ -227,7 +228,7 @@ class EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ExcludeSemantics(
-              child: Image.asset('assets/brand/budgee-symbol.png', height: 72),
+              child: const BrandImage(budgeeSymbolAsset, width: 71, height: 72),
             ),
             const SizedBox(height: Space.md),
             Text(title, style: text.titleMedium, textAlign: TextAlign.center),

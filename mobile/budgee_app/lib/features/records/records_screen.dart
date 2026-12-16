@@ -49,6 +49,7 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
             const Text(
               'Enter the amount that arrived and the date you received it.',
             ),
+            const SizedBox(height: Space.md),
             TextField(
               controller: amount,
               keyboardType: const TextInputType.numberWithOptions(
