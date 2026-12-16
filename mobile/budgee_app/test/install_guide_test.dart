@@ -39,7 +39,7 @@ void main() {
   test('the QR points at the stable PWA, never a commit preview', () {
     final url = Uri.parse(stablePwaUrl);
     expect(url.scheme, 'https');
-    expect(url.host, 'budgee-1be.pages.dev');
+    expect(url.host, 'budgeeapp.techcoeur.com');
   });
 
   testWidgets('guide shows QR, copyable URL and both device steps', (

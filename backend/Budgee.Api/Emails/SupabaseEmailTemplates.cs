@@ -4,12 +4,12 @@ namespace Budgee.Api.Emails;
 /// <remarks>BG-58: logos are served by the PWA itself (mobile/budgee_app/web/email/) at <see cref="AssetBaseUrl"/>.</remarks>
 public static class SupabaseEmailTemplates
 {
-    public static readonly Uri AssetBaseUrl = new("https://budgee-1be.pages.dev/email/");
+    public static readonly Uri AssetBaseUrl = new("https://budgeeapp.techcoeur.com/email/");
     public const string ConfirmationLink = "{{ .ConfirmationURL }}";
 
     /// <summary>
     /// BG-60: recovery links carry the one-time token hash to the app's own callback
-    /// (the validated redirect the app requested, e.g. https://budgee-1be.pages.dev/auth-callback).
+    /// (the validated redirect the app requested, e.g. https://budgeeapp.techcoeur.com/auth-callback).
     /// The app verifies it only after the user taps Continue, so it works in any browser
     /// (no PKCE verifier from the requesting browser is needed) and link scanners cannot spend it.
     /// </summary>

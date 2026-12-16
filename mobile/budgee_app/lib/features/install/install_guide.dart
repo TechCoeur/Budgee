@@ -4,7 +4,7 @@ import 'package:qr/qr.dart';
 
 /// The stable, approved PWA address (BG-50). Never a commit preview URL,
 /// because previews expire and are not allowed by the API's CORS policy.
-const stablePwaUrl = 'https://budgee-1be.pages.dev/';
+const stablePwaUrl = 'https://budgeeapp.techcoeur.com/';
 
 /// Opens the "Install on your phone" guide.
 Future<void> showInstallGuide(BuildContext context) =>

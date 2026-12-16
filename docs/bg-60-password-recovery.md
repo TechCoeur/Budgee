@@ -20,7 +20,7 @@ The Supabase `/verify` link is also consumed on the first GET, so an email link 
 
 The code change is deployed with the PWA. The link format only changes once the **Reset Password** email template in Supabase (Authentication → Email Templates) is replaced with `emails/supabase/recovery.html` (with the BG-58 asset host). Until then emails keep the old PKCE link, which only works in the same browser.
 
-Keep in Authentication → URL Configuration: Site URL `https://budgee-1be.pages.dev` and redirect `https://budgee-1be.pages.dev/auth-callback`. If the redirect is not allowed, `RedirectTo` falls back to the Site URL and the link would land on `/` instead of `/auth-callback`.
+Keep in Authentication → URL Configuration: Site URL `https://budgeeapp.techcoeur.com` and redirect `https://budgeeapp.techcoeur.com/auth-callback`. If the redirect is not allowed, `RedirectTo` falls back to the Site URL and the link would land on `/` instead of `/auth-callback`.
 
 Rollback: paste the previous template (link `{{ .ConfirmationURL }}`); the app still accepts PKCE `?code=` links.
 

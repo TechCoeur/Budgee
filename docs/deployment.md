@@ -66,7 +66,7 @@ Configure secret values in Render, without committing them:
 | `Smtp__Host`, `Smtp__Port`, `Smtp__Username`, `Smtp__Password`, `Smtp__From` | Only when `Mail__Provider` is `smtp` |
 | `Ai__AnthropicApiKey` | Optional (BG-57). Anthropic API key for AI commentary on debt reports. Unset keeps the feature hidden. `Ai__Model` overrides the default `claude-opus-5-5`. |
 
-The Docker runtime runs as the built-in non-root .NET app user. Render terminates public HTTPS; the container listens on internal HTTP. The API allows browser requests only from the production Cloudflare Pages origin `https://budgee-1be.pages.dev`; update the `BudgeePwa` CORS policy if the production origin changes. No CORS exception is needed for native mobile clients. Keep the API behind Render's TLS ingress; do not expose internal HTTP elsewhere.
+The Docker runtime runs as the built-in non-root .NET app user. Render terminates public HTTPS; the container listens on internal HTTP. The API allows browser requests only from the production PWA origin `https://budgeeapp.techcoeur.com` (custom domain on Cloudflare Pages) and, during the move, the original Pages address `https://budgee-1be.pages.dev`; update the `BudgeePwa` CORS policy if the production origin changes. No CORS exception is needed for native mobile clients. Keep the API behind Render's TLS ingress; do not expose internal HTTP elsewhere.
 
 Apply reviewed migrations separately before starting the runtime. Keep migration-owner credentials out of Render runtime configuration. Do not give the application schema-changing privileges.
 
