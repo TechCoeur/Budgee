@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../core/providers.dart';
 import '../../core/widgets.dart';
 import 'record_form.dart';
+import '../payments/payment_history_screen.dart';
 
 class RecordsScreen extends ConsumerStatefulWidget {
   const RecordsScreen(this.kind, {super.key});
@@ -68,6 +69,20 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
           'expense': 'Expenses',
         }[widget.kind]!,
       ),
+      actions: widget.kind == 'income'
+          ? null
+          : [
+              IconButton(
+                tooltip: 'Payment history',
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PaymentHistoryScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.history),
+              ),
+            ],
     ),
     floatingActionButton: FloatingActionButton(
       tooltip: 'Add ${widget.kind}',
@@ -108,13 +123,29 @@ class _RecordsState extends ConsumerState<RecordsScreen> {
                     item[widget.kind == 'debt' ? 'balanceMinor' : 'amountMinor']
                         as int;
                 return ListTile(
+                  onTap:
+                      (widget.kind == 'expense' &&
+                              item['isCancelled'] != true) ||
+                          widget.kind == 'debt'
+                      ? () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                RecordForm(widget.kind, existing: item),
+                          ),
+                        )
+                      : null,
                   title: Text(item['name'] as String),
                   subtitle: Text(
                     widget.kind == 'income'
                         ? '${item['expectedOn']} · ${item['confirmedAt'] == null ? 'Expected' : 'Received'}'
                         : widget.kind == 'debt'
                         ? 'Minimum ${formatMinor(item['minimumMinor'] as int)}'
-                        : '${item['dueOn']} · ${item['kind']}',
+                        : '${item['dueOn']} · ${item['category'] ?? 'Other'} · ${item['isVariable'] == true ? 'Variable estimate' : 'Fixed'}${item['isCancelled'] == true ? ' · Cancelled' : ''}${(item['actualVarianceMinor'] as int? ?? 0) > 0
+                              ? ' · Over estimate ${formatMinor(item['actualVarianceMinor'] as int)}'
+                              : (item['actualVarianceMinor'] as int? ?? 0) < 0
+                              ? ' · Below estimate ${formatMinor(-(item['actualVarianceMinor'] as int))}'
+                              : ''}',
                   ),
                   trailing:
                       widget.kind == 'income' && item['confirmedAt'] == null

@@ -14,6 +14,11 @@ public static class Rules
         Require(amount >= (positive ? 1 : 0) && amount <= MaximumAmount, "INVALID_AMOUNT", "Enter a valid amount in centavos.");
         return amount;
     }
+    public static long Ledger(long amount)
+    {
+        Require(amount >= -MaximumAmount && amount <= MaximumAmount, "INVALID_AMOUNT", "Confirmed cash is outside the supported range.");
+        return amount;
+    }
     public static string Name(string name)
     {
         Require(!string.IsNullOrWhiteSpace(name) && name.Trim().Length <= 100, "INVALID_NAME", "Enter a name of 1 to 100 characters.");

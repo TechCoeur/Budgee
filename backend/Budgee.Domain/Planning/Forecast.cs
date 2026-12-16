@@ -6,7 +6,7 @@ namespace Budgee.Domain.Planning;
 public sealed record ForecastInput(long AvailableMinor, long BufferMinor, long PlannedSavingsMinor,
     DateOnly Today, DateOnly HorizonEnd, IReadOnlyList<IncomeEvent> Income, IReadOnlyList<Obligation> Obligations);
 public sealed record ForecastLine(Guid Id, string Name, DateOnly On, string Kind, long AmountMinor,
-    long ProjectedBalanceMinor, long ConfirmedOnlyBalanceMinor, long ReservedMinor);
+    long ProjectedBalanceMinor, long ConfirmedOnlyBalanceMinor, long ReservedMinor, Guid? DebtId);
 public sealed record Shortage(Guid ObligationId, DateOnly On, long AmountMinor);
 public sealed record ForecastBreakdown(long ReservedMinor, long EssentialsMinor, long DebtMinimumsMinor,
     long OtherExpensesMinor, long BufferMinor, long PlannedSavingsMinor);
@@ -19,7 +19,8 @@ public static class Forecast
 {
     public static ForecastResult Calculate(ForecastInput input)
     {
-        Rules.Money(input.AvailableMinor); Rules.Money(input.BufferMinor); Rules.Money(input.PlannedSavingsMinor);
+        Rules.Ledger(input.AvailableMinor);
+        Rules.Money(input.BufferMinor); Rules.Money(input.PlannedSavingsMinor);
         Rules.Require(input.HorizonEnd >= input.Today && input.HorizonEnd <= input.Today.AddDays(90), "INVALID_HORIZON", "Choose a forecast horizon of up to 90 days.");
         var outstanding = input.Obligations.Where(o => o.RemainingMinor > 0).ToList();
         var obligations = outstanding.Where(o => o.DueOn <= input.HorizonEnd).ToList();
@@ -46,6 +47,8 @@ public static class Forecast
         var lowest = projected;
         var timeline = new List<ForecastLine>();
         var shortages = new List<Shortage>();
+        if (input.AvailableMinor < 0)
+            shortages.Add(new(Guid.Empty, input.Today, -input.AvailableMinor));
         var events = obligations.Select(o => new
         {
             o.Id,
@@ -54,9 +57,10 @@ public static class Forecast
             Rank = (int)o.Kind,
             Amount = -o.RemainingMinor,
             Reserved = o.ReservedMinor,
+            o.DebtId,
             Kind = o.Kind.ToString()
         })
-            .Concat(income.Select(i => new { i.Id, i.Name, On = i.ExpectedOn, Rank = 3, Amount = i.AmountMinor, Reserved = 0L, Kind = "ExpectedIncome" }))
+            .Concat(income.Select(i => new { i.Id, i.Name, On = i.ExpectedOn, Rank = 3, Amount = i.AmountMinor, Reserved = 0L, DebtId = (Guid?)null, Kind = "ExpectedIncome" }))
             .OrderBy(e => e.On).ThenBy(e => e.Rank).ThenBy(e => e.Id);
         foreach (var e in events)
         {
@@ -67,7 +71,7 @@ public static class Forecast
                 if (projected < 0) shortages.Add(new(e.Id, e.On, -projected));
             }
             lowest = Math.Min(lowest, projected);
-            timeline.Add(new(e.Id, e.Name, e.On, e.Kind, e.Amount, projected, confirmed, e.Reserved));
+            timeline.Add(new(e.Id, e.Name, e.On, e.Kind, e.Amount, projected, confirmed, e.Reserved, e.DebtId));
         }
         // Do not recommend extra savings if any due-date shortage occurs or protected funds are needed.
         var savings = shortages.Count > 0 ? 0 : Math.Min(safe, Math.Max(0, lowest - input.BufferMinor - input.PlannedSavingsMinor));

@@ -16,7 +16,11 @@ public sealed class BudgetStore(BudgeeDbContext db, ICurrentUser user) : IBudget
         Rules.Require(records.Count <= 5000, "RECORD_LIMIT", "This preview supports up to 5,000 records per query.", 409);
         return records;
     }
-    public Task<T?> Find<T>(Guid id, CancellationToken ct = default) where T : OwnedRecord => db.Set<T>().SingleOrDefaultAsync(x => x.Id == id, ct);
+    public Task<T?> Find<T>(Guid id, CancellationToken ct = default) where T : OwnedRecord
+    {
+        var pending = db.Set<T>().Local.SingleOrDefault(x => x.Id == id && x.UserId == user.Id);
+        return pending is null ? db.Set<T>().SingleOrDefaultAsync(x => x.Id == id, ct) : Task.FromResult<T?>(pending);
+    }
     public void Add<T>(T entity) where T : OwnedRecord => db.Set<T>().Add(entity);
     public async Task<T> Mutate<T>(Guid key, string fingerprint, Func<Task<T>> action, CancellationToken ct = default)
     {
