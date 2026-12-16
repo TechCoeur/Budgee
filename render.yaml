@@ -37,6 +37,9 @@ services:
         sync: false
       - key: Gmail__From
         sync: false
+      # Staging only: the staging PWA address(es), e.g. https://develop.budgee-1be.pages.dev. Leave unset in production.
+      - key: Cors__ExtraOrigins
+        sync: false
       # BG-57: optional AI commentary on debt reports (Anthropic Claude). Leave unset to keep it off.
       - key: Ai__AnthropicApiKey
         sync: false

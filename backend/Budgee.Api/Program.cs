@@ -37,10 +37,10 @@ builder.Services.AddOptions<DatabaseSettings>().BindConfiguration("ConnectionStr
         "Use budgee_api on a direct/session endpoint with SSL Mode=VerifyFull outside loopback; keep connection reset enabled and multiplexing disabled.")
     .ValidateOnStart();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+var pwaOrigins = PwaCorsOrigins.Resolve(builder.Configuration["Cors:ExtraOrigins"]);
 builder.Services.AddCors(options => options.AddPolicy("BudgeePwa", policy =>
-    // Production PWA origin (custom domain), plus the original Cloudflare Pages address so
-    // installed Home Screen copies keep working until users reopen Budgee on the new domain.
-    policy.WithOrigins("https://budgeeapp.techcoeur.com", "https://budgee-1be.pages.dev")
+    // Production PWA origins always; a staging API adds its PWA address with Cors__ExtraOrigins.
+    policy.WithOrigins(pwaOrigins)
         .AllowAnyHeader()
         .AllowAnyMethod()));
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<IConfiguration>((o, config) =>
