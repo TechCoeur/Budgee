@@ -1,7 +1,7 @@
 name: PWA preview
 on:
   push:
-    branches: [main, 'feat/**']
+    branches: [main, develop, 'feat/**']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -24,11 +24,20 @@ jobs:
           flutter-version: '3.47.7'
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - name: Build configured Budgee web app
+      # main (and pull requests into main) build with the production values (BUDGEE_*).
+      # Everything else, including develop, builds with the staging values (STAGING_BUDGEE_*)
+      # once they exist; until then it falls back to the production values as before.
+      - name: Choose production or staging settings
         env:
-          API_BASE_URL: ${{ vars.BUDGEE_API_BASE_URL }}
-          SUPABASE_URL: ${{ vars.BUDGEE_SUPABASE_URL }}
-          SUPABASE_PUBLISHABLE_KEY: ${{ vars.BUDGEE_SUPABASE_PUBLISHABLE_KEY }}
+          TARGET_BRANCH: ${{ github.base_ref || github.ref_name }}
+          PROD_API_BASE_URL: ${{ vars.BUDGEE_API_BASE_URL }}
+          PROD_SUPABASE_URL: ${{ vars.BUDGEE_SUPABASE_URL }}
+          PROD_SUPABASE_PUBLISHABLE_KEY: ${{ vars.BUDGEE_SUPABASE_PUBLISHABLE_KEY }}
+          STAGING_API_BASE_URL: ${{ vars.STAGING_BUDGEE_API_BASE_URL }}
+          STAGING_SUPABASE_URL: ${{ vars.STAGING_BUDGEE_SUPABASE_URL }}
+          STAGING_SUPABASE_PUBLISHABLE_KEY: ${{ vars.STAGING_BUDGEE_SUPABASE_PUBLISHABLE_KEY }}
+        run: bash ../../scripts/select-pwa-environment.sh
+      - name: Build configured Budgee web app
         run: >-
           flutter build web --release
           --no-web-resources-cdn
@@ -48,6 +57,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment:
       name: cloudflare-pages
+      url: ${{ github.ref_name == 'main' && 'https://budgeeapp.techcoeur.com' || github.ref_name == 'develop' && format('https://develop.{0}.pages.dev', vars.BUDGEE_PAGES_PROJECT) || '' }}
     steps:
       - uses: actions/download-artifact@v4
         with:
