@@ -133,7 +133,7 @@ public sealed class AccountDeletionTests(ApiFixture fixture) : IClassFixture<Api
             await using var planned = new NpgsqlCommand("SELECT (SELECT count(*) FROM budgee.planned_payments WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.debts WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.ai_consents WHERE \"UserId\" = @id)", owner_);
             planned.Parameters.AddWithValue("id", owner);
             Assert.Equal(0L, (long)(await planned.ExecuteScalarAsync())!);
-            await using var logins = new NpgsqlCommand("SELECT (SELECT count(*) FROM budgee.auth_sessions WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.mfa_challenges WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.user_security WHERE \"UserId\" = @id)", owner_);
+            await using var logins = new NpgsqlCommand("SELECT (SELECT count(*) FROM budgee.auth_sessions WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.mfa_challenges WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.user_security WHERE \"UserId\" = @id) + (SELECT count(*) FROM budgee.account_environments WHERE \"UserId\" = @id)", owner_);
             logins.Parameters.AddWithValue("id", owner);
             Assert.Equal(0L, (long)(await logins.ExecuteScalarAsync())!);
         }

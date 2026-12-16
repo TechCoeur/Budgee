@@ -84,6 +84,9 @@ builder.Services.AddDbContext<BudgeeDbContext>((sp, o) => o
 builder.Services.AddScoped<IBudgetStore, BudgetStore>();
 builder.Services.AddScoped<AccountExportService>();
 builder.Services.AddScoped<AccountPrivacyService>();
+builder.Services.AddOptions<DeploymentSettings>().BindConfiguration("Deployment")
+    .Validate(d => !d.IsStaging || !builder.Environment.IsProduction(), "Deployment__IsStaging=true is only for the staging API, not ASPNETCORE_ENVIRONMENT=Production.")
+    .ValidateOnStart();
 builder.Services.AddOptions<SecuritySettings>().BindConfiguration("Security")
     .Validate(s => s.MfaRequired || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"),
         "Login MFA can only be turned off in Development or Testing.")
@@ -206,10 +209,14 @@ app.Use(async (context, next) =>
     // security endpoints, which perform the second factor, are reachable without it.
     var db = context.RequestServices.GetRequiredService<BudgeeDbContext>();
     var gated = !context.Request.Path.StartsWithSegments("/api/v1/security");
-    var admission = await context.RequestServices.GetRequiredService<SessionSecurityService>()
-        .OpenRequestConnection(gated, context.RequestAborted);
+    var security = context.RequestServices.GetRequiredService<SessionSecurityService>();
+    var admission = await security.OpenRequestConnection(gated, context.RequestAborted);
     try
     {
+        // Staging and production share one database: each API serves only its own environment's accounts.
+        Rules.Require(!security.WrongEnvironment, "WRONG_ENVIRONMENT", security.AccountIsStaging == true
+            ? "This is a test (staging) account. Sign in on the staging site instead."
+            : "This account belongs to the live Budgee app. Sign in at budgeeapp.techcoeur.com instead.", 403);
         if (admission is not null)
         {
             Rules.Require(admission.Gate != SessionGate.Expired, "SESSION_EXPIRED", SessionSecurityService.ExpiredMessage, 401);

@@ -37,6 +37,9 @@ services:
         sync: false
       - key: Gmail__From
         sync: false
+      # Shared database: true only on the staging API, so accounts first used there are flagged as staging.
+      - key: Deployment__IsStaging
+        sync: false
       # BG-57: optional AI commentary on debt reports (Anthropic Claude). Leave unset to keep it off.
       - key: Ai__AnthropicApiKey
         sync: false

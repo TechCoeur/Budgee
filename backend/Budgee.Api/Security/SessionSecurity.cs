@@ -57,6 +57,17 @@ public sealed class SmtpLoginCodeSender(IOptions<SmtpSettings> options, TimeProv
     }
 }
 
+/// <summary>
+/// Which environment this API serves. Staging and production share one database for now, so each
+/// account is stamped by the first API that serves it (budgee.account_environments) and, with
+/// SeparateAccounts on, only that environment's API serves it afterwards.
+/// </summary>
+public sealed class DeploymentSettings
+{
+    public bool IsStaging { get; set; }
+    public bool SeparateAccounts { get; set; } = true;
+}
+
 public enum SessionGate { Allowed, MfaRequired, Expired, PinRequired }
 
 /// <summary>The result of <see cref="SessionSecurityService.OpenRequestConnection"/>: session gate, deletion phase and accepted notice.</summary>
@@ -75,7 +86,8 @@ public sealed record VerifyLoginCode(string Code);
 /// </summary>
 public sealed partial class SessionSecurityService(
     BudgeeDbContext db, IHttpContextAccessor http, ICurrentUser user, ILoginCodeSender sender,
-    IOptions<SecuritySettings> settings, TimeProvider clock, ILogger<SessionSecurityService> logger)
+    IOptions<SecuritySettings> settings, TimeProvider clock, ILogger<SessionSecurityService> logger,
+    IOptions<DeploymentSettings> deployment)
 {
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(15);
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
@@ -87,12 +99,19 @@ public sealed partial class SessionSecurityService(
     private Guid SessionId => Guid.TryParse(http.HttpContext?.User.FindFirst("session_id")?.Value, out var id) ? id : Guid.Empty;
     private string? Email => http.HttpContext?.User.FindFirst("email")?.Value is { Length: > 0 } email && MailAddress.TryCreate(email, out _) ? email : null;
 
+    /// <summary>Whether the signed-in account is a staging account; set by <see cref="OpenRequestConnection"/>.</summary>
+    public bool? AccountIsStaging { get; private set; }
+
+    /// <summary>True when this API must refuse the signed-in account because it belongs to the other environment.</summary>
+    public bool WrongEnvironment => deployment.Value.SeparateAccounts && AccountIsStaging is { } staging && staging != deployment.Value.IsStaging;
+
     public async Task<SessionGate> Gate(CancellationToken ct) => Classify(settings.Value.MfaRequired ? await Session(ct) : null);
 
     /// <summary>
     /// Opens this request's one database connection and, in a single round trip, runs the runtime role
     /// audit, sets the tenant and (when <paramref name="admit"/>) reads every gate that guards a financial
-    /// request: second factor, 15-day cap, PIN, account deletion and privacy consent. The hosted database
+    /// request: second factor, 15-day cap, PIN, account deletion and privacy consent. It always stamps and
+    /// reads the account's environment (staging or production), see <see cref="DeploymentSettings"/>. The hosted database
     /// is about 100 ms away, so these used to cost three to five round trips per request.
     /// The connection is opened directly, so EF Core's connection interceptors do not repeat the audit and
     /// tenant setting, and EF Core leaves it open for the whole request. The caller closes it.
@@ -109,6 +128,20 @@ public sealed partial class SessionSecurityService(
             var tenant = new Npgsql.NpgsqlBatchCommand("SELECT set_config('budgee.user_id', @tenant, false)");
             tenant.Parameters.AddWithValue("tenant", user.Id.ToString());
             batch.BatchCommands.Add(tenant);
+            // Stamps a new account with this API's environment, then reads the account's stamp.
+            // The CTE's SELECT cannot see its own INSERT, so at most one branch returns a row.
+            // A deleted (or deleting) account is never stamped again.
+            var environment = new Npgsql.NpgsqlBatchCommand("""
+                WITH stamped AS (
+                    INSERT INTO budgee.account_environments ("UserId", "IsStaging")
+                    SELECT @user, @staging WHERE budgee.deletion_phase() IS NULL
+                    ON CONFLICT ("UserId") DO NOTHING RETURNING "IsStaging")
+                SELECT "IsStaging" FROM stamped
+                UNION ALL SELECT "IsStaging" FROM budgee.account_environments WHERE "UserId" = @user
+                """);
+            environment.Parameters.AddWithValue("user", user.Id);
+            environment.Parameters.AddWithValue("staging", deployment.Value.IsStaging);
+            batch.BatchCommands.Add(environment);
             if (admit)
             {
                 var gates = new Npgsql.NpgsqlBatchCommand("""
@@ -127,6 +160,8 @@ public sealed partial class SessionSecurityService(
             await reader.ReadAsync(ct);
             RuntimeSecurityInterceptor.EnsureSafe(reader.GetValue(0));
             await reader.NextResultAsync(ct);
+            await reader.NextResultAsync(ct);
+            AccountIsStaging = await reader.ReadAsync(ct) ? reader.GetBoolean(0) : null;
             if (!admit) return null;
             await reader.NextResultAsync(ct);
             await reader.ReadAsync(ct);
