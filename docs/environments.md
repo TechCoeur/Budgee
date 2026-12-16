@@ -61,7 +61,17 @@ Later, when production needs its own database: create a new Supabase project, se
 
 ### 3. Render (second service)
 
-Each environment needs its own web service from this repository (Docker, `deploy/Dockerfile`, health check `/health/ready`, auto-deploy off). Deploy staging from branch `develop` and production from branch `main` (Service → Settings → Build & Deploy → Branch). Free instance hours are shared by all free services in a Render workspace, so two free services in one workspace may run out; putting production and staging in different workspaces avoids that.
+Each environment needs its own web service from this repository (runtime Docker, health check `/health/ready`, auto-deploy off). The Dockerfile is not at the repository root, so set these under Service → Settings → Build & Deploy:
+
+| Setting | Value |
+|---|---|
+| Root Directory | leave empty (repository root) |
+| Dockerfile Path | `./deploy/Dockerfile` |
+| Docker Build Context Directory | `.` (repository root; the Dockerfile copies `backend/` and `database/`) |
+| Docker Command | leave empty |
+| Health Check Path | `/health/ready` |
+
+Without them Render looks for `./Dockerfile` and the build fails with `open Dockerfile: no such file or directory`. Deploy staging from branch `develop` and production from branch `main` (Service → Settings → Build & Deploy → Branch). Free instance hours are shared by all free services in a Render workspace, so two free services in one workspace may run out; putting production and staging in different workspaces avoids that.
 
 Environment variables per service. While the database is shared, the Supabase and connection string values are the same on both services:
 
