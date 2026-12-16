@@ -10,10 +10,10 @@ Found during PWA testing on 4 Dec 2026. This page records what the code now does
 
 **Settings to check (Supabase → Authentication → URL Configuration, Staging-Budgee):**
 
-1. Site URL: `https://budgee-1be.pages.dev` (the stable PWA). Not the native scheme.
-2. Redirect URLs include exactly `https://budgee-1be.pages.dev/auth-callback`, plus `com.techcoeur.budgee://auth-callback` for native builds. Avoid broad wildcards. Add a commit preview's exact callback only while testing that preview.
+1. Site URL: `https://budgeeapp.techcoeur.com` (the stable PWA). Not the native scheme.
+2. Redirect URLs include exactly `https://budgeeapp.techcoeur.com/auth-callback`, plus `com.techcoeur.budgee://auth-callback` for native builds. Avoid broad wildcards. Add a commit preview's exact callback only while testing that preview.
 
-**Acceptance to record:** a fresh reset from the stable PWA on desktop and on a phone browser returns to `https://budgee-1be.pages.dev/auth-callback?code=…`, shows *Choose a new password*, and a fresh sign-in works with the new password. Also check that an expired or reused link shows the "request a new link" notice. Do not paste links, codes or tokens into Jira or screenshots.
+**Acceptance to record:** a fresh reset from the stable PWA on desktop and on a phone browser returns to `https://budgeeapp.techcoeur.com/auth-callback?code=…`, shows *Choose a new password*, and a fresh sign-in works with the new password. Also check that an expired or reused link shows the "request a new link" notice. Do not paste links, codes or tokens into Jira or screenshots.
 
 Native Universal Links and App Links stay deferred with the native builds.
 
@@ -44,7 +44,7 @@ Native Universal Links and App Links stay deferred with the native builds.
 
 **Still open before Done:**
 
-1. Sign in on `https://budgee-1be.pages.dev` with a disposable account and confirm the account, privacy and wallet screens load.
+1. Sign in on `https://budgeeapp.techcoeur.com` with a disposable account and confirm the account, privacy and wallet screens load.
 2. Confirm `__EFMigrationsHistory` lists the BG-29 migration as latest (read-only query).
 3. Add a Render health-check alert (or an uptime monitor on `/health/ready`) that notifies on repeated failures.
 

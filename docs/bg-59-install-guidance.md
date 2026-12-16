@@ -8,7 +8,7 @@ The sign-in screen now decides from `installContextProvider` (`lib/features/inst
 |---|---|
 | Installed (standalone PWA or native build) | Nothing |
 | Phone or tablet browser | "Add Budgee to your Home Screen": Safari and Chrome steps, no QR code |
-| Desktop browser | "Use Budgee on your phone": QR code and stable URL `https://budgee-1be.pages.dev/` (unchanged) |
+| Desktop browser | "Use Budgee on your phone": QR code and stable URL `https://budgeeapp.techcoeur.com/` (unchanged) |
 
 Detection (web): `navigator.standalone` (iOS Safari) or the `display-mode` media query (`standalone`, `fullscreen`, `minimal-ui`, `window-controls-overlay`) means installed. Otherwise the user agent decides. iPhone, iPad, iPod and Android count as mobile, and so does a touch-capable "Macintosh", which is how iPadOS Safari reports itself. Everything else counts as desktop. If detection throws, Budgee falls back to desktop guidance. Every guide says it adds the web app and is not an App Store or Google Play app. Authentication behaviour is unchanged.
 

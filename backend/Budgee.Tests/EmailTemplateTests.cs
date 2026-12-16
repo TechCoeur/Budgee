@@ -109,8 +109,8 @@ public sealed class EmailTemplateTests
             var email = SupabaseEmailTemplates.Render(recovery, SupabaseEmailTemplates.AssetBaseUrl, 2026);
             // BG-58: real HTTPS logo host served by the PWA, plain-text fallback link, alt text for blocked images.
             Assert.DoesNotContain("replace-with-your-asset-host", email.Html, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("src=\"https://budgee-1be.pages.dev/email/budgee-symbol.png\"", email.Html);
-            Assert.Contains("src=\"https://budgee-1be.pages.dev/email/TechCoeur.png\"", email.Html);
+            Assert.Contains("src=\"https://budgeeapp.techcoeur.com/email/budgee-symbol.png\"", email.Html);
+            Assert.Contains("src=\"https://budgeeapp.techcoeur.com/email/TechCoeur.png\"", email.Html);
             Assert.Contains("alt=\"Budgee\"", email.Html);
             Assert.Contains("alt=\"TechCoeur\"", email.Html);
             Assert.Contains("If the button does not work, copy this link", email.Html);

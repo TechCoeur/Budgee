@@ -38,7 +38,9 @@ builder.Services.AddOptions<DatabaseSettings>().BindConfiguration("ConnectionStr
     .ValidateOnStart();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddCors(options => options.AddPolicy("BudgeePwa", policy =>
-    policy.WithOrigins("https://budgee-1be.pages.dev")
+    // Production PWA origin (custom domain), plus the original Cloudflare Pages address so
+    // installed Home Screen copies keep working until users reopen Budgee on the new domain.
+    policy.WithOrigins("https://budgeeapp.techcoeur.com", "https://budgee-1be.pages.dev")
         .AllowAnyHeader()
         .AllowAnyMethod()));
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<IConfiguration>((o, config) =>

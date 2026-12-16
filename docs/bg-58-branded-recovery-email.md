@@ -6,7 +6,7 @@ The approved Budgee Signature templates (PR #41, `emails/supabase/recovery.html`
 
 ## Fix (repository)
 
-- The two original logos are served by the PWA itself: `mobile/budgee_app/web/email/budgee-symbol.png` and `TechCoeur.png`. After the main-branch deploy they are at `https://budgee-1be.pages.dev/email/…`. They are byte-for-byte copies of the API's embedded originals; a test enforces this.
+- The two original logos are served by the PWA itself: `mobile/budgee_app/web/email/budgee-symbol.png` and `TechCoeur.png`. After the main-branch deploy they are at `https://budgeeapp.techcoeur.com/email/…`. They are byte-for-byte copies of the API's embedded originals; a test enforces this.
 - `emails/supabase/recovery.html` and `confirmation.html` are regenerated with that host. The design is unchanged (approved layout, palette, typography, Budgee mark and TechCoeur footer).
 - Added a plain fallback link under the button ("If the button does not work, copy this link…") and a single-use and expiry note. The unsolicited-request notice is kept.
 - The recovery link is the BG-60 token-hash link: `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`.
@@ -14,13 +14,13 @@ The approved Budgee Signature templates (PR #41, `emails/supabase/recovery.html`
 
 ## Install in Supabase (Staging-Budgee)
 
-Only do this after the PWA deploy from `main` serves the logos. Open `https://budgee-1be.pages.dev/email/budgee-symbol.png` in a private window to check.
+Only do this after the PWA deploy from `main` serves the logos. Open `https://budgeeapp.techcoeur.com/email/budgee-symbol.png` in a private window to check.
 
 1. Supabase dashboard → project → Authentication → Emails → Templates → **Reset password**.
 2. Subject: `Reset your Budgee password`.
 3. Body: replace everything with the contents of `emails/supabase/recovery.html`, then save.
 4. Optional, same steps for **Confirm signup**: subject `Welcome to Budgee`, body `emails/supabase/confirmation.html`.
-5. Check Authentication → URL Configuration: Site URL `https://budgee-1be.pages.dev`, Redirect URLs include `https://budgee-1be.pages.dev/auth-callback`.
+5. Check Authentication → URL Configuration: Site URL `https://budgeeapp.techcoeur.com`, Redirect URLs include `https://budgeeapp.techcoeur.com/auth-callback`.
 
 If custom SMTP is not configured, Supabase's built-in mailer may only deliver to project team members and is rate limited. Delivery and inbox placement are tracked in BG-54.
 
