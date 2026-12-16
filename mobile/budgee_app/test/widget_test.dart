@@ -229,7 +229,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('₱123.00'), findsOneWidget);
-      await tester.tap(find.text('More'));
+      await tester.tap(find.text('Finance'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Income sources'));
       await tester.pumpAndSettle();
