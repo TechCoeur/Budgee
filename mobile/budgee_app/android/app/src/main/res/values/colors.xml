@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Budgee brand Warm Ivory, the same background as the PWA. -->
+    <color name="budgee_ivory">#FFFCF6</color>
+</resources>

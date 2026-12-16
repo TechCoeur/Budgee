@@ -29,11 +29,14 @@ jobs:
       - run: flutter doctor -v
       - run: flutter pub get --enforce-lockfile
       - run: flutter build apk --release
+      - run: flutter build appbundle --release
       - run: git diff --exit-code -- pubspec.lock
       - uses: actions/upload-artifact@v4
         with:
           name: android-release-unsigned
-          path: mobile/budgee_app/build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            mobile/budgee_app/build/app/outputs/flutter-apk/app-release.apk
+            mobile/budgee_app/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 7
   ios:
