@@ -91,6 +91,7 @@ class _ActionsState extends ConsumerState<ObligationActions> {
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 style: Theme.of(context).textTheme.bodyLarge,
                 initialValue: kind,
                 decoration: const InputDecoration(labelText: 'Correction'),
@@ -101,7 +102,11 @@ class _ActionsState extends ConsumerState<ObligationActions> {
                         .map(
                           (value) => DropdownMenuItem(
                             value: value,
-                            child: Text(value),
+                            child: Text(
+                              value,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         )
                         .toList(),

@@ -228,6 +228,9 @@ ThemeData budgeeTheme({Brightness brightness = Brightness.light}) {
       ),
       filled: true,
       fillColor: card,
+      // Long helper and error messages wrap instead of ending in "...".
+      helperMaxLines: 3,
+      errorMaxLines: 3,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

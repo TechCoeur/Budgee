@@ -2,4 +2,6 @@
 <PackageReference Include="Anthropic" Version="13.17.0" />
 <ProjectReference Include="../Budgee.Infrastructure/Budgee.Infrastructure.csproj" />
 <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
+<!-- Pins the transitive Microsoft.IdentityModel.Tokens dependency past 10.0.2 (GHSA-jhxf-6qff-p2jg, NU1903). -->
+<PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
 </ItemGroup><ItemGroup><EmbeddedResource Include="Emails/BudgeeEmailLayout.html" /><EmbeddedResource Include="Emails/Assets/*.png" /></ItemGroup></Project>

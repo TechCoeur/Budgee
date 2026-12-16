@@ -133,3 +133,16 @@ void refreshFinancials(WidgetRef ref) {
   ref.invalidate(recordsProvider);
   ref.invalidate(incomeSourcesProvider);
 }
+
+/// How screens retry a failed load before showing the error with a Retry
+/// button. Riverpod's default retries every error 10 times over about 40
+/// seconds, so a rejected request (such as a 4xx) or a server that is down
+/// kept screens on a spinner instead of saying what went wrong. Only a lost
+/// connection or a server error (5xx) is retried, twice, after 1 and 2 seconds.
+Duration? budgeeRetry(int retryCount, Object error) {
+  if (retryCount >= 2) return null;
+  if (error is! ApiFailure) return null;
+  final transient = error.status == 0 || error.status >= 500;
+  if (!transient) return null;
+  return Duration(seconds: 1 << retryCount);
+}

@@ -39,7 +39,7 @@ class HomeScreenGuide extends StatelessWidget {
               const SizedBox(height: 8),
               Text('Android (Chrome)', style: text.titleSmall),
               const Text(
-                'Tap the ⋮ menu, then Install app or Add to Home screen.',
+                'Tap the three-dot menu at the top right, then Install app or Add to Home screen.',
               ),
               const SizedBox(height: 12),
               Text(
@@ -115,7 +115,7 @@ class InstallGuide extends StatelessWidget {
               const SizedBox(height: 8),
               Text('Android (Chrome)', style: text.titleSmall),
               const Text(
-                'Tap the ⋮ menu, then Install app or Add to Home screen.',
+                'Tap the three-dot menu at the top right, then Install app or Add to Home screen.',
               ),
               const SizedBox(height: 12),
               Text(

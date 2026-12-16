@@ -231,6 +231,7 @@ class PlannedPaymentCard extends ConsumerWidget {
                 const Text(
                   'Only record this after you have paid. The set-aside is released and the payment is saved like any other.',
                 ),
+                const SizedBox(height: Space.md),
                 TextField(
                   controller: amount,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -433,7 +434,11 @@ class _PlannedPaymentFormState extends ConsumerState<PlannedPaymentForm> {
       options.add(
         DropdownMenuItem(
           value: _target,
-          child: Text('${widget.existing?['targetName'] ?? 'Current target'}'),
+          child: Text(
+            '${widget.existing?['targetName'] ?? 'Current target'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       );
     }

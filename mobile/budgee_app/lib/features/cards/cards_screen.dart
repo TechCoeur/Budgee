@@ -235,6 +235,7 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                       ),
                       const SizedBox(height: 20),
                       DropdownButtonFormField<int>(
+                        isExpanded: true,
                         style: Theme.of(context).textTheme.bodyLarge,
                         initialValue: _kind,
                         decoration: const InputDecoration(
@@ -244,9 +245,20 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                         items: const [
                           DropdownMenuItem(
                             value: 0,
-                            child: Text('Credit card'),
+                            child: Text(
+                              'Credit card',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          DropdownMenuItem(value: 1, child: Text('Debit card')),
+                          DropdownMenuItem(
+                            value: 1,
+                            child: Text(
+                              'Debit card',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                         onChanged: _saving
                             ? null
@@ -312,7 +324,11 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                             items: [
                               const DropdownMenuItem<String>(
                                 value: null,
-                                child: Text('Create a new debt'),
+                                child: Text(
+                                  'Create a new debt',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                               ...widget.creditDebts.map(
                                 (d) => DropdownMenuItem(
@@ -366,6 +382,7 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                         ),
                       ] else
                         DropdownButtonFormField<int>(
+                          isExpanded: true,
                           style: Theme.of(context).textTheme.bodyLarge,
                           initialValue: _period,
                           decoration: const InputDecoration(
@@ -373,8 +390,22 @@ class _AddCardDialogState extends ConsumerState<_AddCardDialog> {
                             border: OutlineInputBorder(),
                           ),
                           items: const [
-                            DropdownMenuItem(value: 1, child: Text('Weekly')),
-                            DropdownMenuItem(value: 2, child: Text('Monthly')),
+                            DropdownMenuItem(
+                              value: 1,
+                              child: Text(
+                                'Weekly',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 2,
+                              child: Text(
+                                'Monthly',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ],
                           onChanged: _saving
                               ? null
@@ -938,6 +969,7 @@ class _RecordCardActivityDialogState
                     ),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<int>(
+                      isExpanded: true,
                       style: Theme.of(context).textTheme.bodyLarge,
                       initialValue: _kind,
                       decoration: const InputDecoration(
@@ -947,22 +979,38 @@ class _RecordCardActivityDialogState
                       items: [
                         const DropdownMenuItem(
                           value: 0,
-                          child: Text('Purchase'),
+                          child: Text(
+                            'Purchase',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         if (_credit)
                           const DropdownMenuItem(
                             value: 6,
-                            child: Text('Existing balance'),
+                            child: Text(
+                              'Existing balance',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         if (!_credit)
                           const DropdownMenuItem(
                             value: 4,
-                            child: Text('Debit deposit'),
+                            child: Text(
+                              'Debit deposit',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         if (!_credit)
                           const DropdownMenuItem(
                             value: 5,
-                            child: Text('Debit withdrawal'),
+                            child: Text(
+                              'Debit withdrawal',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                       ],
                       onChanged: _saving
@@ -1031,6 +1079,8 @@ class _RecordCardActivityDialogState
                               _existing
                                   ? 'Pay in full on next due date'
                                   : 'One-time payment',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           DropdownMenuItem(
@@ -1039,6 +1089,8 @@ class _RecordCardActivityDialogState
                               _existing
                                   ? 'Pay off over several months'
                                   : 'Installments',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
@@ -1065,6 +1117,7 @@ class _RecordCardActivityDialogState
                         ),
                         const SizedBox(height: 16),
                         DropdownButtonFormField<int>(
+                          isExpanded: true,
                           style: Theme.of(context).textTheme.bodyLarge,
                           initialValue: _interestMode,
                           decoration: const InputDecoration(
@@ -1074,15 +1127,27 @@ class _RecordCardActivityDialogState
                           items: const [
                             DropdownMenuItem(
                               value: 0,
-                              child: Text('Not entered'),
+                              child: Text(
+                                'Not entered',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             DropdownMenuItem(
                               value: 1,
-                              child: Text('Total amount in pesos'),
+                              child: Text(
+                                'Total amount in pesos',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             DropdownMenuItem(
                               value: 2,
-                              child: Text('Rate per month (%)'),
+                              child: Text(
+                                'Rate per month (%)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ],
                           onChanged: _saving

@@ -109,18 +109,8 @@ class _WalletSettingsState extends ConsumerState<WalletSettingsScreen> {
         .watch(walletProvider)
         .when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, stack) => Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(error.toString()),
-                TextButton(
-                  onPressed: () => ref.invalidate(walletProvider),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          ),
+          error: (error, stack) =>
+              ErrorNotice(error, retry: () => ref.invalidate(walletProvider)),
           data: (wallet) {
             if (wallet == null) {
               return const Center(

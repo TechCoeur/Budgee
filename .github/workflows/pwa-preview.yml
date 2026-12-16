@@ -31,6 +31,7 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.BUDGEE_SUPABASE_PUBLISHABLE_KEY }}
         run: >-
           flutter build web --release
+          --no-web-resources-cdn
           --dart-define=API_BASE_URL="$API_BASE_URL"
           --dart-define=SUPABASE_URL="$SUPABASE_URL"
           --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"

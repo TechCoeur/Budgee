@@ -265,15 +265,28 @@ class _RecordFormState extends ConsumerState<RecordForm> {
         if (_endFee.text.trim().isNotEmpty ||
             widget.existing?['endFeeMinor'] != null) ...[
           DropdownButtonFormField<String>(
+            isExpanded: true,
             style: Theme.of(context).textTheme.bodyLarge,
             initialValue: _endFeeLabel,
             decoration: const InputDecoration(labelText: 'What is it?'),
-            items: {
-              'Balloon payment',
-              'Final payment',
-              'Closing fee',
-              _endFeeLabel,
-            }.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+            items:
+                {
+                      'Balloon payment',
+                      'Final payment',
+                      'Closing fee',
+                      _endFeeLabel,
+                    }
+                    .map(
+                      (v) => DropdownMenuItem(
+                        value: v,
+                        child: Text(
+                          v,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
             onChanged: _busy
                 ? null
                 : (v) => setState(() {
@@ -364,6 +377,7 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                 },
               ),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 style: Theme.of(context).textTheme.bodyLarge,
                 initialValue: _debtType,
                 decoration: const InputDecoration(labelText: 'Debt type'),
@@ -371,7 +385,11 @@ class _RecordFormState extends ConsumerState<RecordForm> {
                     .map(
                       (v) => DropdownMenuItem(
                         value: v,
-                        child: Text(v == 'CreditCard' ? 'Credit card' : v),
+                        child: Text(
+                          v == 'CreditCard' ? 'Credit card' : v,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     )
                     .toList(),
@@ -400,11 +418,21 @@ class _RecordFormState extends ConsumerState<RecordForm> {
               ),
             if (widget.existing == null || widget.kind == 'debt')
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 style: Theme.of(context).textTheme.bodyLarge,
                 initialValue: _frequency,
                 decoration: const InputDecoration(labelText: 'Repeat'),
                 items: ['Once', 'Weekly', 'Biweekly', 'Semimonthly', 'Monthly']
-                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                    .map(
+                      (v) => DropdownMenuItem(
+                        value: v,
+                        child: Text(
+                          v,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
                     .toList(),
                 onChanged: _busy
                     ? null

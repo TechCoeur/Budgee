@@ -461,15 +461,25 @@ class _GoalCard extends StatelessWidget {
               ),
               Row(
                 children: [
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                  // Expanded so the History and more-actions buttons stay on
+                  // screen on narrow phones; the label shortens instead.
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        ),
+                        onPressed: busy ? null : onContribute,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text(
+                          'Record savings',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ),
-                    onPressed: busy ? null : onContribute,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Record savings'),
                   ),
-                  const Spacer(),
                   TextButton(
                     onPressed: busy ? null : onHistory,
                     child: const Text('History'),

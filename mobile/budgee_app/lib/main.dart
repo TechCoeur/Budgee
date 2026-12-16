@@ -6,6 +6,7 @@ import 'app.dart';
 import 'core/config.dart';
 import 'core/branding.dart';
 import 'core/authentication.dart';
+import 'core/providers.dart';
 import 'core/secure_session_storage.dart';
 
 Future<void> main() async {
@@ -33,5 +34,10 @@ Future<void> main() async {
       configured = false;
     }
   }
-  runApp(ProviderScope(child: BudgeeApp(configured: configured)));
+  runApp(
+    ProviderScope(
+      retry: budgeeRetry,
+      child: BudgeeApp(configured: configured),
+    ),
+  );
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/providers.dart';
+import '../../core/widgets.dart';
 
 /// Same rule as the API: 6 digits, not all the same, not a straight run.
 String? pinProblem(String pin) {
@@ -341,9 +342,23 @@ class PinSettingsScreen extends ConsumerWidget {
   const PinSettingsScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(securityStatusProvider).value;
+    final async = ref.watch(securityStatusProvider);
+    final status = async.value;
     final pin = status?['pin'] as Map<String, dynamic>?;
     final isSet = pin?['set'] == true;
+    // Without a status yet, don't claim the PIN is off: show progress or
+    // the error with a retry instead.
+    if (status == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('App PIN')),
+        body: async.hasError && !async.isLoading
+            ? ErrorNotice(
+                async.error!,
+                retry: () => ref.invalidate(securityStatusProvider),
+              )
+            : const Center(child: CircularProgressIndicator()),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('App PIN')),
       body: ListView(

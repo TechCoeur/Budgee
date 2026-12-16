@@ -27,7 +27,8 @@ class BudgeeApp extends ConsumerWidget {
     theme: budgeeTheme(),
     darkTheme: budgeeTheme(brightness: Brightness.dark),
     themeMode: ThemeMode.system,
-    builder: (context, child) => ResponsiveFrame(child: child!),
+    builder: (context, child) =>
+        BrandImagePrecache(child: ResponsiveFrame(child: child!)),
     home: configured ? const AuthGate() : const GettingReady(),
   );
 }
